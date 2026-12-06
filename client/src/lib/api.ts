@@ -768,8 +768,12 @@ function apiPost<T = any>(
 }
 
 // Helper for DELETE requests with retry
-function apiDelete<T = any>(endpoint: string): Promise<T> {
-  return fetchWithRetry(`${API_BASE}${endpoint}`, { method: "DELETE" }).then(
+function apiDelete<T = any>(endpoint: string, body?: unknown): Promise<T> {
+  return fetchWithRetry(`${API_BASE}${endpoint}`, {
+    method: "DELETE",
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).then(
     (response) => handleResponse<T>(response),
   );
 }
@@ -3147,6 +3151,7 @@ export interface SandboxData {
 // or only the file name for a role that can't see host folders;
 // `mtime` is an ISO timestamp.
 export interface WorldSandboxSnapshot {
+  serverId?: string | number | null;
   path: string;
   mtime: string;
 }
@@ -3212,7 +3217,7 @@ export interface ConfigTemplate {
   id: string;
   name: string;
   description: string;
-  type: "ini" | "sandbox" | "both";
+  type: "ini" | "sandbox" | "both" | null;
   created: string;
   modified: string;
   hasIni: boolean;
@@ -3226,10 +3231,18 @@ export interface ConfigTemplateDetail extends ConfigTemplate {
   serverName?: string;
 }
 
+type ConfigProfileId = string | number | null;
+
+function configFileEndpoint(path: string, profile?: ConfigProfileId) {
+  const endpoint = `/server-files/${path}`;
+  return profile === undefined ? endpoint : `${endpoint}?expectedProfile=${encodeURIComponent(JSON.stringify(profile))}`;
+}
+
 export const serverFilesApi = {
   // Paths
   getPaths: (options?: { retries?: number }) =>
     apiGet("/server-files/paths", undefined, options?.retries) as Promise<{
+      serverId?: string | number | null;
       configPath: string;
       serverName: string;
       files: {
@@ -3247,8 +3260,8 @@ export const serverFilesApi = {
     }>,
 
   // INI
-  getIni: (options?: { retries?: number }) =>
-    apiGet("/server-files/ini", undefined, options?.retries) as Promise<{
+  getIni: (options?: { retries?: number }, profile?: ConfigProfileId) =>
+    apiGet(configFileEndpoint("ini", profile), undefined, options?.retries) as Promise<{
       /** Each value trimmed (parseIni). For readers that only want the text. */
       settings: Record<string, string>;
       /**
@@ -3270,8 +3283,8 @@ export const serverFilesApi = {
       serverName: string;
       duplicateKeys?: Array<{ key: string; count: number }>;
     }>,
-  saveIni: (settings: Record<string, string>) =>
-    apiPut("/server-files/ini", { settings }) as Promise<{
+  saveIni: (settings: Record<string, string>, profile?: ConfigProfileId) =>
+    apiPut(configFileEndpoint("ini", profile), { settings }) as Promise<{
       success: boolean;
       message: string;
       path: string;
@@ -3280,8 +3293,8 @@ export const serverFilesApi = {
     }>,
 
   // Sandbox
-  getSandbox: (options?: { retries?: number }) =>
-    apiGet("/server-files/sandbox", undefined, options?.retries) as Promise<{
+  getSandbox: (options?: { retries?: number }, profile?: ConfigProfileId) =>
+    apiGet(configFileEndpoint("sandbox", profile), undefined, options?.retries) as Promise<{
       sandbox: SandboxData;
       path: string;
       serverName: string;
@@ -3292,8 +3305,8 @@ export const serverFilesApi = {
       // over SandboxVars.lua on every start (#197). Local servers only.
       worldSandboxSnapshot?: WorldSandboxSnapshot;
     }>,
-  saveSandbox: (sandbox: SandboxData) =>
-    apiPut("/server-files/sandbox", { sandbox }) as Promise<{
+  saveSandbox: (sandbox: SandboxData, profile?: ConfigProfileId, createOnly?: boolean) =>
+    apiPut(configFileEndpoint("sandbox", profile), { sandbox, createOnly }) as Promise<{
       success: boolean;
       created: boolean;
       message: string;
@@ -3305,8 +3318,8 @@ export const serverFilesApi = {
   // Moves the world's map_sand.bin into the config backups folder (on the
   // host, for a remote server), so the next start uses SandboxVars.lua. 409
   // SERVER_RUNNING while it runs.
-  retireWorldSandboxSnapshot: () =>
-    apiPost("/server-files/sandbox/world-snapshot/retire") as Promise<{
+  retireWorldSandboxSnapshot: (expectedServerId?: string | number | null) =>
+    apiPost("/server-files/sandbox/world-snapshot/retire", { expectedServerId }) as Promise<{
       success: boolean;
       retired: boolean;
       movedTo?: string;
@@ -3318,8 +3331,8 @@ export const serverFilesApi = {
       braceDepth: number;
       parseError?: string;
     }>,
-  repairSandbox: () =>
-    apiPost("/server-files/sandbox/repair") as Promise<{
+  repairSandbox: (profile?: ConfigProfileId) =>
+    apiPost(configFileEndpoint("sandbox/repair", profile)) as Promise<{
       success: boolean;
       alreadyValid?: boolean;
       repaired?: boolean;
@@ -3330,26 +3343,26 @@ export const serverFilesApi = {
     }>,
 
   // Spawn Points (keyed by profession)
-  getSpawnPoints: (options?: { retries?: number }) =>
-    apiGet("/server-files/spawnpoints", undefined, options?.retries) as Promise<{
+  getSpawnPoints: (options?: { retries?: number }, profile?: ConfigProfileId) =>
+    apiGet(configFileEndpoint("spawnpoints", profile), undefined, options?.retries) as Promise<{
       spawnpoints: SpawnPointsByProfession;
       path: string;
     }>,
-  saveSpawnPoints: (spawnpoints: SpawnPointsByProfession) =>
-    apiPut("/server-files/spawnpoints", { spawnpoints }),
+  saveSpawnPoints: (spawnpoints: SpawnPointsByProfession, profile?: ConfigProfileId) =>
+    apiPut(configFileEndpoint("spawnpoints", profile), { spawnpoints }),
 
   // Spawn Regions
-  getSpawnRegions: (options?: { retries?: number }) =>
-    apiGet("/server-files/spawnregions", undefined, options?.retries) as Promise<{
+  getSpawnRegions: (options?: { retries?: number }, profile?: ConfigProfileId) =>
+    apiGet(configFileEndpoint("spawnregions", profile), undefined, options?.retries) as Promise<{
       spawnregions: SpawnRegion[];
       path: string;
     }>,
-  saveSpawnRegions: (spawnregions: SpawnRegion[]) =>
-    apiPut("/server-files/spawnregions", { spawnregions }),
+  saveSpawnRegions: (spawnregions: SpawnRegion[], profile?: ConfigProfileId) =>
+    apiPut(configFileEndpoint("spawnregions", profile), { spawnregions }),
 
   // Raw file access
-  getRaw: (type: "ini" | "sandbox" | "spawnpoints" | "spawnregions") =>
-    apiGet(`/server-files/raw/${type}`) as Promise<{
+  getRaw: (type: "ini" | "sandbox" | "spawnpoints" | "spawnregions", profile?: ConfigProfileId) =>
+    apiGet(configFileEndpoint(`raw/${type}`, profile)) as Promise<{
       content: string;
       path: string;
       filename: string;
@@ -3359,23 +3372,26 @@ export const serverFilesApi = {
   saveRaw: (
     type: "ini" | "sandbox" | "spawnpoints" | "spawnregions",
     content: string,
-  ) => apiPut(`/server-files/raw/${type}`, { content }),
+    profile?: ConfigProfileId,
+  ) => apiPut(configFileEndpoint(`raw/${type}`, profile), { content }),
 
   // Backups
   getBackups: () =>
     apiGet("/server-files/backups") as Promise<{
       backups: ConfigBackupFile[];
-      path: string;
+      serverId?: string | number | null;
+      path?: string;
     }>,
-  restoreBackup: (filename: string) =>
-    apiPost(`/server-files/restore/${filename}`),
+  restoreBackup: (filename: string, expectedServerId?: string | number | null) =>
+    apiPost(`/server-files/restore/${encodeURIComponent(filename)}`, { expectedServerId }),
 
   // Reload options
-  saveAndReload: () => apiPost("/server-files/save-and-reload"),
+  saveAndReload: (profile?: ConfigProfileId) => apiPost(configFileEndpoint("save-and-reload", profile)) as Promise<{ success: boolean }>,
 
   saveSandboxOption: (
     name: string,
     value: string | number | boolean,
+    expectedServerId?: string | number | null,
   ): Promise<{
     success: boolean;
     persisted: boolean;
@@ -3383,16 +3399,18 @@ export const serverFilesApi = {
     // Whether the world has a map_sand.bin after this edit: a PanelBridge
     // older than #197 writes one on every live edit.
     worldSandboxSnapshot?: WorldSandboxSnapshot;
-  }> => apiPut("/server-files/sandbox-option", { name, value }),
+  }> => apiPut("/server-files/sandbox-option", { name, value, expectedServerId }),
 
   // Config Templates
   getTemplates: () =>
     apiGet("/server-files/templates") as Promise<{
+      serverId?: string | number | null;
       templates: ConfigTemplate[];
     }>,
   getTemplate: (id: string) =>
     apiGet(`/server-files/templates/${id}`) as Promise<ConfigTemplateDetail>,
   saveAsTemplate: (data: {
+    expectedServerId?: string | number | null;
     name: string;
     description?: string;
     includeIni?: boolean;
@@ -3406,7 +3424,7 @@ export const serverFilesApi = {
     }>,
   applyTemplate: (
     id: string,
-    options?: { applyIni?: boolean; applySandbox?: boolean },
+    options?: { applyIni?: boolean; applySandbox?: boolean; expectedServerId?: string | number | null },
   ) =>
     apiPost(`/server-files/templates/${id}/apply`, options || {}) as Promise<{
       success: boolean;
@@ -3416,7 +3434,8 @@ export const serverFilesApi = {
     }>,
   updateTemplate: (id: string, data: { name?: string; description?: string }) =>
     apiPut(`/server-files/templates/${id}`, data),
-  deleteTemplate: (id: string) => apiDelete(`/server-files/templates/${id}`),
+  deleteTemplate: (id: string, expectedServerId?: string | number | null) =>
+    apiDelete(`/server-files/templates/${id}`, expectedServerId === undefined ? undefined : { expectedServerId }),
 
   // File browser (for image path fields). For a role without the host-path
   // capabilities, currentPath and parent are root references
@@ -3897,12 +3916,12 @@ export const panelBridgeApi = {
   sendCommand: <T = Record<string, unknown>>(
     action: string,
     args?: Record<string, unknown>,
-    options?: { timeout?: number },
+    options?: { timeout?: number; expectedServerId?: string | number | null },
   ) =>
     apiPost<BridgeCommandResult<T>>(
       "/panel-bridge/command",
-      { action, args },
-      options,
+      { action, args, expectedServerId: options?.expectedServerId },
+      options && { timeout: options.timeout },
     ),
 
   // Server-wide helicopter event (2026-08-30). Zero-arg, no dedicated route

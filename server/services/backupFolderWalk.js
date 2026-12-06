@@ -5,17 +5,13 @@ import path from "path";
 // every entry under rootDir: files, directories (before their contents) and
 // symbolic links, which are reported but never followed.
 export async function* walkDirectory(rootDir) {
-  const pending = [{ dirPath: rootDir, archivePath: "", isRoot: true }];
+  const pending = [{ dirPath: rootDir, archivePath: "" }];
 
   while (pending.length > 0) {
     const current = pending.pop();
-    let directory;
-    try {
-      directory = await fs.promises.opendir(current.dirPath);
-    } catch (error) {
-      if (current.isRoot) throw error;
-      continue;
-    }
+    // An unreadable subtree has unknown contents. A safety backup must fail
+    // before it allows a restore or wipe to replace the live world.
+    const directory = await fs.promises.opendir(current.dirPath);
 
     try {
       let entry;
@@ -42,7 +38,6 @@ export async function* walkDirectory(rootDir) {
           pending.push({
             dirPath: fullPath,
             archivePath,
-            isRoot: false,
           });
         }
 

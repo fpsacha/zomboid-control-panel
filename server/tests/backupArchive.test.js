@@ -85,8 +85,21 @@ describe("StreamingBackupArchive", () => {
     archive.destroy(new Error("stop"));
     await new Promise((resolve) => output.once("close", resolve));
     expect(archive.errored.message).toBe("stop");
+    const appendAfterAbort = vi.fn();
+    await expect(waitForArchiveEntry(archive, appendAfterAbort)).rejects.toBe(archive.errored);
+    expect(appendAfterAbort).not.toHaveBeenCalled();
     await vi.waitFor(() =>
       expect(fs.readdirSync(dir).filter((n) => n.startsWith(".central-"))).toEqual([]),
     );
+  });
+
+  it("releases a pending entry when aborted without an error", async () => {
+    const archive = new StreamingBackupArchive(path.join(dir, "out.zip.tmp"), null);
+    const waiting = waitForArchiveEntry(archive, () => {});
+    archive.abort();
+    await expect(waiting).rejects.toThrow("Backup archive aborted");
+    expect(archive.errored).toBeNull();
+    expect(archive.listenerCount("abort")).toBe(0);
+    expect(() => archive.abort()).not.toThrow();
   });
 });

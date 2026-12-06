@@ -50,9 +50,13 @@ export async function listBackupRecords({ serverId, limit } = {}) {
   return Number.isInteger(limit) && limit > 0 ? records.slice(0, limit) : records;
 }
 
-export async function removeBackupRecord(fileName) {
+export async function removeBackupRecord(fileName, serverId = null) {
   await mutateRecords((records) => {
-    const retained = records.filter((record) => record.fileName !== fileName);
+    const retained = records.filter((record) => {
+      if (record.fileName !== fileName) return true;
+      if (serverId === null) return record.serverId != null;
+      return record.serverId == null || String(record.serverId) !== String(serverId);
+    });
     records.splice(0, records.length, ...retained);
   });
 }

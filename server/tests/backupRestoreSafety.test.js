@@ -86,6 +86,40 @@ afterEach(() => {
 });
 
 describe("restoreBackup archive safety", () => {
+  it("lists, restores and deletes an upload whose ZIP extension has mixed case", async () => {
+    const service = createService();
+    const name = "uploaded-world.ZiP";
+    await writeValidBackup(path.join(backupsPath, name), "UPLOADED");
+    fs.mkdirSync(path.join(backupsPath, "old-archives.zip"));
+    expect((await service.listBackups()).map((entry) => entry.name)).toEqual([name]);
+    expect((await service.restoreBackup(name, { createPreRestoreBackup: false })).success).toBe(true);
+    expect(fs.readFileSync(path.join(savesPath, "map_meta.bin"), "utf8")).toBe("UPLOADED");
+    expect((await service.deleteBackup(name)).success).toBe(true);
+    expect(fs.existsSync(path.join(backupsPath, name))).toBe(false);
+  });
+
+  it("keeps the live world when its safety backup cannot read a nested folder", async () => {
+    await writeValidBackup(path.join(backupsPath, "replacement.zip"), "REPLACEMENT");
+    const nested = path.join(savesPath, "players");
+    fs.mkdirSync(nested);
+    const player = path.join(nested, "survivor.bin");
+    fs.writeFileSync(player, "original player");
+    const opendir = fs.promises.opendir.bind(fs.promises);
+    const spy = vi.spyOn(fs.promises, "opendir").mockImplementation(async (dir, ...args) => {
+      if (dir === nested) throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+      return opendir(dir, ...args);
+    });
+    try {
+      const result = await createService().restoreBackup("replacement.zip");
+      expect(result.success).toBe(false);
+      expect(result.message).toMatch(/pre-restore backup failed.*permission denied/i);
+      expect(fs.readFileSync(player, "utf8")).toBe("original player");
+      expect(fs.readdirSync(backupsPath).filter(name => name.endsWith(".zip"))).toEqual(["replacement.zip"]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("refuses to restore when process detection cannot confirm the server is stopped", async () => {
     const service = createService();
     service.setServerManager({

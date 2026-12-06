@@ -12,6 +12,7 @@ import {
   requireAnyPermission,
 } from "../services/permissions.js";
 import { listBackupRecords } from "../services/backupRecords.js";
+import { isBackupArchiveName } from "../services/backupNames.js";
 import { resolveObservedServerRunning } from "../utils/serverStatus.js";
 import {
   acquireLifecycleLock,
@@ -67,8 +68,7 @@ const requireAnyBackupCapability = requireAnyPermission(
 // them at any folder on this one. They refuse a remote server the same way
 // now, and backupService resolves no backups folder for one (its
 // dataFolderUsable()), so /list and /status show none.
-async function remoteServerBackupsRefusal() {
-  const activeServer = await getActiveServer();
+function remoteServerBackupsRefusal(activeServer) {
   if (!activeServer?.isRemote) return null;
   return {
     error:
@@ -324,10 +324,11 @@ router.get("/history", requireAnyBackupCapability, async (req, res) => {
 
 router.get("/:name/snapshot", requirePermission("backups.manage"), async (req, res) => {
   try {
-    const remoteRefusal = await remoteServerBackupsRefusal();
+    const activeServer = await getActiveServer();
+    const remoteRefusal = remoteServerBackupsRefusal(activeServer);
     if (remoteRefusal) return res.status(400).json(remoteRefusal);
     const backupService = req.app.get("backupService");
-    const result = await backupService.getBackupSnapshot(req.params.name);
+    const result = await backupService.getBackupSnapshot(req.params.name, activeServer);
     if (result.success) return res.json(result);
     return res.status(result.code === ErrorCode.BACKUP_SNAPSHOT_TOO_LARGE ? 422 : 404).json(result);
   } catch (error) {
@@ -561,10 +562,11 @@ router.post("/create", requirePermission("backups.manage"), async (req, res) => 
 router.delete("/:name", requirePermission("backups.manage"), async (req, res) => {
   try {
     log.info(`DELETE /${req.params.name}`);
-    const remoteRefusal = await remoteServerBackupsRefusal();
+    const activeServer = await getActiveServer();
+    const remoteRefusal = remoteServerBackupsRefusal(activeServer);
     if (remoteRefusal) return res.status(400).json(remoteRefusal);
     const backupService = req.app.get("backupService");
-    const result = await backupService.deleteBackup(req.params.name);
+    const result = await backupService.deleteBackup(req.params.name, activeServer);
 
     if (result.success) {
       res.json(result);
@@ -591,10 +593,11 @@ router.delete("/:name", requirePermission("backups.manage"), async (req, res) =>
 // filenames, then download.
 router.get("/download/:name", requirePermission("backups.download"), async (req, res) => {
   try {
-    const remoteRefusal = await remoteServerBackupsRefusal();
+    const activeServer = await getActiveServer();
+    const remoteRefusal = remoteServerBackupsRefusal(activeServer);
     if (remoteRefusal) return res.status(400).json(remoteRefusal);
     const backupService = req.app.get("backupService");
-    const backupsPath = await backupService.getBackupsPath();
+    const backupsPath = await backupService.getBackupsPath(activeServer);
 
     if (!backupsPath) {
       return res.status(404).json({ error: "Backups folder not found", code: ErrorCode.BACKUPS_FOLDER_NOT_FOUND });
@@ -602,7 +605,7 @@ router.get("/download/:name", requirePermission("backups.download"), async (req,
 
     // Sanitize filename to prevent path traversal
     const safeName = path.basename(req.params.name);
-    if (!safeName.endsWith(".zip")) {
+    if (!isBackupArchiveName(safeName)) {
       return res.status(400).json({ error: "Invalid backup file", code: ErrorCode.BACKUP_INVALID_FILE });
     }
 
@@ -623,7 +626,7 @@ router.get("/download/:name", requirePermission("backups.download"), async (req,
     // /:name/snapshot route's existing "any failure -> 404" convention
     // rather than confirming a foreign file's existence with a different
     // status code.
-    const foreignOwner = await backupService._findForeignBackupOwner(safeName, backupsPath);
+    const foreignOwner = await backupService._findForeignBackupOwner(safeName, backupsPath, activeServer);
     if (foreignOwner) {
       return res.status(404).json({
         error: `This backup belongs to another server profile ("${foreignOwner}") that shares this backups folder -- refusing to download it here.`,
@@ -681,7 +684,7 @@ router.post("/restore/:name", requirePermission("backups.restore"), async (req, 
 
     // Sanitize filename to prevent path traversal
     const safeName = path.basename(req.params.name);
-    if (!safeName.endsWith(".zip")) {
+    if (!isBackupArchiveName(safeName)) {
       return res.status(400).json({ error: "Invalid backup file", code: ErrorCode.BACKUP_INVALID_FILE });
     }
 
@@ -788,7 +791,8 @@ router.post("/restore/:name", requirePermission("backups.restore"), async (req, 
 // Delete backups older than X days
 router.post("/delete-older-than", requirePermission("backups.manage"), async (req, res) => {
   try {
-    const remoteRefusal = await remoteServerBackupsRefusal();
+    const activeServer = await getActiveServer();
+    const remoteRefusal = remoteServerBackupsRefusal(activeServer);
     if (remoteRefusal) return res.status(400).json(remoteRefusal);
 
     // continuous-bug-hunt round 23: same gap and same fix as POST
@@ -797,7 +801,6 @@ router.post("/delete-older-than", requirePermission("backups.manage"), async (re
     // confirm that's still the server they meant. See that route's own
     // comment for the full reasoning; same shared error code.
     if (req.body?.expectedServerId !== undefined) {
-      const activeServer = await getActiveServer().catch(() => null);
       const currentServerId = activeServer?.id ?? null;
       if (req.body.expectedServerId !== currentServerId) {
         return res.status(409).json({
@@ -831,7 +834,7 @@ router.post("/delete-older-than", requirePermission("backups.manage"), async (re
     }
 
     const backupService = req.app.get("backupService");
-    const result = await backupService.deleteBackupsOlderThan(days);
+    const result = await backupService.deleteBackupsOlderThan(days, activeServer);
 
     res.json(result);
   } catch (error) {
@@ -907,7 +910,7 @@ router.post(
         .basename(rawName)
         .replace(/[^A-Za-z0-9_.\- ]/g, "_")
         .slice(0, 200);
-      if (!baseName.toLowerCase().endsWith(".zip")) {
+      if (!isBackupArchiveName(baseName)) {
         return res
           .status(400)
           .json({ error: "Only .zip backups are accepted.", code: ErrorCode.BACKUP_UPLOAD_INVALID_EXTENSION });
@@ -916,7 +919,7 @@ router.post(
       const backupService = req.app.get("backupService");
       // PT1: this writes into the folder, so this creates it (the read-only
       // routes no longer do), in a data folder held to the data-folder rule.
-      const backupsPath = await backupService.getBackupsPath(undefined, { create: true });
+      const backupsPath = await backupService.getBackupsPath(activeServer, { create: true });
       if (!backupsPath) {
         return res
           .status(500)

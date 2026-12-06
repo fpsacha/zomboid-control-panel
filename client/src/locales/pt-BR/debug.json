@@ -1408,6 +1408,7 @@
     "saveCount_many": "· {{count}} saves"
   },
   "activityTab": {
+    "loadFailed": "Não foi possível carregar a atividade.",
     "title": "Log de atividades",
     "description": "Visão unificada de comandos RCON, ações da ponte, eventos de jogadores, eventos do servidor e alterações em arquivos",
     "filterBySourceAria": "Filtrar por origem",
@@ -1518,6 +1519,7 @@
     "newBadge": "NOVO",
     "viewerFallbackTitle": "Visualizador de logs de crash",
     "copyContentsTooltip": "Copiar conteúdo",
+    "previewLimit": "Apenas os primeiros 100 kB são exibidos. A cópia e o download incluem esta prévia.",
     "downloadFileTooltip": "Baixar arquivo",
     "copiedDesc": "Copiado para a área de transferência: {{name}}.",
     "couldNotAccessClipboard": "Não foi possível acessar a área de transferência.",
@@ -1526,6 +1528,7 @@
     "loadFailed": "Falha ao carregar o conteúdo do log de crash"
   },
   "performanceTab": {
+    "loadFailed": "Não foi possível carregar o histórico de desempenho.",
     "showingSnapshots": "Exibindo {{count}} snapshot(s) em {{duration}}",
     "recordedEvery60s": "Os snapshots de desempenho são registrados a cada 60 segundos.",
     "timeRangeAria": "Intervalo de tempo",

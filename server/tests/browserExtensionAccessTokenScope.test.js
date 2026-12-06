@@ -22,6 +22,7 @@ const bearer = (request) => request.headers.Authorization;
 
 async function signedInToPanelA({ rememberPassword = false } = {}) {
   const popup = loadSteamSyncPopup({ respond: panels });
+  await popup.open();
   popup.fill({ panelUrl: PANEL_A, username: "admin", password: "panel-a-password", rememberPassword });
   await popup.test();
   expect(popup.setupStatus()).toMatch(/Login OK/);
@@ -71,6 +72,7 @@ describe("Steam Sync popup: the cached access token stays with its panel and use
   it("ignores a token saved by an older version, which names no panel", async () => {
     const popup = loadSteamSyncPopup({ respond: panels });
     Object.assign(popup.storage, { panelUrl: PANEL_B, username: "admin", accessToken: "token-from-panel-a" });
+    await popup.open();
 
     await popup.send();
 
@@ -106,13 +108,102 @@ describe("Steam Sync popup: the cached access token stays with its panel and use
     expect(popup.requests.map(bearer).filter(Boolean)).toEqual([]);
   });
 
-  it("sends nothing to an unsaved address typed in the field: Send uses the saved panel", async () => {
+  it("requires the edited address to be saved before sending to either panel", async () => {
     const popup = await signedInToPanelA();
     popup.fill({ panelUrl: PANEL_B, password: "" });
     popup.requests.length = 0;
+    let prompted = false;
+    popup.context.chrome.permissions.request = (_options, done) => {
+      prompted = true;
+      done(true);
+    };
 
     await popup.send();
 
-    expect(popup.requests.every((request) => request.origin === new URL(PANEL_A).origin)).toBe(true);
+    expect(prompted).toBe(false);
+    expect(popup.requests).toEqual([]);
+    expect(popup.sendStatus()).toMatch(/Save or Test login/);
+  });
+
+  it.each([{ panelUrl: PANEL_B }, { username: "moderator" }])(
+    "clears a remembered password when changing the panel or account (%o)",
+    async (changes) => {
+      const popup = loadSteamSyncPopup({ respond: panels });
+      Object.assign(popup.storage, {
+        panelUrl: PANEL_A, username: "admin", rememberPassword: true, password: "first-password",
+      });
+      await popup.open();
+      expect(popup.element("password").value).toBe("first-password");
+      popup.fill(changes);
+      expect(popup.element("password").value).toBe("");
+      await popup.send();
+      expect(popup.sendStatus()).toMatch(/Save or Test login/);
+      await popup.test();
+      expect(popup.setupStatus()).toMatch(/Password is required/);
+      await popup.save();
+      expect(popup.storage.password).toBeFalsy();
+      await popup.send();
+      expect(popup.requests).toEqual([]);
+
+      popup.fill({ password: "replacement-password" });
+      await popup.test();
+      expect(popup.setupStatus()).toMatch(/Login OK/);
+      expect(popup.requests[0].body.password).toBe("replacement-password");
+      expect(popup.storage.password).toBe("replacement-password");
+    },
+  );
+
+  it("uses the connection captured on click while a permission prompt is open", async () => {
+    const popup = loadSteamSyncPopup({ respond: panels });
+    await popup.open();
+    popup.fill({ panelUrl: PANEL_A, username: "first", password: "first-password" });
+    let grant;
+    popup.context.chrome.permissions.request = (_options, done) => { grant = done; };
+    const testing = popup.test();
+    popup.fill({ panelUrl: PANEL_B, username: "second", password: "second-password" });
+    grant(true);
+    await testing;
+    expect(popup.requests[0]).toMatchObject({
+      origin: PANEL_A, body: { username: "first", password: "first-password" },
+    });
+    expect(popup.storage.panelUrl).toBeUndefined();
+    expect(popup.element("panel-url").value).toBe(PANEL_B);
+  });
+
+  it("keeps Send on the clicked panel and account when the form changes during permission approval", async () => {
+    const popup = loadSteamSyncPopup({ respond: panels });
+    await popup.open();
+    popup.fill({ panelUrl: PANEL_A, username: "first", password: "first-password" });
+    let grant;
+    popup.context.chrome.permissions.request = (_options, done) => { grant = done; };
+    const sending = popup.send();
+    popup.fill({ panelUrl: PANEL_B, username: "second", password: "second-password" });
+    grant(true);
+    await sending;
+    expect(popup.requests.map((request) => request.origin)).toEqual([PANEL_A, PANEL_A]);
+    expect(popup.requests[0].body).toMatchObject({ username: "first", password: "first-password" });
+    expect(bearer(popup.requests[1])).toBe(`Bearer token-for-${PANEL_A}-first`);
+  });
+
+  it("asks Firefox for the host during the click and keeps the panel port on all requests", async () => {
+    const popup = loadSteamSyncPopup({ respond: panels });
+    popup.context.location = { protocol: "moz-extension:" };
+    await popup.open();
+    popup.fill({ panelUrl: PANEL_A, username: "admin", password: "password" });
+    let inClick = false;
+    const permissions = [];
+    popup.context.chrome.permissions.request = ({ origins }, done) => {
+      permissions.push({ inClick, origins });
+      done(inClick);
+    };
+    for (const action of [popup.test, popup.send]) {
+      inClick = true;
+      const operation = action();
+      inClick = false;
+      await operation;
+    }
+    expect(permissions).toEqual(Array(2).fill({ inClick: true, origins: ["http://192.168.1.20/*"] }));
+    expect(popup.requests.map((request) => request.origin)).toEqual([PANEL_A, PANEL_A]);
+    expect(popup.sendStatus()).toMatch(/Cookies sent/);
   });
 });

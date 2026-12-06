@@ -380,7 +380,7 @@ export async function readSftpLogTail(rawConfig, fileName, requestedBytes) {
     throw new Error('Only .txt and .log files can be read');
   }
   const maxBytes = Math.min(
-    Math.max(Number(requestedBytes) || LOG_TAIL_DEFAULT_BYTES, 1024),
+    Math.max(Math.floor(Number(requestedBytes) || LOG_TAIL_DEFAULT_BYTES), 1024),
     LOG_TAIL_MAX_BYTES,
   );
   const remotePath = `${config.logPath}/${fileName}`;
@@ -393,13 +393,13 @@ export async function readSftpLogTail(rawConfig, fileName, requestedBytes) {
       : await client.get(remotePath, undefined, {
           readStreamOptions: { start, end: Math.max(start, size - 1) },
         });
-    const text = Buffer.isBuffer(buffer) ? buffer.toString('utf8') : String(buffer ?? '');
+    const bytes = Buffer.isBuffer(buffer) ? buffer : Buffer.from(String(buffer ?? ''));
     return {
       name: fileName,
       size,
       truncated: start > 0,
-      bytesReturned: Buffer.byteLength(text),
-      content: text,
+      bytesReturned: bytes.length,
+      content: bytes.toString('utf8'),
     };
   });
 }

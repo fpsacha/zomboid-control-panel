@@ -1393,6 +1393,7 @@
     "savePathCopyLabel": "Spielstand-Pfad"
   },
   "activityTab": {
+    "loadFailed": "Aktivität konnte nicht geladen werden.",
     "title": "Aktivitätsprotokoll",
     "description": "Einheitliche Ansicht von RCON-Befehlen, Brückenaktionen, Spielerereignissen, Serverereignissen und Dateiänderungen",
     "filterBySourceAria": "Nach Quelle filtern",
@@ -1500,6 +1501,7 @@
     "newBadge": "NEU",
     "viewerFallbackTitle": "Absturzprotokollbetrachter",
     "copyContentsTooltip": "Inhalt kopieren",
+    "previewLimit": "Nur die ersten 100 kB werden angezeigt. Kopieren und Herunterladen beziehen sich auf diese Vorschau.",
     "downloadFileTooltip": "Datei herunterladen",
     "copiedDesc": "{{name}} wurde in die Zwischenablage kopiert.",
     "couldNotAccessClipboard": "Zugriff auf die Zwischenablage nicht möglich.",
@@ -1508,6 +1510,7 @@
     "loadFailed": "Laden des Absturzprotokollinhalts fehlgeschlagen"
   },
   "performanceTab": {
+    "loadFailed": "Der Leistungsverlauf konnte nicht geladen werden.",
     "showingSnapshots": "Snapshots: {{count}} · Zeitraum: {{duration}}",
     "recordedEvery60s": "Leistungs-Snapshots werden alle 60 Sekunden aufgezeichnet.",
     "timeRangeAria": "Zeitraum",

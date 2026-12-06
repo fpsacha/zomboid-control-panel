@@ -135,6 +135,7 @@ class PanelBridge extends EventEmitter {
   constructor() {
     super();
     this.bridgePath = null;
+    this.connectionGeneration = 0;
     this.isRunning = false;
     this.pollInterval = null;
     this.statusInterval = null;
@@ -227,11 +228,9 @@ class PanelBridge extends EventEmitter {
 
     // The mod creates files in: {Lua}/panelbridge/{serverName}/
     // If isDirectPath, the path already points to the panelbridge folder
-    if (isDirectPath) {
-      this.bridgePath = bridgeFolderPath;
-    } else {
-      this.bridgePath = path.join(bridgeFolderPath, 'panelbridge');
-    }
+    const nextPath = isDirectPath ? bridgeFolderPath : path.join(bridgeFolderPath, 'panelbridge');
+    if (this.bridgePath !== nextPath) this.connectionGeneration++;
+    this.bridgePath = nextPath;
 
     // Don't create the directory here — the PZ Lua mod creates it on startup.
     // Its existence serves as a signal that the mod has been installed and initialized.
@@ -839,6 +838,7 @@ class PanelBridge extends EventEmitter {
    * Stop the bridge
    */
   stop() {
+    this.connectionGeneration++;
     if (this.pollInterval) {
       clearInterval(this.pollInterval);
       this.pollInterval = null;
@@ -969,28 +969,26 @@ class PanelBridge extends EventEmitter {
     // Serialize file access to prevent TOCTOU race conditions
     if (!this._writeQueue) this._writeQueue = Promise.resolve();
 
-    let writeError = null;
+    const generation = this.connectionGeneration;
+    const canDispatch = () => generation === this.connectionGeneration && this.pendingCommands.has(id);
     this._writeQueue = this._writeQueue
-      .then(() => this._enqueueCommand(id, action, args))
-      .catch(async (queueError) => {
-        log.warn(`Queue write failed, falling back to legacy commands.json: ${queueError.message}`);
-        await this._appendCommand(commandsFile, id, action, args);
+      .then(async () => {
+        if (!canDispatch()) throw new Error('Command expired or bridge changed');
+        try {
+          await this._enqueueCommand(id, action, args);
+        } catch (queueError) {
+          if (!canDispatch()) throw queueError;
+          log.warn(`Queue write failed, falling back to legacy commands.json: ${queueError.message}`);
+          await this._appendCommand(commandsFile, id, action, args);
+        }
       })
-      .catch(err => { writeError = err; });
-    await this._writeQueue;
-
-    // If the command failed to write, reject immediately instead of waiting for timeout
-    if (writeError) {
-      const pending = this.pendingCommands.get(id);
-      if (pending) {
+      .catch((error) => {
+        const pending = this.pendingCommands.get(id);
+        if (!pending) return;
         clearTimeout(pending.timeout);
         this.pendingCommands.delete(id);
-        pending.reject(new Error(`Failed to write command ${action}: ${writeError.message}`));
-      }
-    }
-
-    // Resolve when the result arrives, including a result that arrived while
-    // the serialized inbox write was still yielding.
+        pending.reject(new Error(`Failed to write command ${action}: ${error.message}`));
+      });
     return commandPromise;
   }
 

@@ -22,7 +22,7 @@ import {
 const exportsRoot = () => path.join(getDataPaths().dataDir, "exports");
 const folderOf = (name) => path.join(exportsRoot(), encodeExportFolderName(name));
 
-function seedPlayer(name, { files = ["auto.json"], ageMinutes = 0 } = {}) {
+function seedPlayer(name, { files = [`${name}_2026-01-01T00-00-00-000Z.json`], ageMinutes = 0 } = {}) {
   const dir = folderOf(name);
   fs.mkdirSync(dir, { recursive: true });
   for (const file of files) fs.writeFileSync(path.join(dir, file), "{}");
@@ -39,6 +39,23 @@ beforeEach(() => {
 });
 
 describe("enforceAutoExportFolderCap", () => {
+  it("recognizes the owning player even with a snapshot marker in the username", () => {
+    const owner = "X_pre-import_Y";
+    const dir = seedPlayer(owner, { files: [
+      `${owner}_2026-01-01T00-00-00-000Z-2.json`,
+      `${owner}_pre-import_2026-01-01T00-00-00-000Z.json`,
+      "notes.json",
+      "Other_2026-01-01T00-00-00-000Z.json",
+    ] });
+    seedPlayer("Current");
+    enforceAutoExportFolderCap(exportsRoot(), encodeExportFolderName("Current"), 1);
+    expect(fs.readdirSync(dir).sort()).toEqual([
+      "Other_2026-01-01T00-00-00-000Z.json",
+      `${owner}_pre-import_2026-01-01T00-00-00-000Z.json`,
+      "notes.json",
+    ].sort());
+  });
+
   it("is 2,000 player folders", () => {
     expect(MAX_AUTO_EXPORT_PLAYER_FOLDERS).toBe(2000);
   });

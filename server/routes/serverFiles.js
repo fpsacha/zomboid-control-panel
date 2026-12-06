@@ -286,7 +286,7 @@ function localServerFolderRefusal({ serverConfigPath, zomboidDataPath }) {
 // handler runs and push back whatever the handler changed, so every existing
 // local-filesystem handler below works unmodified.
 router.use(async (req, res, next) => {
-  const { activeServer, serverName } = req.activeServerContext;
+  const { activeServer } = req.activeServerContext;
   if (!activeServer?.isRemote) return next();
 
   if (isLocalOnlyPath(req)) {
@@ -297,12 +297,7 @@ router.use(async (req, res, next) => {
     });
   }
 
-  let transport;
-  try {
-    transport = await resolveRemoteConfigTransport();
-  } catch (err) {
-    return res.status(400).json({ error: sanitizeError(err.message) });
-  }
+  const transport = req.activeServerContext.remoteTransport;
   if (!transport) {
     return res.status(400).json({
       code: "REMOTE_CONFIG_NOT_CONFIGURED",
@@ -311,53 +306,71 @@ router.use(async (req, res, next) => {
     });
   }
 
-  const release = await acquireMirrorLock();
-  let session;
-  try {
-    session = await beginRemoteConfigSession(transport, serverName, {
-      fresh: req.method !== "GET",
-    });
-  } catch (err) {
-    release();
-    log.error(`Remote config pull failed: ${err.message}`);
-    const error = `Could not read the remote server config folder: ${sanitizeError(err.message)}`;
-    // A refused host key gets the same code and guidance as the PanelBridge
-    // SFTP routes, which point to Settings > PanelBridge > SFTP.
-    return res.status(502).json({
-      error,
-      ...(isHostKeyRefusal(err)
-        ? { code: ErrorCode.SFTP_HOST_KEY_MISMATCH, params: sanitizeErrorParams({ detail: error }) }
-        : {}),
-    });
-  }
-
-  let settled = false;
-  const finish = () => {
-    if (settled) return;
-    settled = true;
-    clearTimeout(watchdog);
-    void (async () => {
-      try {
-        if (req.method !== "GET" && res.statusCode < 400) {
-          await pushRemoteConfigFiles(transport, serverName, session);
-        }
-      } catch (err) {
-        log.error(`Remote config push failed: ${err.message}`);
-      } finally {
-        release();
-      }
-    })();
-  };
-  const watchdog = setTimeout(finish, 60000);
-  watchdog.unref?.();
-  res.on("finish", finish);
-  res.on("close", finish);
-  // For the handlers that reach past Server/: the session also says whether
-  // the world save has a map_sand.bin (#197).
-  req.remoteConfigTransport = transport;
-  req.remoteConfigSession = session;
-  next();
+  return next();
 });
+
+// Hold the mirror until the handler and its remote write have finished,
+// including when the browser disconnects. Socket events do not tell us
+// whether a handler has finished using the files.
+function configRoute(method, routePath, handler) {
+  router[method](routePath, async (req, res) => {
+    const context = req.activeServerContext;
+    // The editor pins all reads and writes to the profile returned by
+    // /paths. JSON preserves the distinction between a legacy null ID and
+    // an actual string or numeric ID. Other clients may omit the query.
+    const expectedProfile = req.query?.expectedProfile;
+    if (expectedProfile !== undefined && expectedProfile !== JSON.stringify(context?.activeServer?.id ?? null)) {
+      return res.status(409).json({ error: "The active server changed. Reload the configuration before continuing." });
+    }
+    if (!context?.activeServer?.isRemote) return handler(req, res);
+
+    const { remoteTransport, serverName } = context;
+    const release = await acquireMirrorLock();
+    try {
+      if (res.destroyed) return;
+      try {
+        req.remoteConfigSession = await beginRemoteConfigSession(remoteTransport, serverName, {
+          fresh: method !== "get",
+        });
+      } catch (err) {
+        log.error(`Remote config pull failed: ${err.message}`);
+        const error = `Could not read the remote server config folder: ${sanitizeError(err.message)}`;
+        return res.status(502).json({
+          error,
+          ...(isHostKeyRefusal(err)
+            ? { code: ErrorCode.SFTP_HOST_KEY_MISMATCH, params: sanitizeErrorParams({ detail: error }) }
+            : {}),
+        });
+      }
+      if (res.destroyed) return;
+      req.remoteConfigTransport = remoteTransport;
+      return await handler(req, res);
+    } finally {
+      release();
+    }
+  });
+}
+
+// A successful local write is only staged when the file lives on SFTP.
+async function sendConfigWriteResult(req, res, body) {
+  if (req.remoteConfigSession) {
+    const { serverName } = req.activeServerContext;
+    const pushed = new Set();
+    try {
+      await pushRemoteConfigFiles(req.remoteConfigTransport, serverName, req.remoteConfigSession, (name) => pushed.add(name));
+    } catch (err) {
+      log.error(`Remote config push failed: ${err.message}`);
+      const sectionFiles = { INI: `${serverName}.ini`, Sandbox: `${serverName}_SandboxVars.lua` };
+      const partiallyApplied = body.applied?.filter((section) => pushed.has(sectionFiles[section]));
+      return res.status(502).json({
+        success: false,
+        ...(partiallyApplied?.length ? { partiallyApplied } : {}),
+        error: `Could not finish uploading the remote server configuration: ${sanitizeError(err.message)}`,
+      });
+    }
+  }
+  return res.json(body);
+}
 
 // Ordinary edits to one of these files. The original justification for
 // BLOCKING all of these outright while the server ran was the assumption
@@ -460,7 +473,7 @@ router.use((req, res, next) => {
     // for a remote profile whose local paths are set but absent here,
     // answers SERVER_STATE_UNKNOWN about a server it was never going to
     // see (#197).
-    if (req.remoteConfigSession && isWorldSandboxSnapshotRetire(req)) return next();
+    if (req.activeServerContext?.activeServer?.isRemote && isWorldSandboxSnapshotRetire(req)) return next();
     return requireStoppedForLocalConfigMutation(req, res, next);
   }
   if (isLocalConfigEdit(req)) {
@@ -604,13 +617,8 @@ async function getActiveServerPaths() {
   }
   const safeServerName = serverName;
 
-  let serverConfigPath;
-  if (activeServer?.isRemote) {
-    const transport = await resolveRemoteConfigTransport();
-    if (transport) {
-      serverConfigPath = getMirrorPath(transport, safeServerName);
-    }
-  }
+  const remoteTransport = activeServer?.isRemote ? await resolveRemoteConfigTransport() : null;
+  let serverConfigPath = remoteTransport ? getMirrorPath(remoteTransport, safeServerName) : null;
   if (!serverConfigPath && activeServer?.serverConfigPath) {
     serverConfigPath = activeServer.serverConfigPath;
   }
@@ -641,7 +649,7 @@ async function getActiveServerPaths() {
   // zomboidDataPath: the data folder in effect (record, else legacy settings).
   // legacyDataPath: the settings one, only for a setup with no profile row
   // (services/worldSandboxSnapshot.js localGameDataDir()).
-  return { activeServer, serverConfigPath, serverName: safeServerName, zomboidDataPath, legacyDataPath };
+  return { activeServer, serverConfigPath, serverName: safeServerName, zomboidDataPath, legacyDataPath, remoteTransport };
 }
 
 // Exposed ONLY so the existing unit tests that already verify these three
@@ -1155,7 +1163,7 @@ function toSpawnRegions(regions, serverName) {
 // folders the same way for that role since HT3: by a root id and the path
 // below it (browseRefFor() below).
 // Get server file paths info
-router.get("/paths", async (req, res) => {
+configRoute("get", "/paths", async (req, res) => {
   try {
     log.info("GET /paths");
     const { serverConfigPath: configPath, serverName } = req.activeServerContext;
@@ -1177,6 +1185,7 @@ router.get("/paths", async (req, res) => {
     const view = await hostPathViewFor(req.user);
     res.json({
       configPath: view.folder(configPath),
+      serverId: req.activeServerContext.activeServer?.id ?? null,
       serverName,
       files: Object.fromEntries(Object.entries(files).map(([kind, file]) => [kind, view.file(file)])),
       exists,
@@ -1188,7 +1197,7 @@ router.get("/paths", async (req, res) => {
 });
 
 // Get INI file (parsed)
-router.get("/ini", async (req, res) => {
+configRoute("get", "/ini", async (req, res) => {
   try {
     const { serverConfigPath: configPath, serverName } = req.activeServerContext;
     const filePath = path.join(configPath, `${serverName}.ini`);
@@ -1253,7 +1262,7 @@ router.get("/ini", async (req, res) => {
 });
 
 // Save INI file
-router.put("/ini", async (req, res) => {
+configRoute("put", "/ini", async (req, res) => {
   try {
     const { serverConfigPath: configPath, serverName } = req.activeServerContext;
     const body = req.body && typeof req.body === "object" && !Array.isArray(req.body)
@@ -1385,7 +1394,7 @@ router.put("/ini", async (req, res) => {
     });
 
     log.info("Saved INI file");
-    res.json({
+    return await sendConfigWriteResult(req, res, {
       success: true,
       message: "Settings saved",
       path: (await hostPathViewFor(req.user)).file(filePath),
@@ -1421,7 +1430,14 @@ async function findWorldSandboxSnapshot(req) {
 }
 
 // Get SandboxVars (parsed)
-router.get("/sandbox", async (req, res) => {
+async function configWorldSnapshotView(req, snapshot) {
+  return {
+    ...await worldSandboxSnapshotView(req.user, snapshot),
+    serverId: req.activeServerContext.activeServer?.id ?? null,
+  };
+}
+
+configRoute("get", "/sandbox", async (req, res) => {
   try {
     const { serverConfigPath: configPath, serverName } = req.activeServerContext;
     const filePath = path.join(configPath, `${serverName}_SandboxVars.lua`);
@@ -1445,7 +1461,7 @@ router.get("/sandbox", async (req, res) => {
       path: (await hostPathViewFor(req.user)).file(filePath),
       serverName,
       ...(parseError ? { parseError } : {}),
-      ...(worldSandboxSnapshot ? { worldSandboxSnapshot: await worldSandboxSnapshotView(req.user, worldSandboxSnapshot) } : {}),
+      ...(worldSandboxSnapshot ? { worldSandboxSnapshot: await configWorldSnapshotView(req, worldSandboxSnapshot) } : {}),
     });
   } catch (error) {
     log.error("Failed to read SandboxVars:", error);
@@ -1454,7 +1470,7 @@ router.get("/sandbox", async (req, res) => {
 });
 
 // Save SandboxVars
-router.put("/sandbox", async (req, res) => {
+configRoute("put", "/sandbox", async (req, res) => {
   try {
     log.info("PUT /sandbox");
     const { serverConfigPath: configPath, serverName } = req.activeServerContext;
@@ -1514,6 +1530,7 @@ router.put("/sandbox", async (req, res) => {
     let parseError = null;
     await withFileLock(filePath, async () => {
       fileExists = fs.existsSync(filePath);
+      if (fileExists && req.body.createOnly === true) return;
       let newContent;
       let unchanged = false;
       if (fileExists) {
@@ -1559,6 +1576,9 @@ router.put("/sandbox", async (req, res) => {
       unpersistedKeys = findUnpersistedSandboxKeys(sandbox, persisted);
     });
 
+    if (fileExists && req.body.createOnly === true) {
+      return res.status(409).json({ error: "SandboxVars.lua already exists. Run diagnostics again before editing it." });
+    }
     if (parseError) {
       log.warn(`PUT /sandbox refused, SandboxVars.lua does not parse: ${parseError.message}`);
       return res.status(422).json({
@@ -1573,7 +1593,7 @@ router.put("/sandbox", async (req, res) => {
     log.info(`${fileExists ? "Saved" : "Created"} SandboxVars file`);
     // The save landed, but a world with map_sand.bin will not use it.
     const worldSandboxSnapshot = await findWorldSandboxSnapshot(req);
-    res.json({
+    return await sendConfigWriteResult(req, res, {
       success: true,
       created: !fileExists,
       message: fileExists ? "Sandbox settings saved" : "SandboxVars file created",
@@ -1581,7 +1601,7 @@ router.put("/sandbox", async (req, res) => {
       ...(unpersistedKeys.length > 0 ? { unpersistedKeys } : {}),
       ...(backupWarning ? { backupWarning } : {}),
       ...(req.configEditRestartWarning ? { restartRequired: true } : {}),
-      ...(worldSandboxSnapshot ? { worldSandboxSnapshot: await worldSandboxSnapshotView(req.user, worldSandboxSnapshot) } : {}),
+      ...(worldSandboxSnapshot ? { worldSandboxSnapshot: await configWorldSnapshotView(req, worldSandboxSnapshot) } : {}),
     });
   } catch (error) {
     log.error("Failed to save SandboxVars:", error);
@@ -1593,8 +1613,12 @@ router.put("/sandbox", async (req, res) => {
 // sandbox schema knows nothing about, so they are addressed as "Block.Key" and
 // rewritten in place; a key that is not already in the file is left alone,
 // since PZ regenerates those from the mod's own defaults.
-router.put("/sandbox-option", async (req, res) => {
+configRoute("put", "/sandbox-option", async (req, res) => {
   try {
+    if (req.body?.expectedServerId !== undefined &&
+        req.body.expectedServerId !== (req.activeServerContext.activeServer?.id ?? null)) {
+      return res.status(409).json({ error: "The active server changed. Reload the mod settings before saving." });
+    }
     const { name, value } = req.body || {};
 
     if (typeof name !== "string" || !name) {
@@ -1664,12 +1688,12 @@ router.put("/sandbox-option", async (req, res) => {
     // than #197 has just written map_sand.bin for that edit (saveGame()),
     // so say whether the world has one now, as PUT /sandbox does.
     const worldSandboxSnapshot = await findWorldSandboxSnapshot(req);
-    res.json({
+    return await sendConfigWriteResult(req, res, {
       success: true,
       persisted,
       ...(reason ? { reason } : {}),
       ...(backupWarning ? { backupWarning } : {}),
-      ...(worldSandboxSnapshot ? { worldSandboxSnapshot: await worldSandboxSnapshotView(req.user, worldSandboxSnapshot) } : {}),
+      ...(worldSandboxSnapshot ? { worldSandboxSnapshot: await configWorldSnapshotView(req, worldSandboxSnapshot) } : {}),
     });
   } catch (error) {
     log.error("Failed to save sandbox option:", error);
@@ -1680,47 +1704,28 @@ router.put("/sandbox-option", async (req, res) => {
 // Write top-level sandbox keys straight to disk. The in-game bridge can only
 // change SandboxOptions in memory, so without this every change is lost on the
 // next server start.
-// Called from routes/panelBridge.js, not from this router's own request
-// pipeline -- there is no single HTTP request here for req.activeServerContext
-// to belong to, so this deliberately keeps its own independent
-// getActiveServer()-deriving reads (getServerName()/getActiveServerPaths()
-// below) rather than reading from req like every handler in this file now
-// does. Not an exception to the quadruple-read fix; outside its scope
-// entirely -- there's nothing else in the same request to disagree with.
+// PanelBridge calls outside the router need their own single destination snapshot.
 export async function persistSandboxValues(values) {
   const entries = Object.entries(values || {});
   if (entries.length === 0) return { persisted: false, reason: "nothing to do" };
 
-  const activeServer = await getActiveServer();
-  // Called from the PanelBridge routes, outside the mirror middleware, so a
-  // remote server has to pull and push around its own write. As there, the
-  // write goes to the panel's own mirror of the remote Server/ folder; the
-  // local folders a remote record names are never used.
-  if (activeServer?.isRemote) {
-    const transport = await resolveRemoteConfigTransport();
-    if (!transport) {
-      return { persisted: false, reason: "remote server filesystem" };
-    }
-    const serverName = await getServerName();
-    const release = await acquireMirrorLock();
-    try {
-      const session = await beginRemoteConfigSession(transport, serverName, {
-        fresh: true,
-      });
-      const result = await writeSandboxValues(entries, session.mirrorDir, serverName);
-      if (result.persisted) {
-        await pushRemoteConfigFiles(transport, serverName, session);
-      }
-      return result;
-    } catch (err) {
-      return { persisted: false, reason: sanitizeError(err.message) };
-    } finally {
-      release();
-    }
-  }
-
   try {
     const context = await getActiveServerPaths();
+    if (context.activeServer?.isRemote) {
+      const { remoteTransport, serverName } = context;
+      if (!remoteTransport) return { persisted: false, reason: "remote server filesystem" };
+      const release = await acquireMirrorLock();
+      try {
+        const session = await beginRemoteConfigSession(remoteTransport, serverName, { fresh: true });
+        const result = await writeSandboxValues(entries, session.mirrorDir, serverName);
+        if (result.persisted) await pushRemoteConfigFiles(remoteTransport, serverName, session);
+        return result;
+      } catch (err) {
+        return { persisted: false, reason: sanitizeError(err.message) };
+      } finally {
+        release();
+      }
+    }
     // SECURITY (2026-10-05, PR #200 review): the router's gate never sees
     // this write (POST /panel-bridge/utilities/restore and /shutoff, under
     // server.world_events), so it applies the gate's folder rule itself. A
@@ -1735,6 +1740,9 @@ export async function persistSandboxValues(values) {
     }
     return await writeSandboxValues(entries, context.serverConfigPath, context.serverName);
   } catch (err) {
+    if (err instanceof RemoteConfigNotConfiguredError) {
+      return { persisted: false, reason: "remote server filesystem" };
+    }
     if (err instanceof ServerNotConfiguredError) {
       return { persisted: false, reason: "no server configured" };
     }
@@ -1801,7 +1809,7 @@ async function writeSandboxValues(entries, configPath, serverName) {
 // tokenizer every editor here uses) and its braces have to balance. A corrupt
 // file here is a classic cause of "server won't boot, no obvious reason"
 // reports.
-router.get("/sandbox/validate", async (req, res) => {
+configRoute("get", "/sandbox/validate", async (req, res) => {
   try {
     const { serverConfigPath: configPath, serverName } = req.activeServerContext;
     const filePath = path.join(configPath, `${serverName}_SandboxVars.lua`);
@@ -1832,7 +1840,7 @@ router.get("/sandbox/validate", async (req, res) => {
 // itself admits can miss (see repairSandboxSyntax's own comment) -- with no
 // backup, a wrong result has no way back, so this is the one call site in
 // this file that refuses rather than proceeding on a failed backup.
-router.post("/sandbox/repair", async (req, res) => {
+configRoute("post", "/sandbox/repair", async (req, res) => {
   try {
     log.info("POST /sandbox/repair");
     const { serverConfigPath: configPath, serverName } = req.activeServerContext;
@@ -1903,7 +1911,7 @@ router.post("/sandbox/repair", async (req, res) => {
     log.info(
       `Repaired SandboxVars.lua: ${result.changes.length} fix(es) applied`,
     );
-    res.json({
+    return await sendConfigWriteResult(req, res, {
       success: true,
       repaired: true,
       changes: result.changes,
@@ -1966,8 +1974,12 @@ async function retireRemoteWorldSandboxSnapshotRoute(req, res) {
   });
 }
 
-router.post("/sandbox/world-snapshot/retire", async (req, res) => {
+configRoute("post", "/sandbox/world-snapshot/retire", async (req, res) => {
   try {
+    const serverId = req.activeServerContext.activeServer?.id ?? null;
+    if (req.body?.expectedServerId !== undefined && req.body.expectedServerId !== serverId) {
+      return res.status(409).json({ error: "The active server changed. Reload before retiring the world sandbox snapshot." });
+    }
     if (req.activeServerContext.activeServer?.isRemote) {
       return await retireRemoteWorldSandboxSnapshotRoute(req, res);
     }
@@ -1981,25 +1993,29 @@ router.post("/sandbox/world-snapshot/retire", async (req, res) => {
         .status(400)
         .json(localGameDataDir(req.activeServerContext) ? zomboidDataFolderRefusal() : WORLD_SANDBOX_SNAPSHOT_UNAVAILABLE_BODY);
     }
-    if (!(await findWorldSandboxSnapshot(req))) {
-      return res.json(NO_WORLD_SANDBOX_SNAPSHOT_BODY);
-    }
+    const movedTo = await withFileLock(snapshotPath, async () => {
+      if (!(await findWorldSandboxSnapshot(req))) {
+        return null;
+      }
 
-    const backupDir = await getBackupPath(configPath);
-    await fs.promises.mkdir(backupDir, { recursive: true });
-    const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-    let movedTo = path.join(backupDir, `${serverName}_map_sand.bin.${timestamp}.retired`);
-    for (let n = 2; fs.existsSync(movedTo); n++) {
-      movedTo = path.join(backupDir, `${serverName}_map_sand.bin.${timestamp}-${n}.retired`);
-    }
-    try {
-      await fs.promises.rename(snapshotPath, movedTo);
-    } catch (error) {
-      if (error.code !== "EXDEV") throw error;
-      // Saves/ and the config folder sit on different drives or mounts.
-      await fs.promises.copyFile(snapshotPath, movedTo, fs.constants.COPYFILE_EXCL);
-      await fs.promises.unlink(snapshotPath);
-    }
+      const backupDir = await getBackupPath(configPath);
+      await fs.promises.mkdir(backupDir, { recursive: true });
+      const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+      let destination = path.join(backupDir, `${serverName}_map_sand.bin.${timestamp}.retired`);
+      for (let n = 2; fs.existsSync(destination); n++) {
+        destination = path.join(backupDir, `${serverName}_map_sand.bin.${timestamp}-${n}.retired`);
+      }
+      try {
+        await fs.promises.rename(snapshotPath, destination);
+      } catch (error) {
+        if (error.code !== "EXDEV") throw error;
+        // Saves/ and the config folder sit on different drives or mounts.
+        await fs.promises.copyFile(snapshotPath, destination, fs.constants.COPYFILE_EXCL);
+        await fs.promises.unlink(snapshotPath);
+      }
+      return destination;
+    });
+    if (!movedTo) return res.json(NO_WORLD_SANDBOX_SNAPSHOT_BODY);
 
     log.info(`Retired the world's sandbox copy: ${snapshotPath} -> ${movedTo}`);
     res.json({
@@ -2015,7 +2031,7 @@ router.post("/sandbox/world-snapshot/retire", async (req, res) => {
 });
 
 // Get spawn points
-router.get("/spawnpoints", async (req, res) => {
+configRoute("get", "/spawnpoints", async (req, res) => {
   try {
     const { serverConfigPath: configPath, serverName } = req.activeServerContext;
     const filePath = path.join(configPath, `${serverName}_spawnpoints.lua`);
@@ -2039,7 +2055,7 @@ router.get("/spawnpoints", async (req, res) => {
 });
 
 // Save spawn points
-router.put("/spawnpoints", async (req, res) => {
+configRoute("put", "/spawnpoints", async (req, res) => {
   try {
     log.info("PUT /spawnpoints");
     const { serverConfigPath: configPath, serverName } = req.activeServerContext;
@@ -2066,7 +2082,7 @@ router.put("/spawnpoints", async (req, res) => {
     });
 
     log.info("Saved spawn points file");
-    res.json({
+    return await sendConfigWriteResult(req, res, {
       success: true,
       message: "Spawn points saved",
       ...(backupWarning ? { backupWarning } : {}),
@@ -2079,7 +2095,7 @@ router.put("/spawnpoints", async (req, res) => {
 });
 
 // Get spawn regions
-router.get("/spawnregions", async (req, res) => {
+configRoute("get", "/spawnregions", async (req, res) => {
   try {
     const { serverConfigPath: configPath, serverName } = req.activeServerContext;
     const filePath = path.join(configPath, `${serverName}_spawnregions.lua`);
@@ -2103,7 +2119,7 @@ router.get("/spawnregions", async (req, res) => {
 });
 
 // Save spawn regions
-router.put("/spawnregions", async (req, res) => {
+configRoute("put", "/spawnregions", async (req, res) => {
   try {
     const { serverConfigPath: configPath, serverName } = req.activeServerContext;
     const filePath = path.join(configPath, `${serverName}_spawnregions.lua`);
@@ -2129,7 +2145,7 @@ router.put("/spawnregions", async (req, res) => {
     });
 
     log.info("Saved spawn regions file");
-    res.json({
+    return await sendConfigWriteResult(req, res, {
       success: true,
       message: "Spawn regions saved",
       ...(backupWarning ? { backupWarning } : {}),
@@ -2141,21 +2157,25 @@ router.put("/spawnregions", async (req, res) => {
   }
 });
 
+function configFileNames(serverName) {
+  return {
+    ini: `${serverName}.ini`,
+    sandbox: `${serverName}_SandboxVars.lua`,
+    spawnpoints: `${serverName}_spawnpoints.lua`,
+    spawnregions: `${serverName}_spawnregions.lua`,
+  };
+}
+
 // Get raw file content
-router.get("/raw/:type", async (req, res) => {
+configRoute("get", "/raw/:type", async (req, res) => {
   log.info(`GET /raw/${req.params.type}`);
   try {
     const { serverConfigPath: configPath, serverName } = req.activeServerContext;
     const type = req.params.type;
 
-    const fileMap = {
-      ini: `${serverName}.ini`,
-      sandbox: `${serverName}_SandboxVars.lua`,
-      spawnpoints: `${serverName}_spawnpoints.lua`,
-      spawnregions: `${serverName}_spawnregions.lua`,
-    };
+    const fileMap = configFileNames(serverName);
 
-    if (!fileMap[type]) {
+    if (!Object.hasOwn(fileMap, type)) {
       return res.status(400).json({
         error: "Invalid file type",
         code: ErrorCode.RAW_FILE_INVALID_TYPE,
@@ -2177,7 +2197,7 @@ router.get("/raw/:type", async (req, res) => {
     res.json({
       content: type === "ini" ? maskSensitiveIniLines(content) : content,
       filename: fileMap[type],
-      ...(worldSandboxSnapshot ? { worldSandboxSnapshot: await worldSandboxSnapshotView(req.user, worldSandboxSnapshot) } : {}),
+      ...(worldSandboxSnapshot ? { worldSandboxSnapshot: await configWorldSnapshotView(req, worldSandboxSnapshot) } : {}),
     });
   } catch (error) {
     log.error("Failed to read raw file:", error);
@@ -2186,21 +2206,16 @@ router.get("/raw/:type", async (req, res) => {
 });
 
 // Save raw file content
-router.put("/raw/:type", async (req, res) => {
+configRoute("put", "/raw/:type", async (req, res) => {
   try {
     const { serverConfigPath: configPath, serverName } = req.activeServerContext;
     const type = req.params.type;
     const { content } = req.body || {};
     log.info(`PUT /raw/${type}: contentLength=${content?.length || 0}`);
 
-    const fileMap = {
-      ini: `${serverName}.ini`,
-      sandbox: `${serverName}_SandboxVars.lua`,
-      spawnpoints: `${serverName}_spawnpoints.lua`,
-      spawnregions: `${serverName}_spawnregions.lua`,
-    };
+    const fileMap = configFileNames(serverName);
 
-    if (!fileMap[type]) {
+    if (!Object.hasOwn(fileMap, type)) {
       return res.status(400).json({
         error: "Invalid file type",
         code: ErrorCode.RAW_FILE_INVALID_TYPE,
@@ -2283,7 +2298,7 @@ router.put("/raw/:type", async (req, res) => {
     }
 
     log.info(`Saved raw file: ${fileMap[type]}`);
-    res.json({
+    return await sendConfigWriteResult(req, res, {
       success: true,
       message: "File saved",
       ...(backupWarning ? { backupWarning } : {}),
@@ -2295,26 +2310,39 @@ router.put("/raw/:type", async (req, res) => {
   }
 });
 
+// Older backups use a single timestamp or label before .bak; newer names
+// can also carry a numeric collision suffix. Only offer the four files the
+// current profile edits, even if multiple worlds share a Server directory.
+function backupConfigTarget(filename, allowed) {
+  const parsed = parseAnyBackupFilename(filename);
+  if (!parsed && !filename.endsWith(".bak")) return null;
+  const original = parsed?.originalFilename ?? filename.slice(0, -4).split(".").slice(0, -1).join(".");
+  return allowed.includes(original) ? original : null;
+}
+
 // List backups
-router.get("/backups", async (req, res) => {
+configRoute("get", "/backups", async (req, res) => {
   try {
     const { serverConfigPath: configPath } = req.activeServerContext;
+    const serverId = req.activeServerContext.activeServer?.id ?? null;
     const backupDir = await getBackupPath(configPath);
 
     if (!fs.existsSync(backupDir)) {
-      return res.json({ backups: [] });
+      return res.json({ backups: [], serverId });
     }
 
+    const allowed = Object.values(configFileNames(req.activeServerContext.serverName));
     const fileList = await fs.promises.readdir(backupDir);
     const files = (
       await Promise.all(
         fileList
-          .filter((f) => f.endsWith(".bak"))
+          .filter((f) => backupConfigTarget(f, allowed))
           .map(async (filename) => {
             try {
               const stats = await fs.promises.stat(
                 path.join(backupDir, filename),
               );
+              if (!stats.isFile()) return null;
               return {
                 filename,
                 size: stats.size,
@@ -2363,7 +2391,7 @@ router.get("/backups", async (req, res) => {
       })
       .map(({ _parsed, ...rest }) => rest);
 
-    res.json({ backups: files, path: (await hostPathViewFor(req.user)).folder(backupDir) });
+    res.json({ backups: files, serverId, path: (await hostPathViewFor(req.user)).folder(backupDir) });
   } catch (error) {
     log.error("Failed to list backups:", error);
     res.status(500).json({ error: sanitizeError(error.message) });
@@ -2371,16 +2399,23 @@ router.get("/backups", async (req, res) => {
 });
 
 // Restore from backup
-router.post("/restore/:filename", async (req, res) => {
+configRoute("post", "/restore/:filename", async (req, res) => {
   try {
     const { serverConfigPath: configPath } = req.activeServerContext;
+    const serverId = req.activeServerContext.activeServer?.id ?? null;
+    if (req.body?.expectedServerId !== undefined && req.body.expectedServerId !== serverId) {
+      return res.status(409).json({
+        error: "The active server changed since these backups were loaded. Reload before restoring.",
+        code: ErrorCode.BACKUP_ACTIVE_SERVER_CHANGED,
+      });
+    }
     const backupDir = await getBackupPath(configPath);
 
     // Sanitize filename to prevent path traversal
     const filename = path.basename(req.params.filename);
     log.info(`POST /restore: filename=${filename}`);
 
-    if (!filename.endsWith(".bak")) {
+    if (!filename.endsWith(".bak") && !parseAnyBackupFilename(filename)) {
       return res.status(400).json({
         error: "Invalid backup file extension",
         code: ErrorCode.RESTORE_INVALID_EXTENSION,
@@ -2405,28 +2440,9 @@ router.post("/restore/:filename", async (req, res) => {
       });
     }
 
-    // Get original filename (everything before the timestamp)
-    const bakIndex = filename.lastIndexOf(".bak");
-    const timestampStart = filename.lastIndexOf(".", bakIndex - 1);
-    const originalName = filename.substring(0, timestampStart);
-
-    // originalName is a SUBSTRING of filename, never independently
-    // re-validated -- unlike filename itself (protected by the .bak-only
-    // check above, which incidentally also rejects bare "." and ".."
-    // since neither ends in ".bak"). A crafted name like "....bak" makes
-    // the lastIndexOf/substring math above land on originalName === "..".
-    // Explicit, not incidental: this must hold regardless of whether
-    // fs.copyFile below happens to refuse a directory target on a given
-    // platform. path.basename() would leave "." and ".." unchanged (same
-    // caveat as chunks.js's saveName sanitization), so check for those
-    // and any separator explicitly rather than re-deriving via basename.
-    if (
-      !originalName ||
-      originalName === "." ||
-      originalName === ".." ||
-      originalName.includes("/") ||
-      originalName.includes("\\")
-    ) {
+    const allowed = Object.values(configFileNames(req.activeServerContext.serverName));
+    const originalName = backupConfigTarget(filename, allowed);
+    if (!originalName) {
       return res.status(400).json({
         error: "Invalid backup filename",
         code: ErrorCode.RESTORE_INVALID_ORIGINAL_NAME,
@@ -2488,7 +2504,7 @@ router.post("/restore/:filename", async (req, res) => {
     }
 
     log.info(`Restored from backup: ${filename} -> ${originalName}`);
-    res.json({
+    return await sendConfigWriteResult(req, res, {
       success: true,
       message: `Restored ${originalName} from backup`,
       ...(preRestoreBackupWarning ? { backupWarning: preRestoreBackupWarning } : {}),
@@ -2500,7 +2516,7 @@ router.post("/restore/:filename", async (req, res) => {
 });
 
 // Save and reload (calls RCON reloadoptions)
-router.post("/save-and-reload", async (req, res) => {
+configRoute("post", "/save-and-reload", async (req, res) => {
   try {
     log.info("POST /save-and-reload");
     const rconService = req.app.get("rconService");
@@ -2596,8 +2612,14 @@ async function ensureTemplatesDir(req) {
   return templatesPath;
 }
 
+function templateSections(template) {
+  const hasIni = typeof template.iniRaw === "string" && template.iniRaw.length > 0;
+  const hasSandbox = typeof template.sandboxRaw === "string" && template.sandboxRaw.length > 0;
+  return { hasIni, hasSandbox, type: hasIni && hasSandbox ? "both" : hasIni ? "ini" : hasSandbox ? "sandbox" : null };
+}
+
 // GET /templates - List all saved templates
-router.get("/templates", async (req, res) => {
+configRoute("get", "/templates", async (req, res) => {
   try {
     // SECURITY (2026-10-05, PT1): a listing only reads. It used to create
     // <config folder>/templates -- and the config and data folders above it
@@ -2606,7 +2628,7 @@ router.get("/templates", async (req, res) => {
     // one, still creates it.
     const templatesPath = await getTemplatesPath(req);
     if (!fs.existsSync(templatesPath)) {
-      return res.json({ templates: [] });
+      return res.json({ templates: [], serverId: req.activeServerContext.activeServer?.id ?? null });
     }
 
     const files = fs
@@ -2620,13 +2642,11 @@ router.get("/templates", async (req, res) => {
           const { content, stats } = read;
           return {
             id: f.replace(".json", ""),
-            name: content.name || f.replace(".json", ""),
-            description: content.description || "",
-            type: content.type || "both", // 'ini', 'sandbox', or 'both'
+            name: typeof content.name === "string" && content.name.trim() ? content.name : f.slice(0, -5),
+            description: typeof content.description === "string" ? content.description : "",
+            ...templateSections(content),
             created: content.created || stats.birthtime.toISOString(),
             modified: stats.mtime.toISOString(),
-            hasIni: !!content.ini,
-            hasSandbox: !!content.sandbox,
           };
         } catch (e) {
           log.debug(`Template read failed for ${f}: ${e.message}`);
@@ -2643,7 +2663,7 @@ router.get("/templates", async (req, res) => {
           b.id.localeCompare(a.id),
       );
 
-    res.json({ templates: files });
+    res.json({ templates: files, serverId: req.activeServerContext.activeServer?.id ?? null });
   } catch (error) {
     log.error("Failed to list templates:", error);
     res.status(500).json({ error: sanitizeError(error.message) });
@@ -2651,7 +2671,7 @@ router.get("/templates", async (req, res) => {
 });
 
 // GET /templates/:id - Get a specific template
-router.get("/templates/:id", async (req, res) => {
+configRoute("get", "/templates/:id", async (req, res) => {
   try {
     // Sanitize template ID to prevent path traversal
     const safeId = path.basename(req.params.id).replace(/[^a-z0-9_-]/gi, "");
@@ -2680,8 +2700,18 @@ router.get("/templates/:id", async (req, res) => {
   }
 });
 
+function templateMutation(method, routePath, handler) {
+  configRoute(method, routePath, (req, res) => {
+    const expected = req.body?.expectedServerId;
+    if (expected !== undefined && expected !== (req.activeServerContext.activeServer?.id ?? null)) {
+      return res.status(409).json({ error: "The active server changed. Reload the configuration templates before continuing." });
+    }
+    return handler(req, res);
+  });
+}
+
 // POST /templates - Save current config as a template
-router.post("/templates", async (req, res) => {
+templateMutation("post", "/templates", async (req, res) => {
   log.info("POST /templates (create)");
   try {
     const {
@@ -2689,15 +2719,21 @@ router.post("/templates", async (req, res) => {
       description,
       includeIni = true,
       includeSandbox = true,
-    } = req.body;
+    } = req.body || {};
 
-    if (!name) {
+    if (typeof name !== "string" || !name.trim()) {
       return res.status(400).json({
         error: "Template name is required",
         code: ErrorCode.TEMPLATE_NAME_REQUIRED,
       });
     }
 
+    if (description != null && typeof description !== "string") {
+      return res.status(400).json({ error: "Template description must be text" });
+    }
+    if (typeof includeIni !== "boolean" || typeof includeSandbox !== "boolean") {
+      return res.status(400).json({ error: "Template section choices must be boolean" });
+    }
     const templatesPath = await ensureTemplatesDir(req);
     const { serverConfigPath: configPath, serverName } = req.activeServerContext;
 
@@ -2723,8 +2759,6 @@ router.post("/templates", async (req, res) => {
     const template = {
       name,
       description: description || "",
-      type:
-        includeIni && includeSandbox ? "both" : includeIni ? "ini" : "sandbox",
       created: new Date().toISOString(),
       serverName,
     };
@@ -2758,6 +2792,11 @@ router.post("/templates", async (req, res) => {
     }
 
     // codeql[js/path-injection] safeId/templateFile is derived from name via .toLowerCase().replace(/[^a-z0-9]/g, '_') a few lines above before being joined into a path here.
+    const sections = templateSections(template);
+    if (!sections.type) {
+      return res.status(400).json({ error: "The selected configuration files contain no settings to save." });
+    }
+    template.type = sections.type;
     // "wx": created here or not at all -- a name that turned up since the
     // check above (a symlink included) is never followed or overwritten.
     fs.writeFileSync(templateFile, JSON.stringify(template, null, 2), { flag: "wx" });
@@ -2776,7 +2815,7 @@ router.post("/templates", async (req, res) => {
 });
 
 // POST /templates/:id/apply - Apply a template to current config
-router.post("/templates/:id/apply", async (req, res) => {
+templateMutation("post", "/templates/:id/apply", async (req, res) => {
   log.info(`POST /templates/${req.params.id}/apply`);
   // Declared OUTSIDE the try block, not inside it: the catch below needs to
   // see whatever landed before a later step threw, so a partial apply (INI
@@ -2807,12 +2846,13 @@ router.post("/templates/:id/apply", async (req, res) => {
     }
 
     const template = read.content;
+    const { hasIni, hasSandbox } = templateSections(template);
     const { serverConfigPath: configPath, serverName } = req.activeServerContext;
 
     // A template stores the whole SandboxVars.lua as it was when saved, so
     // one saved from a corrupted file would put the corruption straight back.
     // Checked before anything is written, INI included.
-    if (applySandbox && template.sandboxRaw) {
+    if (applySandbox && hasSandbox) {
       const check = validateSandboxLua(template.sandboxRaw);
       if (!check.valid) {
         const detail = check.error?.message || "unbalanced braces";
@@ -2828,7 +2868,7 @@ router.post("/templates/:id/apply", async (req, res) => {
     const backupWarnings = [];
 
     // Apply INI settings
-    if (applyIni && template.iniRaw) {
+    if (applyIni && hasIni) {
       const iniPath = path.join(configPath, `${serverName}.ini`);
       let missingCapabilities = [];
 
@@ -2868,7 +2908,7 @@ router.post("/templates/:id/apply", async (req, res) => {
     }
 
     // Apply Sandbox settings
-    if (applySandbox && template.sandboxRaw) {
+    if (applySandbox && hasSandbox) {
       const sandboxPath = path.join(
         configPath,
         `${serverName}_SandboxVars.lua`,
@@ -2895,7 +2935,7 @@ router.post("/templates/:id/apply", async (req, res) => {
       });
     }
 
-    res.json({
+    return await sendConfigWriteResult(req, res, {
       success: true,
       applied,
       message: `Applied ${applied.join(" and ")} settings from "${template.name}"`,
@@ -2910,13 +2950,13 @@ router.post("/templates/:id/apply", async (req, res) => {
     // really did land on disk.
     res.status(500).json({
       error: sanitizeError(error.message),
-      ...(applied.length > 0 ? { success: false, partiallyApplied: applied } : {}),
+      ...(applied.length > 0 && !req.remoteConfigSession ? { success: false, partiallyApplied: applied } : {}),
     });
   }
 });
 
 // PUT /templates/:id - Update template metadata
-router.put("/templates/:id", async (req, res) => {
+templateMutation("put", "/templates/:id", async (req, res) => {
   try {
     // Sanitize template ID to prevent path traversal
     const safeId = path.basename(req.params.id).replace(/[^a-z0-9_-]/gi, "");
@@ -2928,6 +2968,13 @@ router.put("/templates/:id", async (req, res) => {
     }
 
     const { name, description } = req.body || {};
+
+    if (name !== undefined && (typeof name !== "string" || !name.trim())) {
+      return res.status(400).json({ error: "Template name is required", code: ErrorCode.TEMPLATE_NAME_REQUIRED });
+    }
+    if (description !== undefined && typeof description !== "string") {
+      return res.status(400).json({ error: "Template description must be text" });
+    }
 
     const templatesPath = await getTemplatesPath(req);
     const templateFile = path.join(templatesPath, `${safeId}.json`);
@@ -2960,7 +3007,7 @@ router.put("/templates/:id", async (req, res) => {
 });
 
 // DELETE /templates/:id - Delete a template
-router.delete("/templates/:id", async (req, res) => {
+templateMutation("delete", "/templates/:id", async (req, res) => {
   log.info(`DELETE /templates/${req.params.id}`);
   try {
     // Sanitize template ID to prevent path traversal

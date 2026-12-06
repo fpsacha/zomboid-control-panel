@@ -1539,6 +1539,7 @@
     "saveCount_many": "· {{count}} من ملفات الحفظ"
   },
   "activityTab": {
+    "loadFailed": "تعذر تحميل النشاط.",
     "title": "سجل النشاط",
     "description": "عرض موحّد لأوامر RCON وإجراءات الجسر وأحداث اللاعبين وأحداث الخادم وتغييرات الملفات",
     "filterBySourceAria": "تصفية حسب المصدر",
@@ -1658,6 +1659,7 @@
     "newBadge": "جديد",
     "viewerFallbackTitle": "عارض سجل الأعطال",
     "copyContentsTooltip": "نسخ المحتويات",
+    "previewLimit": "يُعرض أول 100 كيلوبايت فقط. يقتصر النسخ والتنزيل على هذه المعاينة.",
     "downloadFileTooltip": "تنزيل الملف",
     "copiedDesc": "تم نسخ {{name}} إلى الحافظة.",
     "couldNotAccessClipboard": "تعذّر الوصول إلى الحافظة.",
@@ -1666,6 +1668,7 @@
     "loadFailed": "فشل تحميل محتوى سجل العطل"
   },
   "performanceTab": {
+    "loadFailed": "تعذر تحميل سجل الأداء.",
     "showingSnapshots": "عرض {{count}} من اللقطات على مدى {{duration}}",
     "recordedEvery60s": "تُسجَّل لقطات الأداء كل 60 ثانية.",
     "timeRangeAria": "النطاق الزمني",

@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import OidcSettings from '../OidcSettings'
 import { oidcSettingsApi } from '@/lib/api'
+import i18n from '@/i18n'
 
 // UX restructure (slice D): Settings › Single Sign-On had a plain Save button
 // that was always enabled and nothing that said the form held edits, so
@@ -58,6 +59,20 @@ describe('Settings › Single Sign-On: one save bar', () => {
     expect(await screen.findByLabelText('Display name')).toHaveValue('Google')
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
     expect(screen.getByText('Single sign-on is configured')).toBeInTheDocument()
+  })
+
+  it('keeps an unsaved edit when the panel language changes', async () => {
+    getSettings.mockResolvedValue(SAVED as never)
+    const { container } = renderSso()
+    fireEvent.change(await screen.findByLabelText('Display name'), { target: { value: 'Company SSO' } })
+    const previousLanguage = i18n.language
+    try {
+      await act(async () => { await i18n.changeLanguage('fr') })
+      expect(container.querySelector('#oidc-provider-name')).toHaveValue('Company SSO')
+      expect(getSettings).toHaveBeenCalledTimes(1)
+    } finally {
+      await act(async () => { await i18n.changeLanguage(previousLanguage) })
+    }
   })
 
   it('saves only the changed field, and Discard puts an edit back', async () => {

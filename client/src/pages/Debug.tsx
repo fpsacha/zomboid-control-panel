@@ -127,6 +127,8 @@ interface LogEntry {
   source?: string;
 }
 
+type WireLogEntry = Omit<LogEntry, "id" | "timestamp"> & { id?: string; timestamp: string };
+
 interface SystemInfo {
   nodeVersion: string;
   platform: string;
@@ -1046,6 +1048,7 @@ export default function Debug() {
     PerformanceSnapshot[]
   >([]);
   const [perfRange, setPerfRange] = useState<"1h" | "6h" | "24h">("1h");
+  const [performanceError, setPerformanceError] = useState<string | null>(null);
   const [refreshingPerformance, setRefreshingPerformance] = useState(false);
   const [crashLogs, setCrashLogs] = useState<CrashLog[]>([]);
   // The route caps the returned list at 20; totalCount is the real count
@@ -1053,7 +1056,9 @@ export default function Debug() {
   // of just "20" once there are more crash dumps than the cap.
   const [crashLogsTotalCount, setCrashLogsTotalCount] = useState(0);
   const [selectedCrashLog, setSelectedCrashLog] = useState<string | null>(null);
-  const [crashLogContent, setCrashLogContent] = useState<string>("");
+  const [crashLogContent, setCrashLogContent] = useState<string | null>(null);
+  const [crashLogError, setCrashLogError] = useState<string | null>(null);
+  const [crashLogTruncated, setCrashLogTruncated] = useState(false);
   const [loadingCrashLog, setLoadingCrashLog] = useState(false);
   const [refreshingLogs, setRefreshingLogs] = useState(false);
   const [refreshingCrashLogs, setRefreshingCrashLogs] = useState(false);
@@ -1066,6 +1071,7 @@ export default function Debug() {
     "all" | "success" | "failed"
   >("all");
   const [refreshingActivity, setRefreshingActivity] = useState(false);
+  const [activityError, setActivityError] = useState<string | null>(null);
   const [activityPaused, setActivityPaused] = useState(false);
   const [activityLastLoaded, setActivityLastLoaded] = useState<Date | null>(
     null,
@@ -1116,6 +1122,8 @@ export default function Debug() {
   const [diagnosticsFixErrors, setDiagnosticsFixErrors] = useState<
     Record<string, string>
   >({});
+  const worldMapRequest = useRef(0);
+  const probeProfileGeneration = useRef(0);
   const [worldMapDiag, setWorldMapDiag] = useState<WorldMapDiagnostics | null>(
     null,
   );
@@ -1144,7 +1152,8 @@ export default function Debug() {
   const [probeResults, setProbeResults] = useState<Record<string, ProbeResult>>(
     {},
   );
-  const [probeLoading, setProbeLoading] = useState<string | null>(null);
+  const pendingProbes = useRef(new Map<string, symbol>());
+  const [loadingProbes, setLoadingProbes] = useState<ReadonlySet<string>>(new Set());
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [airdropPreset, setAirdropPreset] = useState<
     "food" | "medical" | "military" | "building" | "weapons" | "tools"
@@ -1155,12 +1164,13 @@ export default function Debug() {
   // Bridge tab — the 7 PanelBridge debug/diagnostics handlers
   // (getStats/checkAPI/getAvailableHandlers/getDebugLog/setDebugMode/
   // clearErrors/debugItemScript). Read probes reuse the same
-  // probeResults/probeLoading/runProbe machinery the World Map tab already
+  // probeResults/loadingProbes/runProbe machinery the World Map tab already
   // has (each gets its own id); only the two mutating actions
   // (setDebugMode, clearErrors) reuse actionLoading/runAction. Connectivity
   // is its own lightweight poll rather than the World Map tab's heavier
   // /api/debug/worldmap aggregation -- this tab only needs "is the bridge
   // service up and is the mod connected", not tile/save diagnostics.
+  const bridgeStatusRequest = useRef(0);
   const [bridgeDiagConnected, setBridgeDiagConnected] = useState(false);
   // Whether the file-level bridge connection can actually send commands
   // right now (getConnectionDiagnostics() server-side) -- narrower than
@@ -1351,6 +1361,8 @@ export default function Debug() {
         if (requiredCapability && !can(requiredCapability)) return;
       }
 
+      const sourceId = check.meta?.serverId;
+      const profile = sourceId === null || typeof sourceId === "string" || typeof sourceId === "number" ? sourceId : undefined;
       setFixingDiagnosticsCheckId(check.id);
       setDiagnosticsFixErrors((prev) => {
         if (!(check.id in prev)) return prev;
@@ -1616,7 +1628,7 @@ export default function Debug() {
           // failure (404/422/500), so handleResponse() throws into this
           // function's surrounding catch -- this never sees
           // result.success === false.
-          const result = await serverFilesApi.repairSandbox();
+          const result = await serverFilesApi.repairSandbox(profile);
           if (result.alreadyValid) {
             toast({
               title: t("diagnostics.alreadyValidTitle"),
@@ -1651,7 +1663,7 @@ export default function Debug() {
             MultiplierConfig: {},
             Map: {},
             Basement: {},
-          });
+          }, profile, true);
           toast({
             title: t("diagnostics.sandboxCreatedTitle"),
             description: t("diagnostics.sandboxCreatedFallback") + restartHint,
@@ -1726,6 +1738,7 @@ export default function Debug() {
 
   // Fetch world-map specific diagnostics
   const fetchWorldMapDiag = useCallback(async () => {
+    const request = ++worldMapRequest.current;
     setRefreshingWorldMap(true);
     setWorldMapTileErrors({ b42: false, b41: false });
     setWorldMapTileMeta({ b42: null, b41: null });
@@ -1735,17 +1748,19 @@ export default function Debug() {
       const res = await authFetch("/api/debug/worldmap");
       if (!res.ok) throw new Error(await parseDownloadError(res, `HTTP ${res.status}`));
       const data = await res.json();
+      if (request !== worldMapRequest.current) return;
       if (data?.checks) {
         setWorldMapDiag(data);
       } else {
         setWorldMapError(t("worldMapTab.unexpectedResponse"));
       }
     } catch (error) {
+      if (request !== worldMapRequest.current) return;
       const msg = getUserErrorMessage(error, t("worldMapTab.networkError"));
       setWorldMapError(msg);
       reportClientError("Failed to fetch World Map diagnostics.", error);
     } finally {
-      setRefreshingWorldMap(false);
+      if (request === worldMapRequest.current) setRefreshingWorldMap(false);
     }
   }, [authFetch, t]);
 
@@ -1757,10 +1772,14 @@ export default function Debug() {
       fn: () => Promise<unknown>,
       extract: (r: unknown) => { count: number | null; sample?: unknown },
     ) => {
-      setProbeLoading(id);
+      const request = Symbol(id);
+      pendingProbes.current.set(id, request);
+      setLoadingProbes(new Set(pendingProbes.current.keys()));
+      const current = () => pendingProbes.current.get(id) === request;
       const t0 = Date.now();
       try {
         const r = await fn();
+        if (!current()) return;
         // Treat explicit success:false as a probe failure so the user sees
         // the underlying error message rather than a misleading green badge.
         // 2026-08-26: unreachable for every current probe (panelBridgeApi
@@ -1804,6 +1823,7 @@ export default function Debug() {
           },
         }));
       } catch (error) {
+        if (!current()) return;
         const msg = getUserErrorMessage(error, t("worldMapTab.requestFailed"));
         setProbeResults((prev) => ({
           ...prev,
@@ -1816,7 +1836,10 @@ export default function Debug() {
           },
         }));
       } finally {
-        setProbeLoading(null);
+        if (current()) {
+          pendingProbes.current.delete(id);
+          setLoadingProbes(new Set(pendingProbes.current.keys()));
+        }
       }
     },
     [t],
@@ -1966,10 +1989,11 @@ export default function Debug() {
 
   // Run every probe sequentially so users get a single "refresh everything" button.
   const probeAll = useCallback(async () => {
-    await probePlayers();
-    await probeVehicles();
-    await probeSafehouses();
-    await probeGameTime();
+    const generation = probeProfileGeneration.current;
+    for (const probe of [probePlayers, probeVehicles, probeSafehouses, probeGameTime]) {
+      if (generation !== probeProfileGeneration.current) return;
+      await probe();
+    }
   }, [probePlayers, probeVehicles, probeSafehouses, probeGameTime]);
 
   // Click-to-arm pattern for actions that are visible to all players
@@ -2038,26 +2062,29 @@ export default function Debug() {
   // bridge.diagnostics rather than the page-wide capability.
   const bridgeDiagFetch = useCallback(
     async (path: string, options?: RequestInit) => {
+      const generation = probeProfileGeneration.current;
       const res = await authFetch(path, options);
       if (res.status === 403) {
-        setBridgeDiagPermissionDenied(true);
+        if (generation === probeProfileGeneration.current) setBridgeDiagPermissionDenied(true);
         throw new Error(await parseDownloadError(res, "HTTP 403"));
       }
       if (!res.ok) {
         throw new Error(await parseDownloadError(res, `HTTP ${res.status}`));
       }
-      setBridgeDiagPermissionDenied(false);
+      if (generation === probeProfileGeneration.current) setBridgeDiagPermissionDenied(false);
       return res.json();
     },
     [authFetch],
   );
 
   const checkBridgeDiagStatus = useCallback(async () => {
+    const request = ++bridgeStatusRequest.current;
     setBridgeDiagStatusLoading(true);
     try {
       const res = await authFetch("/api/panel-bridge/status");
       if (!res.ok) throw new Error(await parseDownloadError(res, `HTTP ${res.status}`));
       const data = await res.json();
+      if (request !== bridgeStatusRequest.current) return;
       setBridgeDiagRunning(data?.isRunning === true);
       setBridgeDiagConnected(data?.modConnected === true);
       // modConnected alone can lag: the mod is still marked "alive" for a
@@ -2071,12 +2098,13 @@ export default function Debug() {
       // finding never called into question.
       setBridgeDiagHealthy(data?.connection?.canSendCommands === true);
     } catch (error) {
+      if (request !== bridgeStatusRequest.current) return;
       reportClientError("Failed to check bridge status for the Bridge tab.", error);
       setBridgeDiagRunning(false);
       setBridgeDiagHealthy(false);
       setBridgeDiagConnected(false);
     } finally {
-      setBridgeDiagStatusLoading(false);
+      if (request === bridgeStatusRequest.current) setBridgeDiagStatusLoading(false);
     }
   }, [authFetch]);
 
@@ -2191,13 +2219,14 @@ export default function Debug() {
   );
 
   const clearBridgeErrors = useCallback(async () => {
+    const generation = probeProfileGeneration.current;
     const ok = await confirm({
       title: t("bridgeTab.clearErrorsConfirmTitle"),
       description: t("bridgeTab.clearErrorsConfirmDesc"),
       confirmLabel: t("bridgeTab.clearErrorsConfirmButton"),
       destructive: true,
     });
-    if (!ok) return;
+    if (!ok || generation !== probeProfileGeneration.current) return;
     await runAction(
       "bridgeClearErrors",
       async () => {
@@ -2234,43 +2263,52 @@ export default function Debug() {
     }
   };
 
+  const clearPerformanceHistory = useCallback(() => {
+    ++perfFetchIdRef.current;
+    setPerformanceHistory([]);
+    setPerformanceError(null);
+    setRefreshingPerformance(false);
+  }, []);
+
   const fetchPerformanceHistory = useCallback(async () => {
     const thisFetchId = ++perfFetchIdRef.current;
     setRefreshingPerformance(true);
     try {
-      const limit = perfRange === "24h" ? 1440 : perfRange === "6h" ? 360 : 60;
+      const minutes = perfRange === "24h" ? 1440 : perfRange === "6h" ? 360 : 60;
       const res = await authFetch(
-        `/api/debug/performance-history?limit=${limit}`,
+        `/api/debug/performance-history?limit=1440&minutes=${minutes}`,
       );
       if (thisFetchId !== perfFetchIdRef.current) return;
-      if (!res.ok) return;
+      if (!res.ok) throw new Error(await parseDownloadError(res, `HTTP ${res.status}`));
       const data = await res.json();
       if (thisFetchId !== perfFetchIdRef.current) return;
-      if (data.history) {
-        setPerformanceHistory(
-          data.history.map((h: PerformanceSnapshot) => ({
-            ...h,
-            memoryMB: Math.round(h.memoryUsed / (1024 * 1024)),
-            cpuLoad: h.cpuUsage,
-            time: formatTime(h.timestamp, { language: i18n.language, seconds: true }),
-            hostMemGB: h.hostMemTotal
-              ? +(h.hostMemTotal / (1024 * 1024 * 1024)).toFixed(1)
-              : undefined,
-            hostMemUsedGB: h.hostMemUsed
-              ? +(h.hostMemUsed / (1024 * 1024 * 1024)).toFixed(1)
-              : undefined,
-            pzMemMB: h.pzMemUsed
-              ? Math.round(h.pzMemUsed / (1024 * 1024))
-              : null,
-          })),
-        );
+      if (!Array.isArray(data?.history)) throw new Error(t("performanceTab.loadFailed"));
+      setPerformanceError(null);
+      setPerformanceHistory(
+        data.history.map((h: PerformanceSnapshot) => ({
+          ...h,
+          memoryMB: Math.round(h.memoryUsed / (1024 * 1024)),
+          cpuLoad: h.cpuUsage,
+          time: formatTime(h.timestamp, { language: i18n.language, seconds: true }),
+          hostMemGB: h.hostMemTotal
+            ? +(h.hostMemTotal / (1024 * 1024 * 1024)).toFixed(1)
+            : undefined,
+          hostMemUsedGB: h.hostMemUsed != null
+            ? +(h.hostMemUsed / (1024 * 1024 * 1024)).toFixed(1)
+            : undefined,
+          pzMemMB: h.pzMemUsed != null
+            ? Math.round(h.pzMemUsed / (1024 * 1024))
+            : null,
+        })),
+      );
+    } catch (error) {
+      if (thisFetchId === perfFetchIdRef.current) {
+        setPerformanceError(getUserErrorMessage(error, t("performanceTab.loadFailed")));
       }
-    } catch {
-      // Endpoint may not exist yet
     } finally {
       if (thisFetchId === perfFetchIdRef.current) setRefreshingPerformance(false);
     }
-  }, [authFetch, perfRange, i18n.language]);
+  }, [authFetch, perfRange, i18n.language, t]);
 
   // Same race shape as fetchLogFiles above: mount + activeServerChanged +
   // manual refresh button click can overlap.
@@ -2297,7 +2335,12 @@ export default function Debug() {
     }
   };
 
+  const crashContentGuard = useRequestGuard();
   const loadCrashLogContent = async (filename: string) => {
+    const request = crashContentGuard.next();
+    setCrashLogContent(null);
+    setCrashLogError(null);
+    setCrashLogTruncated(false);
     try {
       setLoadingCrashLog(true);
       setSelectedCrashLog(filename);
@@ -2306,15 +2349,16 @@ export default function Debug() {
       );
       if (!res.ok) throw new Error(await parseDownloadError(res, `HTTP ${res.status}`));
       const data = await res.json();
-      if (data.content !== undefined && data.content !== null) {
-        setCrashLogContent(data.content || t("crashesTab.emptyFile"));
-      } else {
-        setCrashLogContent(t("crashesTab.loadFailed"));
-      }
+      if (crashContentGuard.isStale(request)) return;
+      if (typeof data?.content !== "string") throw new Error(t("crashesTab.loadFailed"));
+      setCrashLogContent(data.content);
+      setCrashLogTruncated(data.truncated === true);
     } catch (error) {
-      setCrashLogContent(getUserErrorMessage(error, t("crashesTab.loadFailed")));
+      if (!crashContentGuard.isStale(request)) {
+        setCrashLogError(getUserErrorMessage(error, t("crashesTab.loadFailed")));
+      }
     } finally {
-      setLoadingCrashLog(false);
+      if (!crashContentGuard.isStale(request)) setLoadingCrashLog(false);
     }
   };
 
@@ -2322,24 +2366,30 @@ export default function Debug() {
   // Same race shape as fetchLogFiles above: mount + activeServerChanged +
   // manual refresh button click can overlap.
   const logsGuard = useRequestGuard();
+  const liveDuringRefresh = useRef<LogEntry[] | null>(null);
   const fetchLogs = async () => {
     const requestId = logsGuard.next();
+    const incoming: LogEntry[] = [];
+    liveDuringRefresh.current = incoming;
     setRefreshingLogs(true);
     try {
       const res = await authFetch("/api/debug/logs");
       if (logsGuard.isStale(requestId)) return;
-      if (!res.ok) return;
+      if (!res.ok) throw new Error(await parseDownloadError(res, `HTTP ${res.status}`));
       const data = await res.json();
       if (logsGuard.isStale(requestId)) return;
-      if (data.logs) {
-        setLogs(
-          data.logs.map((log: Omit<LogEntry, "id">, i: number) => ({
-            ...log,
-            id: `log-${i}-${Date.now()}`,
-            timestamp: new Date(log.timestamp),
-          })),
-        );
-      }
+      if (!Array.isArray(data.logs)) throw new Error("Invalid log history response");
+      const history: LogEntry[] = data.logs.map((log: WireLogEntry, index: number) => ({
+        ...log,
+        id: log.id ?? `history-${requestId}-${index}`,
+        timestamp: new Date(log.timestamp),
+      }));
+      // Socket events and history share IDs. Only append events that arrived
+      // after the snapshot, even when the same message was logged twice.
+      const historyIds = new Set(history.map((entry) => entry.id));
+      let start = incoming.length;
+      while (start > 0 && !historyIds.has(incoming[start - 1].id)) start--;
+      setLogs([...history, ...incoming.slice(start)].slice(-500));
     } catch (error) {
       if (logsGuard.isStale(requestId)) return;
       reportClientError("Failed to fetch logs.", error);
@@ -2349,11 +2399,23 @@ export default function Debug() {
         variant: "destructive",
       });
     } finally {
-      if (!logsGuard.isStale(requestId)) setRefreshingLogs(false);
+      if (!logsGuard.isStale(requestId)) {
+        liveDuringRefresh.current = null;
+        setRefreshingLogs(false);
+      }
     }
   };
 
   // Fetch activity log
+  const clearActivity = useCallback(() => {
+    ++activityFetchIdRef.current;
+    setActivityEntries([]);
+    setActivityLastLoaded(null);
+    setExpandedActivity(new Set());
+    setActivityError(null);
+    setRefreshingActivity(false);
+  }, []);
+
   const fetchActivity = useCallback(async () => {
     const thisFetchId = ++activityFetchIdRef.current;
     setRefreshingActivity(true);
@@ -2362,19 +2424,21 @@ export default function Debug() {
         `/api/debug/activity?limit=200&source=${activitySource}`,
       );
       if (thisFetchId !== activityFetchIdRef.current) return;
-      if (!res.ok) return;
+      if (!res.ok) throw new Error(await parseDownloadError(res, `HTTP ${res.status}`));
       const data = await res.json();
       if (thisFetchId !== activityFetchIdRef.current) return;
-      if (data.entries) {
-        setActivityEntries(data.entries);
-        setActivityLastLoaded(new Date());
+      if (!Array.isArray(data?.entries)) throw new Error(t("activityTab.loadFailed"));
+      setActivityEntries(data.entries);
+      setActivityLastLoaded(new Date());
+      setActivityError(null);
+    } catch (error) {
+      if (thisFetchId === activityFetchIdRef.current) {
+        setActivityError(getUserErrorMessage(error, t("activityTab.loadFailed")));
       }
-    } catch {
-      // Endpoint may not exist yet
     } finally {
       if (thisFetchId === activityFetchIdRef.current) setRefreshingActivity(false);
     }
-  }, [authFetch, activitySource]);
+  }, [authFetch, activitySource, t]);
 
   useEffect(() => {
     fetchSystemInfo();
@@ -2429,6 +2493,16 @@ export default function Debug() {
       // loading state (below, in the render) already covers the gap
       // cleanly.
       setDiagnostics(null);
+      crashContentGuard.next();
+      setSelectedCrashLog(null);
+      setLoadingCrashLog(false);
+      setCrashLogContent(null);
+      setCrashLogError(null);
+      setCrashLogTruncated(false);
+      setCrashLogs([]);
+      setCrashLogsTotalCount(0);
+      setLogFiles([]);
+      setLogs([]);
       fetchSystemInfo();
       fetchHealthStatus();
       fetchLogFiles();
@@ -2442,19 +2516,53 @@ export default function Debug() {
     };
   }, [socket]); // eslint-disable-line react-hooks/exhaustive-deps -- same intentional omission as the mount effect above; these fetch functions aren't memoized but don't capture anything that goes meaningfully stale between renders
 
-  // Activity tab polling
   useEffect(() => {
-    if (activeTab !== "activity") return;
+    if (activeTab === "activity") void fetchActivity();
+    if (!socket) return;
+    const onServerChanged = () => {
+      clearActivity();
+      if (activeTab === "activity") void fetchActivity();
+    };
+    socket.on("activeServerChanged", onServerChanged);
+    return () => { socket.off("activeServerChanged", onServerChanged); };
+  }, [activeTab, socket, clearActivity, fetchActivity]);
 
-    fetchActivity();
+  useEffect(() => {
+    if (activeTab !== "activity" || activityPaused) return;
     const interval = setInterval(() => {
       if (document.visibilityState === "hidden") return;
-      if (activityPaused) return;
       fetchActivity();
     }, 15000);
 
     return () => clearInterval(interval);
   }, [activeTab, fetchActivity, activityPaused]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const resetProfileDiagnostics = () => {
+      ++worldMapRequest.current;
+      ++probeProfileGeneration.current;
+      ++bridgeStatusRequest.current;
+      setBridgeDiagConnected(false);
+      setBridgeDiagHealthy(false);
+      setBridgeDiagRunning(false);
+      setBridgeDiagStatusLoading(false);
+      setBridgeDiagPermissionDenied(false);
+      if (activeTab === "bridge") void checkBridgeDiagStatus();
+      setWorldMapDiag(null);
+      setWorldMapError(null);
+      setRefreshingWorldMap(false);
+      setProbeResults({});
+      pendingProbes.current.clear();
+      setLoadingProbes(new Set());
+      if (armTimerRef.current) clearTimeout(armTimerRef.current);
+      armTimerRef.current = null;
+      setArmedAction(null);
+      if (activeTab === "worldmap") void fetchWorldMapDiag();
+    };
+    socket.on("activeServerChanged", resetProfileDiagnostics);
+    return () => { socket.off("activeServerChanged", resetProfileDiagnostics); };
+  }, [socket, activeTab, fetchWorldMapDiag, checkBridgeDiagStatus]);
 
   // World Map tab — fetch on entry, refresh every 30s while visible
   useEffect(() => {
@@ -2496,7 +2604,7 @@ export default function Debug() {
   // Auto-probe live players once when tab opens so test actions have a target.
   useEffect(() => {
     if (activeTab !== "worldmap") return;
-    if (probeResults["players"]) return;
+    if (probeResults["players"] || pendingProbes.current.has("players")) return;
     probePlayers();
   }, [activeTab, probeResults, probePlayers]);
 
@@ -2507,11 +2615,11 @@ export default function Debug() {
     if (activeTab !== "worldmap") return;
     const interval = setInterval(() => {
       if (document.visibilityState === "hidden") return;
-      if (probeLoading) return;
+      if (pendingProbes.current.size) return;
       probePlayers();
     }, 20000);
     return () => clearInterval(interval);
-  }, [activeTab, probePlayers, probeLoading]);
+  }, [activeTab, probePlayers]);
 
   // Live tick so heartbeat age and "checked Xs ago" stay accurate between fetches
   useEffect(() => {
@@ -2523,6 +2631,16 @@ export default function Debug() {
     }, 1000);
     return () => clearInterval(id);
   }, [activeTab]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const onServerChanged = () => {
+      clearPerformanceHistory();
+      if (activeTab === "performance") void fetchPerformanceHistory();
+    };
+    socket.on("activeServerChanged", onServerChanged);
+    return () => { socket.off("activeServerChanged", onServerChanged); };
+  }, [activeTab, socket, clearPerformanceHistory, fetchPerformanceHistory]);
 
   useEffect(() => {
     if (activeTab !== "performance") {
@@ -2542,34 +2660,38 @@ export default function Debug() {
   useEffect(() => {
     if (!socket || paused) return;
 
-    const handleLog = (data: {
-      level: string;
-      message: string;
-      timestamp: string;
-      source?: string;
-    }) => {
-      setLogs((prev) => [
-        ...prev.slice(-500),
-        {
-          id: `log-${Date.now()}-${Math.random()}`,
-          level: data.level as LogEntry["level"],
-          message: data.message,
-          timestamp: new Date(data.timestamp),
-          source: data.source,
-        },
-      ]);
+    const handleLog = (data: WireLogEntry) => {
+      const entry = {
+        ...data,
+        id: data.id ?? `live-${Date.now()}-${Math.random()}`,
+        timestamp: new Date(data.timestamp),
+      };
+      const incoming = liveDuringRefresh.current;
+      if (incoming) {
+        incoming.push(entry);
+        if (incoming.length > 500) incoming.shift();
+      }
+      setLogs((prev) => prev.some((row) => row.id === entry.id)
+        ? prev
+        : [...prev.slice(-499), entry]);
     };
 
+    const subscribeLogs = () => socket.emit("subscribe:logs");
     socket.on("log:entry", handleLog);
-    socket.emit("subscribe:logs");
+    socket.on("connect", subscribeLogs);
+    if (socket.connected) subscribeLogs();
 
     return () => {
       socket.off("log:entry", handleLog);
-      socket.emit("unsubscribe:logs");
+      socket.off("connect", subscribeLogs);
+      if (socket.connected) socket.emit("unsubscribe:logs");
     };
   }, [socket, paused]);
 
   const clearLogs = () => {
+    logsGuard.next();
+    liveDuringRefresh.current = null;
+    setRefreshingLogs(false);
     setLogs([]);
     toast({
       title: t("logsTab.logsClearedTitle"),
@@ -4281,10 +4403,10 @@ export default function Debug() {
                             variant="outline"
                             size="sm"
                             onClick={probeAll}
-                            disabled={!!probeLoading}
+                            disabled={loadingProbes.size > 0}
                             className="shrink-0"
                           >
-                            {probeLoading ? (
+                            {loadingProbes.size > 0 ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin me-1.5" />
                             ) : (
                               <RefreshCw className="w-3.5 h-3.5 me-1.5" />
@@ -4323,7 +4445,7 @@ export default function Debug() {
                           ] as const
                         ).map(({ id, label, Icon, run }) => {
                           const r = probeResults[id];
-                          const busy = probeLoading === id;
+                          const busy = loadingProbes.has(id);
                           const ageMs = r ? worldMapNowTick - r.at : null;
                           const stale = ageMs !== null && ageMs > 60000;
                           return (
@@ -4934,10 +5056,10 @@ export default function Debug() {
                       variant="outline"
                       size="sm"
                       onClick={probeBridgeStats}
-                      disabled={!bridgeDiagConnected || probeLoading === "bridgeStats"}
+                      disabled={!bridgeDiagConnected || loadingProbes.has("bridgeStats")}
                       className="shrink-0"
                     >
-                      {probeLoading === "bridgeStats" ? (
+                      {loadingProbes.has("bridgeStats") ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
                         <RefreshCw className="w-3.5 h-3.5" />
@@ -5161,9 +5283,9 @@ export default function Debug() {
                       variant="outline"
                       size="sm"
                       onClick={probeCheckApi}
-                      disabled={!bridgeDiagConnected || probeLoading === "checkApi"}
+                      disabled={!bridgeDiagConnected || loadingProbes.has("checkApi")}
                     >
-                      {probeLoading === "checkApi" ? (
+                      {loadingProbes.has("checkApi") ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
                         <PlayCircle className="w-3.5 h-3.5" />
@@ -5245,10 +5367,10 @@ export default function Debug() {
                       variant="outline"
                       size="sm"
                       onClick={probeAvailableHandlers}
-                      disabled={!bridgeDiagConnected || probeLoading === "availableHandlers"}
+                      disabled={!bridgeDiagConnected || loadingProbes.has("availableHandlers")}
                       className="shrink-0"
                     >
-                      {probeLoading === "availableHandlers" ? (
+                      {loadingProbes.has("availableHandlers") ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
                         <RefreshCw className="w-3.5 h-3.5" />
@@ -5359,9 +5481,9 @@ export default function Debug() {
                       variant="outline"
                       size="sm"
                       onClick={probeDebugLog}
-                      disabled={!bridgeDiagConnected || probeLoading === "debugLog"}
+                      disabled={!bridgeDiagConnected || loadingProbes.has("debugLog")}
                     >
-                      {probeLoading === "debugLog" ? (
+                      {loadingProbes.has("debugLog") ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
                         <PlayCircle className="w-3.5 h-3.5" />
@@ -5450,10 +5572,10 @@ export default function Debug() {
                       variant="outline"
                       size="sm"
                       onClick={probeSelfTest}
-                      disabled={!bridgeDiagConnected || probeLoading === "selfTest"}
+                      disabled={!bridgeDiagConnected || loadingProbes.has("selfTest")}
                       className="shrink-0"
                     >
-                      {probeLoading === "selfTest" ? (
+                      {loadingProbes.has("selfTest") ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
                         <PlayCircle className="w-3.5 h-3.5" />
@@ -5566,7 +5688,11 @@ export default function Debug() {
             <div className="flex items-center gap-2">
               <Select
                 value={perfRange}
-                onValueChange={(v) => setPerfRange(v as "1h" | "6h" | "24h")}
+                onValueChange={(v) => {
+                  if (v === perfRange) return;
+                  clearPerformanceHistory();
+                  setPerfRange(v as "1h" | "6h" | "24h");
+                }}
               >
                 <SelectTrigger
                   className="w-[132px] h-8"
@@ -5825,7 +5951,8 @@ export default function Debug() {
             {activeTab === "performance" && performanceHistory.length > 0 ? (
               <DebugPerformanceCharts performanceHistory={performanceHistory} />
             ) : null}
-            {activeTab === "performance" && performanceHistory.length === 0 && (
+            {performanceError && <p role="alert" className="text-sm text-destructive">{performanceError}</p>}
+            {activeTab === "performance" && performanceHistory.length === 0 && !refreshingPerformance && !performanceError && (
               <EmptyState
                 compact
                 type="noData"
@@ -5853,7 +5980,11 @@ export default function Debug() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <Select
                     value={activitySource}
-                    onValueChange={(v) => setActivitySource(v)}
+                    onValueChange={(v) => {
+                      if (v === activitySource) return;
+                      clearActivity();
+                      setActivitySource(v);
+                    }}
                   >
                     <SelectTrigger
                       className="w-[130px] h-8"
@@ -6078,7 +6209,10 @@ export default function Debug() {
               )}
             </CardHeader>
             <CardContent>
-              {activityEntries.length === 0 ? (
+              {activityError && <p role="alert" className="py-2 text-sm text-destructive">{activityError}</p>}
+              {activityEntries.length === 0 && (refreshingActivity || activityError) ? (
+                refreshingActivity && <Loader2 aria-label={t("activityTab.refreshNowAria")} className="mx-auto my-6 h-5 w-5 animate-spin" />
+              ) : activityEntries.length === 0 ? (
                 <EmptyState
                   title={t("activityTab.noActivityTitle")}
                   description={t("activityTab.noActivityDesc")}
@@ -6755,7 +6889,7 @@ export default function Debug() {
                       {selectedCrashLog || t("crashesTab.viewerFallbackTitle")}
                     </span>
                   </CardTitle>
-                  {selectedCrashLog && !loadingCrashLog && crashLogContent && (
+                  {selectedCrashLog && !loadingCrashLog && crashLogContent !== null && (
                     <div className="flex items-center gap-1 shrink-0">
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -6792,7 +6926,7 @@ export default function Debug() {
                               const url = window.URL.createObjectURL(blob);
                               const a = document.createElement("a");
                               a.href = url;
-                              a.download = selectedCrashLog;
+                              a.download = crashLogTruncated ? selectedCrashLog + ".preview.txt" : selectedCrashLog;
                               document.body.appendChild(a);
                               a.click();
                               a.remove();
@@ -6822,8 +6956,11 @@ export default function Debug() {
                   </div>
                 ) : (
                   <ScrollArea className="max-h-[45vh] lg:h-[calc(100vh-360px)] lg:max-h-none min-h-[160px] lg:min-h-[300px]">
+                    {crashLogTruncated && (
+                      <p className="mb-2 text-sm text-muted-foreground">{t("crashesTab.previewLimit")}</p>
+                    )}
                     <pre className="text-xs font-mono whitespace-pre-wrap break-all p-2 bg-muted/30 rounded">
-                      {crashLogContent}
+                      {crashLogError ?? (crashLogContent || t("crashesTab.emptyFile"))}
                     </pre>
                   </ScrollArea>
                 )}

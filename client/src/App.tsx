@@ -362,7 +362,6 @@ function AppContent() {
         // Subscribe to updates
         newSocket.emit('subscribe:status')
         newSocket.emit('subscribe:players')
-        newSocket.emit('subscribe:logs')
       })
 
       // Connection lost

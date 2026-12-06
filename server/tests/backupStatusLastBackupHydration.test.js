@@ -3,27 +3,6 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-// backup-failure-visibility card (god), Q3: `this.lastBackup` is written
-// ONLY by createBackup() succeeding in THIS process (backupService.js
-// ~687) and starts null at construction -- never hydrated from disk. Every
-// panel restart/update forgets it even though listBackups() (a live
-// fs.readdir+stat scan, can't go stale) shows real backups sitting right
-// there. Concretely: an operator with 20 real backups sees "Last Backup:
-// Never" on the Backups page right next to a correct non-zero backupCount,
-// on the exact card that already told them the truth once, right after
-// every restart. getStatus() now lazily hydrates this.lastBackup from
-// listBackups()[0] (newest-first) the first time it's asked and nothing
-// has set it yet -- this test proves that against a REAL, isolated backups
-// directory (real fs, not a mock of listBackups), that zero backups still
-// reads null (not a false "Never" vs "loading" collapse), and that a
-// backup this process actually just made is never clobbered by the disk
-// scan.
-//
-// Same real-filesystem harness as backupUploadPruneExemption.test.js
-// (services/backupRecords.js and utils/logger.js mocked for the same
-// documented reasons there -- winston logsDir leak, addBackupRecord not
-// under test here).
-
 const settings = new Map();
 
 vi.mock("../database/init.js", () => ({
@@ -58,13 +37,9 @@ vi.mock("../utils/logger.js", () => ({
 
 const { BackupService } = await import("../services/backupService.js");
 
-function writeBackup(backupsPath, name, ageMs = 0) {
+function writeBackup(backupsPath, name) {
   const filePath = path.join(backupsPath, name);
   fs.writeFileSync(filePath, "dummy");
-  if (ageMs) {
-    const past = new Date(Date.now() - ageMs);
-    fs.utimesSync(filePath, past, past);
-  }
 }
 
 describe("BackupService.getStatus() -- lastBackup self-heals from disk instead of staying a false 'Never'", () => {
@@ -84,23 +59,27 @@ describe("BackupService.getStatus() -- lastBackup self-heals from disk instead o
   });
 
   it("hydrates lastBackup from the newest real file on disk when this.lastBackup is still null (the restart case)", async () => {
-    writeBackup(backupsPath, "world_backup_older.zip", 60_000);
-    writeBackup(backupsPath, "world_backup_newer.zip", 0);
+    const olderName = "world_2025-01-01T00-00-00-000.zip";
+    const newerName = "world_2025-01-02T00-00-00-000.zip";
+    writeBackup(backupsPath, olderName);
+    writeBackup(backupsPath, newerName);
 
     expect(service.lastBackup).toBeNull(); // fresh instance, exactly the post-restart state
 
     const status = await service.getStatus();
 
     expect(status.lastBackup).not.toBeNull();
-    expect(status.lastBackup.name).toBe("world_backup_newer.zip");
+    expect(status.lastBackup.name).toBe(newerName);
     // Exact shape a raw disk entry produces -- listBackups() strips its
     // internal sortKey before returning, so this also guards against a
     // stray internal field leaking into what the UI renders.
     expect(Object.keys(status.lastBackup).sort()).toEqual(["created", "name", "path", "size"]);
     expect(typeof status.lastBackup.created).toBe("string");
 
-    // And it's cached on the instance now, not just the one returned object.
-    expect(service.lastBackup).toEqual(status.lastBackup);
+    expect((await service.deleteBackup(newerName)).success).toBe(true);
+    expect((await service.getStatus()).lastBackup.name).toBe(olderName);
+    expect((await service.deleteBackup(olderName)).success).toBe(true);
+    expect(await service.getStatus()).toMatchObject({ lastBackup: null, backupCount: 0 });
   });
 
   it("stays null with zero backups on disk -- the UI's 'Never' must mean a real empty state, not a hydration miss", async () => {
@@ -111,17 +90,34 @@ describe("BackupService.getStatus() -- lastBackup self-heals from disk instead o
   });
 
   it("never overwrites a backup this process actually just made with an older file from disk", async () => {
-    writeBackup(backupsPath, "world_backup_disk.zip", 0);
+    const name = "world_2025-01-02T00-00-00-000.zip";
+    writeBackup(backupsPath, "world_2025-01-01T00-00-00-000.zip");
+    writeBackup(backupsPath, name);
     const sessionBackup = {
-      name: "world_backup_this_session.zip",
-      path: path.join(backupsPath, "world_backup_this_session.zip"),
-      size: 42,
-      created: new Date().toISOString(),
+      name,
+      path: path.join(backupsPath, name),
+      size: 5,
+      created: new Date(Date.now() + 5_000).toISOString(),
     };
     service.lastBackup = sessionBackup; // simulates createBackup() having already run this session
 
     const status = await service.getStatus();
 
     expect(status.lastBackup).toEqual(sessionBackup);
+  });
+
+  it("reports the new profile's own archive after an active profile switch", async () => {
+    const name = "shared-name.zip";
+    writeBackup(backupsPath, name);
+    const first = await service.getStatus();
+    service.lastBackup = first.lastBackup;
+    const nextProfile = path.join(tmpDir, "other-profile");
+    fs.mkdirSync(nextProfile);
+    writeBackup(nextProfile, name);
+    service.getBackupsPath = async () => nextProfile;
+
+    const next = await service.getStatus();
+    expect(next.lastBackup.path).toBe(path.join(nextProfile, name));
+    expect(next.backupCount).toBe(1);
   });
 });

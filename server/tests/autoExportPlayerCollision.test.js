@@ -85,6 +85,17 @@ describe("autoExportPlayer: same-millisecond collision", () => {
     expect(collidedFile.endsWith(".json")).toBe(true);
   });
 
+  it("keeps the third same-millisecond export after the first has rotated out", async () => {
+    await setSetting("autoExportMaxPerPlayer", 1);
+    freezeClock("2026-09-06T14:00:00.000Z");
+    mockConnectedBridge({ order: 1 }, { order: 2 }, { order: 3 });
+    for (let i = 0; i < 3; i++) await autoExportPlayer("ThirdCollision");
+    const dir = exportDirFor("ThirdCollision");
+    const files = fs.readdirSync(dir);
+    expect(files).toHaveLength(1);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, files[0]), "utf8")).order).toBe(3);
+  });
+
   it("keeps the genuinely newest file across a collision, not the original", async () => {
     await setSetting("autoExportMaxPerPlayer", 1);
     freezeClock("2026-09-06T13:00:00.000Z");

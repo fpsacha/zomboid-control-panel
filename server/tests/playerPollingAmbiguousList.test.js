@@ -96,6 +96,26 @@ describe("player polling (index.js)", () => {
     await vi.advanceTimersByTimeAsync(5000);
   }
 
+  it("distinguishes one comma-containing name from two separate players", async () => {
+    await poll(reply(1, ["Alice,Bob"]));
+    await poll(reply(2, ["Alice", "Bob"]));
+    expect(notices.sort()).toEqual(["playerJoin:Alice", "playerJoin:Bob", "playerLeave:Alice,Bob"]);
+  });
+
+  it("discards a pending reply after resetting the active server", async () => {
+    let finish;
+    vi.spyOn(rcon, "getPlayers").mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(rcon.getPlayers).toHaveBeenCalledTimes(1);
+    app.get("resetPlayerPollingBaseline")();
+    await poll(reply(1, ["New"]));
+    finish({ success: true, players: [{ name: "Old" }] });
+    await Promise.resolve();
+    const updates = emitted.filter(([event]) => event === "players:update");
+    expect(updates.map(([, list]) => list.map((p) => p.name))).toEqual([["New"]]);
+    expect(notices).toEqual([]);
+  });
+
   it("never announces the pieces of a name as joins or leaves", async () => {
     await poll(reply(1, ["Bob"])); // baseline
     await poll(reply(2, ["Bob", "x\n-Alice"]));

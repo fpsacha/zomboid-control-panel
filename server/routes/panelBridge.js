@@ -26,6 +26,7 @@ import {
 import { sanitizeError, sanitizeErrorParams } from "../utils/sanitize.js";
 import { getDataPaths } from "../utils/paths.js";
 import { encodeExportFolderName, legacyExportFolderName } from "../utils/exportFolderName.js";
+import { writePlayerExport } from "../utils/writePlayerExport.js";
 import { DEFAULT_PRE_IMPORT_SNAPSHOTS_KEPT, prunePreImportSnapshots } from "../utils/preImportSnapshots.js";
 import { persistSandboxValues } from "./serverFiles.js";
 import {
@@ -1847,6 +1848,14 @@ router.post("/command", requireBridgeCommandUnlessGmToolsOnly, async (req, res) 
       worldSandboxBefore = await findActiveWorldSandboxSnapshot();
       sendArgs = withWorldSandboxSnapshotFlag(sendArgs, worldSandboxBefore);
     }
+    // An option editor can stay open across a profile switch. Check again
+    // after the world snapshot lookup, immediately before bridge dispatch.
+    if (action === "setSandboxOption" && req.body.expectedServerId !== undefined) {
+      const current = await getActiveServer();
+      if (req.body.expectedServerId !== (current?.id ?? null) || current?.id !== activeServer?.id) {
+        return res.status(409).json({ error: "The active server changed. Reload the mod settings before editing." });
+      }
+    }
     log.info(
       `POST /command: action=${action} args=${JSON.stringify(sendArgs).substring(0, 200)}`,
     );
@@ -1857,6 +1866,9 @@ router.post("/command", requireBridgeCommandUnlessGmToolsOnly, async (req, res) 
     // { path, refreshed } when the world has a map_sand.bin: refreshed says
     // the change is kept in it, and otherwise the next start undoes it.
     const worldSandboxSnapshot = worldSandboxAfterLiveChange(action, result?.data, worldSandboxBefore);
+    if (action === "getAllSandboxOptions") {
+      return res.json({ ...result, serverId: activeServer?.id ?? null });
+    }
     res.json(await withWorldSandboxSnapshotView(req.user, worldSandboxSnapshot ? { ...result, worldSandboxSnapshot } : result));
   } catch (error) {
     const durationMs = Date.now() - startTime;
@@ -3907,6 +3919,8 @@ router.post("/character/export", requirePermission("players.gm_tools"), async (r
   }
 });
 
+const importingCharacters = new Set();
+
 // Import character data (apply XP, perks to player)
 router.post("/character/import", requirePermission("players.gm_tools"), async (req, res) => {
   if (!bridge.isRunning) {
@@ -3918,7 +3932,7 @@ router.post("/character/import", requirePermission("players.gm_tools"), async (r
       });
   }
   const { username, data, options } = req.body || {};
-  if (!username || !BRIDGE_USERNAME_REGEX.test(username)) {
+  if (typeof username !== "string" || !BRIDGE_USERNAME_REGEX.test(username)) {
     return res.status(400).json({
       error: "Invalid or missing username",
       code: ErrorCode.BRIDGE_INVALID_OR_MISSING_USERNAME,
@@ -3937,32 +3951,19 @@ router.post("/character/import", requirePermission("players.gm_tools"), async (r
       code: ErrorCode.PANELBRIDGE_CHARACTER_DATA_NOT_OBJECT,
     });
   }
-  // Check for at least one valid data section
-  const validSections = [
-    "perks",
-    "xp",
-    "skills",
-    "traits",
-    "recipes",
-    "stats",
-    "inventory",
-    "wornItems",
-  ];
-  const hasValidSection = validSections.some(
-    (section) => data[section] !== undefined,
-  );
-  if (!hasValidSection) {
-    return res.status(400).json({
-      error:
-        "Character data must contain at least one of: " +
-        validSections.join(", "),
-      code: ErrorCode.PANELBRIDGE_CHARACTER_DATA_NO_VALID_SECTION,
-      params: sanitizeErrorParams({ sections: validSections.join(", ") }),
-    });
-  }
   const importArgs = characterImportArgs({ username, data, options });
   if (importArgs.refusal) {
     return res.status(400).json({ error: importArgs.refusal, code: characterImportRefusalCode(importArgs.kind) });
+  }
+  const { data: restore, options: selected } = importArgs.args;
+  const restoresPerks = restore.perks != null && selected?.restorePerks !== false;
+  const restoresInventory = restore.inventory != null && selected?.restoreInventory !== false;
+  if (!restoresPerks && !restoresInventory) {
+    return res.status(400).json({
+      error: "Select a perks or inventory section present in the character data.",
+      code: ErrorCode.PANELBRIDGE_CHARACTER_DATA_NO_VALID_SECTION,
+      params: sanitizeErrorParams({ sections: "perks, inventory" }),
+    });
   }
   const importArgsRefusal = bridgeArgsRefusal("importPlayerData", importArgs.args);
   if (importArgsRefusal) {
@@ -3971,6 +3972,19 @@ router.post("/character/import", requirePermission("players.gm_tools"), async (r
       code: ErrorCode.PANELBRIDGE_ARGS_TOO_LARGE,
     });
   }
+  const playerKey = username.toLowerCase();
+  if (importingCharacters.has(playerKey)) {
+    return res.status(409).json({ error: "An import is already in progress for this player." });
+  }
+  importingCharacters.add(playerKey);
+  try {
+    return await applyCharacterImport(res, username, importArgs.args, bridge.connectionGeneration);
+  } finally {
+    importingCharacters.delete(playerKey);
+  }
+});
+
+async function applyCharacterImport(res, username, args, generation) {
   // Snapshot the target's CURRENT data before overwriting it. Unlike a
   // config edit, another player's XP/perks/inventory can't be reconstructed
   // by hand if the wrong file lands on the wrong player -- so a failed
@@ -3985,11 +3999,20 @@ router.post("/character/import", requirePermission("players.gm_tools"), async (r
   let snapshotPath;
   try {
     const snapshot = await bridge.sendCommand("exportPlayerData", { username });
+    const recovery = snapshot?.data ?? snapshot;
+    if (snapshot?.success === false || !recovery || typeof recovery !== "object" ||
+        Array.isArray(recovery) || (recovery.perks == null && recovery.inventory == null)) {
+      throw new Error("Bridge returned no character perks or inventory for the recovery copy");
+    }
+    if (typeof recovery.username === "string" && recovery.username.toLowerCase() !== username.toLowerCase()) {
+      throw new Error("Bridge returned a recovery copy for another player");
+    }
+    const owner = typeof recovery.username === "string" ? recovery.username : username;
     const { dataDir } = getDataPaths();
-    const safeUsername = legacyExportFolderName(username);
+    const safeUsername = legacyExportFolderName(owner);
     // The player's own folder, never one shared with a similar name
     // (utils/exportFolderName.js).
-    const exportFolder = encodeExportFolderName(username);
+    const exportFolder = encodeExportFolderName(owner);
     if (!exportFolder) {
       throw new Error("This player name can't be used as an export folder");
     }
@@ -4005,25 +4028,22 @@ router.post("/character/import", requirePermission("players.gm_tools"), async (r
     // would just be gone. Same collision-suffix convention as
     // autoExportPlayer() (server/index.js), which writes into this same
     // exports/<username>/ directory.
+    let keep = DEFAULT_PRE_IMPORT_SNAPSHOTS_KEPT;
+    try {
+      keep = Number((await getAllSettings())?.autoExportMaxPerPlayer) || keep;
+    } catch (error) {
+      log.debug(`Could not read pre-import retention: ${error.message}`);
+    }
+    if (generation !== bridge.connectionGeneration || !bridge.isRunning) {
+      return res.status(409).json({ error: "The bridge changed during the import. Select the player again." });
+    }
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
     const snapshotBaseName = `${safeUsername}_pre-import_${timestamp}`;
-    snapshotPath = path.join(exportDir, `${snapshotBaseName}.json`);
-    for (let collision = 2; fs.existsSync(snapshotPath); collision++) {
-      snapshotPath = path.join(
-        exportDir,
-        `${snapshotBaseName}-${collision}.json`,
-      );
-    }
-    fs.writeFileSync(
-      // codeql[js/path-injection] the folder is "@" plus lowercase hex (encodeExportFolderName) and the file name is safeUsername, stripped to [a-zA-Z0-9_-], plus a timestamp.
-      snapshotPath,
-      JSON.stringify(snapshot.data ?? snapshot, null, 2),
-    );
+    snapshotPath = writePlayerExport(exportDir, snapshotBaseName, recovery);
     // Keep this player's newest recovery copies (as many as the login
     // auto-export keeps, else 5); auto-exports are never touched.
     try {
-      const keep = Number((await getAllSettings())?.autoExportMaxPerPlayer) || DEFAULT_PRE_IMPORT_SNAPSHOTS_KEPT;
-      prunePreImportSnapshots(exportDir, safeUsername, keep);
+      prunePreImportSnapshots(exportDir, safeUsername, keep, path.basename(snapshotPath));
     } catch (pruneError) {
       log.debug(`Could not rotate pre-import snapshots: ${pruneError.message}`);
     }
@@ -4034,7 +4054,7 @@ router.post("/character/import", requirePermission("players.gm_tools"), async (r
   }
 
   try {
-    const result = await bridge.sendCommand("importPlayerData", importArgs.args);
+    const result = await bridge.sendCommand("importPlayerData", args);
     // In the player's history, and what the Character tab's "Worth a look"
     // reads as the explanation for the restored skills and items. The
     // import already happened: a failed log line doesn't fail it.
@@ -4049,7 +4069,7 @@ router.post("/character/import", requirePermission("players.gm_tools"), async (r
   } catch (error) {
     res.status(500).json({ error: sanitizeError(error.message) });
   }
-});
+}
 
 // ============================================
 // PLAYER ADMIN CONTROLS

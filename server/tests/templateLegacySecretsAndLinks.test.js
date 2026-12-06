@@ -90,6 +90,23 @@ afterEach(() => {
   fs.rmSync(outsideDir, { recursive: true, force: true });
 });
 
+describe("a template selected on another profile", () => {
+  it.each([
+    ["post", "/templates"], ["post", "/templates/:id/apply"],
+    ["put", "/templates/:id"], ["delete", "/templates/:id"],
+  ])("rejects %s %s before changing the current profile", async (method, routePath) => {
+    const existing = path.join(templatesDir, "old_one.json");
+    const original = fs.readFileSync(existing, "utf8");
+    const res = await runRoute(routePath, method, {
+      user: admin, params: { id: "old_one" }, body: { expectedServerId: "previous", name: "New" },
+    });
+    expect(res.getStatusCode()).toBe(409);
+    expect(fs.readdirSync(templatesDir)).toEqual(["old_one.json"]);
+    expect(fs.readFileSync(existing, "utf8")).toBe(original);
+    expect(fs.readFileSync(path.join(configDir, `${SERVER_NAME}.ini`), "utf8")).toBe("PVP=false\n");
+  });
+});
+
 describe("a template saved before v1.2.7 never hands back its passwords", () => {
   it("GET /templates/:id strips RCONPassword and Password from both copies", async () => {
     const res = await runRoute("/templates/:id", "get", { user: admin, params: { id: "old_one" } });

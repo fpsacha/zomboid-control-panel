@@ -505,9 +505,20 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
       return effectiveFlagCache.get(flagKey);
     }
 
+    // Partial saves send only edited fields. Enabling a feature also activates
+    // its previously saved values, which may be invalid while it was off.
+    const entriesToValidate = Object.entries(settings);
+    for (const [key, flag] of Object.entries(FEATURE_GATED_FIELDS)) {
+      if (settings[flag] === true && !Object.hasOwn(settings, key)) {
+        const stored = await getSetting(key);
+        if (stored != null) entriesToValidate.push([key, stored]);
+        else if (key === "httpsPort") entriesToValidate.push([key, 3443]);
+      }
+    }
+
     // Only allow valid setting keys to prevent prototype pollution
     const validEntries = [];
-    for (const [key, value] of Object.entries(settings)) {
+    for (const [key, value] of entriesToValidate) {
       if (!VALID_SETTINGS_KEYS.includes(key)) {
         log.warn(`Invalid setting key rejected: ${key}`);
         continue;
@@ -746,7 +757,7 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
         if (!httpsPortCheck.ok) {
           return res.status(400).json({ error: httpsPortCheck.message, code: ErrorCode.CONFIG_INVALID_NUMERIC_FIELD, params: sanitizeErrorParams({ message: httpsPortCheck.message }) });
         }
-        const panelPort = await getSetting("panelPort");
+        const panelPort = settings.panelPort ?? (await getSetting("panelPort")) ?? 3001;
         if (panelPort && httpsPortCheck.value === Number(panelPort)) {
           return res.status(400).json({
             error: `HTTPS port cannot be the same as the panel's HTTP port (${panelPort})`,
@@ -783,7 +794,8 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
         if (!panelPortCheck.ok) {
           return res.status(400).json({ error: panelPortCheck.message, code: ErrorCode.CONFIG_INVALID_NUMERIC_FIELD, params: sanitizeErrorParams({ message: panelPortCheck.message }) });
         }
-        const httpsPort = await getSetting("httpsPort");
+        const httpsPort = settings.httpsPort ?? (await getSetting("httpsPort"))
+          ?? ((await getEffectiveFlag("httpsEnabled")) ? 3443 : null);
         if (httpsPort && panelPortCheck.value === Number(httpsPort)) {
           return res.status(400).json({
             error: `panelPort cannot be the same as the panel's HTTPS port (${httpsPort})`,
@@ -913,7 +925,7 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
       }
 
       // Server ids, stored as unique strings. An id with no server behind
-      // it is kept, not refused: Settings.tsx's Save resends the whole
+      // it is kept, not refused: older panel clients resend the whole
       // settings object, and a server deleted since the page loaded must not
       // block an unrelated save. The boot auto-start skips it, and
       // deleteServer() takes it out of the stored list. The same goes for
@@ -958,7 +970,8 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
         }
       }
 
-      validEntries.push([key, value]);
+      // Stored companions were read for validation only.
+      if (Object.hasOwn(settings, key)) validEntries.push([key, value]);
     }
 
     // Each memory value passed its own range above; the pair must also be in
@@ -994,7 +1007,7 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
       }
       // SECURITY: the Steam cookies live in their own secret files and
       // db.json keeps null for them (services/steamSessionCredentials.js),
-      // which GET returns as it is, so Settings sends that null back on
+      // which GET returns as it is, so older clients send that null back on
       // every Save. A null is "unchanged", as the mask is: it used to clear
       // both cookies, for any panel.settings holder (the mods.manage check
       // below compared it with the stored null and let it through).
@@ -1006,7 +1019,7 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
     // capability that governs it, not just panel.settings. Compared against
     // the CURRENTLY STORED value (via getAllSettings(), not the masked
     // response GET returns) rather than mere presence in the request:
-    // Settings.tsx's Save button resends the entire settings object on
+    // Older panel clients resend the entire settings object on
     // every save, so gating on presence alone would refuse every save by
     // anyone who isn't already an admin -- Angela hit this identical trap
     // in the ini editor a few hours earlier tonight. `filtered` already
@@ -1078,7 +1091,7 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
     // to when the active server has none of its own, so it follows the rule
     // every data-folder setter shares (services/zomboidDataPath.js), and is
     // stored as the path it resolved to. Only a changed value is judged
-    // (Settings sends its whole form back); zomboidDataPath is a governed
+    // (older clients resend their whole form); zomboidDataPath is a governed
     // key, so currentSettings is loaded.
     const dataPathSetting = filtered.find(([key]) => key === "zomboidDataPath");
     if (
@@ -1096,8 +1109,8 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
     // the one Server Files falls back to when the active server has none of
     // its own, so it follows the same rule as a server's own
     // (utils/serverConfigPath.js), judged against the data folder this save
-    // leaves. Only a changed value is judged: Settings sends its whole form
-    // back. serverConfigPath is a governed key, so currentSettings is loaded.
+    // leaves. Only a changed value is judged. serverConfigPath is a
+    // governed key, so currentSettings is loaded.
     const configPathEntry = filtered.find(([key]) => key === "serverConfigPath");
     if (
       configPathEntry?.[1] &&

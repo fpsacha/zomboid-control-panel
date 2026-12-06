@@ -133,14 +133,16 @@ describe("POST /backup/delete-older-than: expectedServerId guards against a stal
     const res = await postDeleteOlderThan({ days: 30 });
 
     expect(res.getStatusCode()).toBe(200);
-    expect(deleteBackupsOlderThan).toHaveBeenCalledWith(30);
+    expect(deleteBackupsOlderThan).toHaveBeenCalledWith(30, { id: "server-current" });
   });
 
   it("deletes when expectedServerId matches the active server", async () => {
+    getActiveServer.mockResolvedValueOnce({ id: "server-current" }).mockResolvedValue({ id: "switched" });
     const res = await postDeleteOlderThan({ days: 30, expectedServerId: "server-current" });
 
     expect(res.getStatusCode()).toBe(200);
-    expect(deleteBackupsOlderThan).toHaveBeenCalledWith(30);
+    expect(deleteBackupsOlderThan).toHaveBeenCalledWith(30, { id: "server-current" });
+    expect(getActiveServer).toHaveBeenCalledTimes(1);
   });
 
   it("refuses with a coded 409 when expectedServerId no longer matches the active server, deleting nothing", async () => {

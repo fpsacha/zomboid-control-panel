@@ -734,10 +734,12 @@ router.post('/tasks/:id/run', async (req, res) => {
     }
 
     const tasks = await getScheduledTasks();
-    const task = tasks.find(t => t.id === taskId);
-    if (!task) {
+    const storedTask = tasks.find(t => t.id === taskId);
+    if (!storedTask) {
       return res.status(404).json({ error: 'Task not found', code: ErrorCode.SCHEDULER_TASK_NOT_FOUND });
     }
+
+    const task = { ...storedTask };
 
     // Unlike a cron fire, "Run now" IS a live request with a real req.user
     // -- check the STORED command (not request body; there isn't one here)

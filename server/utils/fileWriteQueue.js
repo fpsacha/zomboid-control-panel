@@ -84,6 +84,11 @@ function sweepOrphanWriteTemps(dir) {
   }
 }
 
+export function fileLockKey(filePath) {
+  const absolute = path.resolve(filePath);
+  return process.platform === "win32" ? absolute.toLowerCase() : absolute;
+}
+
 /**
  * Serialize an async critical section per file path. Concurrent callers for
  * the SAME path run one after another, in call order; different paths run
@@ -93,7 +98,7 @@ function sweepOrphanWriteTemps(dir) {
  * change.
  */
 export function withFileLock(filePath, fn) {
-  const key = path.resolve(filePath);
+  const key = fileLockKey(filePath);
   const prior = fileLocks.get(key) || Promise.resolve();
   const run = prior.then(fn, fn);
   const tail = run.then(
@@ -149,52 +154,41 @@ export function writeFileAtomic(filePath, data, options = "utf-8") {
     dir,
     `.${path.basename(filePath)}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`,
   );
-  const explicitMode =
-    typeof options === "object" && options !== null && options.mode != null
-      ? options.mode
-      : null;
-  let existingMode = null;
-  if (explicitMode == null) {
+  const writeOptions = typeof options === "string" ? { encoding: options } : options;
+  let mode = writeOptions?.mode;
+  if (mode == null) {
     try {
-      existingMode = fs.statSync(filePath).mode & 0o777;
-    } catch {
-      /* no existing target -- nothing to preserve, first-write default stands */
-    }
-  }
-
-  // `options` is passed straight through to fs.writeFileSync, so callers can
-  // pass either an encoding string ('utf-8') or an options object
-  // ({ encoding, mode }) exactly as they would to writeFileSync directly.
-  fs.writeFileSync(tmpPath, data, options);
-
-  if (existingMode != null) {
-    const defaultMode = fs.statSync(tmpPath).mode & 0o777;
-    try {
-      fs.chmodSync(tmpPath, existingMode & defaultMode);
-    } catch {
-      /* best-effort: Windows / network shares */
-    }
-  }
-
-  let attempt = 0;
-  for (;;) {
-    try {
-      fs.renameSync(tmpPath, filePath);
-      return;
+      // Apply the target's restrictions from the moment the temp is opened.
+      // openSync also applies the process umask.
+      mode = fs.statSync(filePath).mode & 0o666;
     } catch (err) {
-      const canRetry =
-        TRANSIENT_RENAME_ERROR_CODES.has(err.code) &&
-        attempt < RENAME_RETRY_DELAYS_MS.length;
-      if (!canRetry) {
-        try {
-          fs.unlinkSync(tmpPath);
-        } catch {
-          /* best effort */
-        }
-        throw err;
-      }
-      sleepSync(RENAME_RETRY_DELAYS_MS[attempt]);
-      attempt++;
+      if (err.code !== "ENOENT") throw err;
+      mode = 0o666;
     }
+  }
+
+  const fd = fs.openSync(tmpPath, "wx", mode);
+  try {
+    try {
+      fs.writeFileSync(fd, data, writeOptions);
+    } finally {
+      fs.closeSync(fd);
+    }
+    for (let attempt = 0; ; attempt++) {
+      try {
+        fs.renameSync(tmpPath, filePath);
+        return;
+      } catch (err) {
+        if (!TRANSIENT_RENAME_ERROR_CODES.has(err.code) || attempt >= RENAME_RETRY_DELAYS_MS.length) throw err;
+        sleepSync(RENAME_RETRY_DELAYS_MS[attempt]);
+      }
+    }
+  } catch (err) {
+    try {
+      fs.unlinkSync(tmpPath);
+    } catch {
+      /* best effort */
+    }
+    throw err;
   }
 }

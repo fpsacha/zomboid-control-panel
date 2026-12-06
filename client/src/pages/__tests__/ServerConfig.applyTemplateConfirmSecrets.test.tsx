@@ -59,6 +59,7 @@ function mockLoads() {
   } as never)
   getIni.mockResolvedValue({ settings: { PVP: 'false' }, path: '/a', serverName: 'servera' } as never)
   getTemplates.mockResolvedValue({
+    serverId: 1,
     templates: [
       { id: 'with-ini', name: 'Has INI', description: '', type: 'ini', created: '2026-01-01T00:00:00.000Z', hasIni: true, hasSandbox: false },
       { id: 'sandbox-only', name: 'Sandbox only', description: '', type: 'sandbox', created: '2026-01-01T00:00:00.000Z', hasIni: false, hasSandbox: true },
@@ -102,7 +103,7 @@ describe('ServerConfig -- applying a saved config says the live passwords and to
     expect(confirmDialog.textContent).not.toMatch(/re-enter/)
 
     fireEvent.click(within(confirmDialog).getByRole('button', { name: en.applyTemplateConfirm.confirmLabel }))
-    await waitFor(() => expect(applyTemplate).toHaveBeenCalledWith('with-ini'))
+    await waitFor(() => expect(applyTemplate).toHaveBeenCalledWith('with-ini', { expectedServerId: 1 }))
   })
 
   it('a saved config with no INI settings has nothing to say about secrets', async () => {

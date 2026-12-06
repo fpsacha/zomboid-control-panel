@@ -1,5 +1,12 @@
 import { escapeRegExp } from "../utils/regex.js";
 
+// Keep the server-name portion case-sensitive. Upload accepts ZIP extensions in any case.
+const ZIP_EXTENSION = "\\.[zZ][iI][pP]";
+
+export function isBackupArchiveName(name) {
+  return name.toLowerCase().endsWith(".zip");
+}
+
 // File names of the backups in a server's backups/ folder: how
 // backupService.js builds them, sorts them, attributes them to a server and
 // tells the ones it must not prune automatically.
@@ -29,7 +36,7 @@ import { escapeRegExp } from "../utils/regex.js";
 export const BACKUP_TIMESTAMP_PATTERN =
   "\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}";
 const BACKUP_TIMESTAMP_RE = new RegExp(
-  `(${BACKUP_TIMESTAMP_PATTERN})(?:-(\\d+))?\\.zip$`,
+  `(${BACKUP_TIMESTAMP_PATTERN})(?:-(\\d+))?${ZIP_EXTENSION}$`,
 );
 export function backupSortKey(fileName, stats) {
   const match = fileName.match(BACKUP_TIMESTAMP_RE);
@@ -87,7 +94,7 @@ export function safetyBackupPrefix({ isPreRestore, isPreWipe } = {}) {
 // a server "x" sharing its folder; the longer name wins, as for any prefix.)
 export function backupFilenameOwnerPattern(serverName, { allowSafetyPrefix = true } = {}) {
   return new RegExp(
-    `^${allowSafetyPrefix ? `${SAFETY_PREFIX_PATTERN}?` : ""}${escapeRegExp(serverName)}_${BACKUP_TIMESTAMP_PATTERN}(?:-\\d+)?\\.zip$`,
+    `^${allowSafetyPrefix ? `${SAFETY_PREFIX_PATTERN}?` : ""}${escapeRegExp(serverName)}_${BACKUP_TIMESTAMP_PATTERN}(?:-\\d+)?${ZIP_EXTENSION}$`,
   );
 }
 
@@ -116,7 +123,7 @@ export function attributeBackupFilename(fileName, candidateNames) {
 }
 
 const SAFETY_BACKUP_NAME_RE = new RegExp(
-  `^${SAFETY_PREFIX_PATTERN}.+_${BACKUP_TIMESTAMP_PATTERN}(?:-\\d+)?\\.zip$`,
+  `^${SAFETY_PREFIX_PATTERN}.+_${BACKUP_TIMESTAMP_PATTERN}(?:-\\d+)?${ZIP_EXTENSION}$`,
 );
 
 // Whether `fileName` is one of the safety copies above. `ownServerName` is the

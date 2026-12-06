@@ -114,7 +114,7 @@ export default function OidcSettings({
   const [settings, setSettings] = useState<OidcSettingsWithEnv | null>(null)
   const [loading, setLoading] = useState(true)
   const [permissionDenied, setPermissionDenied] = useState(false)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<{ cause: unknown } | null>(null)
 
   const [form, setForm] = useState<Record<FieldKey, string>>({
     issuerUrl: '',
@@ -157,12 +157,12 @@ export default function OidcSettings({
       if (error instanceof ApiError && error.status === 403) {
         setPermissionDenied(true)
       } else {
-        setLoadError(getUserErrorMessage(error, t('toasts.unknownError')))
+        setLoadError({ cause: error })
       }
     } finally {
       setLoading(false)
     }
-  }, [t])
+  }, [])
 
   useEffect(() => {
     fetchSettings()
@@ -313,7 +313,7 @@ export default function OidcSettings({
         <EmptyState
           type="noData"
           title={t('loadError.title')}
-          description={loadError}
+          description={getUserErrorMessage(loadError.cause, t('toasts.unknownError'))}
           action={{ label: t('loadError.retry'), onClick: fetchSettings }}
         />
       ) : settings ? (

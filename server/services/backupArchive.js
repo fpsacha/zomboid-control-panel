@@ -90,8 +90,10 @@ export class StreamingBackupArchive extends EventEmitter {
   }
 
   abort() {
+    if (this.aborted) return;
     this.aborted = true;
     this.writer.abort().catch(() => {});
+    this.emit("abort");
   }
 
   destroy(error) {

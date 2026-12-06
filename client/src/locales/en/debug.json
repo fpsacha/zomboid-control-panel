@@ -544,6 +544,10 @@
           }
         },
         "sandboxVars": {
+          "skip": {
+            "label": "SandboxVars could not be checked",
+            "message": "The panel could not read SandboxVars.lua. Check the file and its permissions."
+          },
           "ok": {
             "label": "SandboxVars present",
             "message": "{{serverName}}_SandboxVars.lua is in place."
@@ -1393,6 +1397,7 @@
     "savePathCopyLabel": "Save path"
   },
   "activityTab": {
+    "loadFailed": "Could not load activity.",
     "title": "Activity Log",
     "description": "Unified view of RCON commands, Bridge actions, player events, server events and file changes",
     "filterBySourceAria": "Filter by source",
@@ -1500,6 +1505,7 @@
     "newBadge": "NEW",
     "viewerFallbackTitle": "Crash Log Viewer",
     "copyContentsTooltip": "Copy contents",
+    "previewLimit": "Only the first 100 kB are shown. Copy and download include this preview.",
     "downloadFileTooltip": "Download file",
     "copiedDesc": "{{name}} copied to clipboard.",
     "couldNotAccessClipboard": "Could not access clipboard.",
@@ -1508,6 +1514,7 @@
     "loadFailed": "Failed to load crash log content"
   },
   "performanceTab": {
+    "loadFailed": "Could not load performance history.",
     "showingSnapshots": "Showing {{count}} snapshots over {{duration}}",
     "recordedEvery60s": "Performance snapshots are recorded every 60 seconds.",
     "timeRangeAria": "Time range",

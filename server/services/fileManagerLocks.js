@@ -6,13 +6,12 @@
 // file. Keys are absolute paths: the path as the profile spells it (the
 // "lexical" key) and its real path, so a save through a link and a save by
 // the real name still serialize.
-import path from "path";
-import { withFileLock } from "../utils/fileWriteQueue.js";
+import { fileLockKey, withFileLock } from "../utils/fileWriteQueue.js";
 
 function normalizeKeys(keys) {
   const unique = new Set();
   for (const key of keys) {
-    if (typeof key === "string" && key) unique.add(path.resolve(key));
+    if (typeof key === "string" && key) unique.add(fileLockKey(key));
   }
   return [...unique].sort();
 }

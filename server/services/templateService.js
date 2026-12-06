@@ -34,7 +34,7 @@ import {
   backupFile,
   writeFilesTransaction,
 } from "../utils/templateFiles.js";
-import { withFileLock } from "../utils/fileWriteQueue.js";
+import { withFileLocks } from "./fileManagerLocks.js";
 
 const log = createLogger("TemplateService");
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -445,13 +445,10 @@ export async function applyTemplate(templateId, serverId, options = {}) {
   }
 
   const backup = options.backup !== false;
-  const lockPaths = [paths.iniPath, paths.sandboxPath].sort();
   let result;
   try {
-    result = await withFileLock(lockPaths[0], () =>
-      withFileLock(lockPaths[1], () =>
-        applyTemplateLocked(template, paths, backup, options),
-      ),
+    result = await withFileLocks([paths.iniPath, paths.sandboxPath], () =>
+      applyTemplateLocked(template, paths, backup, options),
     );
   } catch (error) {
     // prepareIniChange() throws this specific message when the template has

@@ -7,7 +7,18 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 
 ## [Unreleased]
 
+## [2026.12.1] - 2026-12-06
+
 ### Fixed
+- Server Config keeps reads, saves, reloads and sandbox repairs tied to the selected server. Failed remote reads can be retried.
+- Dashboard and Diagnostics discard stale responses after server switches. Live logs and performance samples survive overlapping history refreshes, and the Performance chart uses the selected time window.
+- Player roster updates handle delayed RCON replies and commas in player names. Login exports and pre-import recovery copies retain the newest copy through filename collisions and clock changes.
+- Character imports reject overlapping requests for the same player and stop if the recovery reply is empty or the bridge changes.
+- A safety backup now fails when a nested save folder is unreadable, preserving the live world before a restore or wipe. A failed archive write releases open folder handles.
+- Backup actions keep the server profile selected when they start. Deleting an archive preserves same-named history on other profiles, and Last Backup reflects the archives still on disk. Uploaded archives with mixed-case ZIP extensions can be listed, downloaded and restored.
+- Saving panel settings preserves unrelated edits made in another tab. HTTP and HTTPS ports can be swapped together, and changing language keeps unsaved single sign-on edits.
+- Steam Sync checks the saved panel and account before sending and requests Firefox host permission during the button click.
+- Production client builds again remove debug console calls while development builds retain them.
 - **PanelBridge player export no longer logs an error per item:** worn items are read by index and the nonexistent `getDelta` call is gone (#316).
 - **PanelBridge teleports no longer log three errors each:** calls that Build 42 does not have are tried once per server run instead of on every teleport.
 

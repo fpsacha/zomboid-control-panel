@@ -112,6 +112,16 @@ describe('ServerConfig.tsx: active-server-is-remote load-error messaging', () =>
     expect(toastSpy).not.toHaveBeenCalled()
   })
 
+  it('offers retry when a configured remote host fails during a read', async () => {
+    getResolvedActive.mockResolvedValue({
+      server: { id: 1, name: 'Tour Remote Server', isRemote: true } as never,
+    })
+    getPaths.mockRejectedValue(new ApiError('Remote configuration read timed out', { status: 502 }))
+    renderServerConfig()
+    expect(await screen.findByRole('button', { name: /retry/i })).toBeInTheDocument()
+    expect(screen.queryByText(/Add its SFTP details/)).not.toBeInTheDocument()
+  })
+
   it('still shows the generic load-error copy with a Retry button for a real, non-remote failure', async () => {
     getResolvedActive.mockResolvedValue({
       server: { id: 2, name: 'Ashenwood', serverName: 'Ashenwood', isRemote: false } as never,

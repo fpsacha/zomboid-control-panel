@@ -138,14 +138,16 @@ export function backupFile(filePath) {
   // the same withFileLock) can land in the same millisecond, which would
   // make the second silently overwrite the first with no error. Disambiguate
   // with a counter suffix, same pattern as configBackup.js/database/init.js.
-  let backupPath = path.join(dir, `${path.basename(filePath)}.${stamp}.bak`);
-  if (fs.existsSync(backupPath)) {
-    let suffix = 2;
-    while (fs.existsSync(`${backupPath}-${suffix}`)) suffix++;
-    backupPath = `${backupPath}-${suffix}`;
+  for (let suffix = 1; ; suffix++) {
+    const tag = suffix === 1 ? "" : `-${suffix}`;
+    const backupPath = path.join(dir, `${path.basename(filePath)}.${stamp}${tag}.bak`);
+    try {
+      fs.copyFileSync(filePath, backupPath, fs.constants.COPYFILE_EXCL);
+      return backupPath;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    }
   }
-  fs.copyFileSync(filePath, backupPath);
-  return backupPath;
 }
 
 export function writeFile(filePath, content) {

@@ -30,15 +30,28 @@ describe("backup records", () => {
     getSetting.mockResolvedValue([
       { fileName: "a.zip", serverId: "one", createdAt: "2026-08-10T00:00:00.000Z" },
       { fileName: "b.zip", serverId: "two", createdAt: "2026-08-09T00:00:00.000Z" },
+      { fileName: "a.zip", serverId: "two", createdAt: "2026-08-09T00:00:00.000Z" },
     ]);
 
     await expect(listBackupRecords({ serverId: "one" })).resolves.toEqual([
       expect.objectContaining({ fileName: "a.zip" }),
     ]);
-    await removeBackupRecord("a.zip");
+    await removeBackupRecord("a.zip", "one");
     expect(setSetting).toHaveBeenLastCalledWith("backupRecords", [
       expect.objectContaining({ fileName: "b.zip" }),
+      expect.objectContaining({ fileName: "a.zip", serverId: "two" }),
     ]);
+  });
+
+  it("matches numeric IDs and keeps unassigned history until its own archive is deleted", async () => {
+    const assigned = { fileName: "world.zip", serverId: 7 };
+    const legacy = { fileName: "world.zip" };
+    getSetting.mockImplementation(async () => [assigned, legacy]);
+
+    await removeBackupRecord("world.zip", "7");
+    expect(setSetting).toHaveBeenLastCalledWith("backupRecords", [legacy]);
+    await removeBackupRecord("world.zip", null);
+    expect(setSetting).toHaveBeenLastCalledWith("backupRecords", [assigned]);
   });
 
   it("serializes concurrent additions so neither record is lost", async () => {

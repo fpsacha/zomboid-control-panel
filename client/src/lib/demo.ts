@@ -1743,8 +1743,10 @@ export function installDemoFetchShim(): void {
       return jsonResponse({ success: true, data: { serverName: 'DoomerZDemo', map: 'Muldraugh, KY', zombiesInCell: 1_284 } })
     }
     if (path === '/api/debug/performance-history') {
-      const limit = Number(new URL(String(input instanceof Request ? input.url : input), 'http://demo.local').searchParams.get('limit')) || 60
-      return jsonResponse(getDemoPerformanceHistory(limit))
+      const params = new URL(String(input instanceof Request ? input.url : input), 'http://demo.local').searchParams
+      const limit = Number(params.get('limit')) || 60
+      const minutes = Number(params.get('minutes')) || limit
+      return jsonResponse(getDemoPerformanceHistory(Math.min(limit, minutes)))
     }
     if (path === '/api/debug/crash-logs') {
       return jsonResponse(demoCrashLogList())

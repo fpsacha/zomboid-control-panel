@@ -61,6 +61,7 @@ const sections = {
 
 const SNAPSHOT = {
   path: '/opt/zomboid-panel/data/pzserver_Data/Saves/Multiplayer/DoB/map_sand.bin',
+  serverId: 1,
   mtime: '2026-10-05T06:58:03.000Z',
 }
 
@@ -163,7 +164,7 @@ describe("ServerConfig.tsx: the world's own sandbox copy (#197)", () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Use SandboxVars.lua' }))
     })
 
-    await waitFor(() => expect(retire).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(retire).toHaveBeenCalledWith(1))
     await waitFor(() => expect(screen.queryByText(TITLE)).not.toBeInTheDocument())
   })
 
@@ -201,6 +202,7 @@ describe("ServerConfig.tsx: the world's own sandbox copy (#197)", () => {
     const sendCommand = vi.spyOn(panelBridgeApi, 'sendCommand').mockImplementation(async (action) => {
       if (action === 'getAllSandboxOptions') {
         return {
+          serverId: 'profile-A',
           success: true,
           data: {
             options: { General: [{ name: 'General.TestOption', shortName: 'TestOption', tableName: 'General', type: 'boolean', value: false }] },
@@ -223,7 +225,7 @@ describe("ServerConfig.tsx: the world's own sandbox copy (#197)", () => {
     await act(async () => {
       fireEvent.click(toggle)
     })
-    await waitFor(() => expect(sendCommand).toHaveBeenCalledWith('setSandboxOption', { name: 'General.TestOption', value: true }))
+    await waitFor(() => expect(sendCommand).toHaveBeenCalledWith('setSandboxOption', { name: 'General.TestOption', value: true }, { expectedServerId: 'profile-A' }))
     await waitFor(() => expect(serverFilesApi.saveSandboxOption).toHaveBeenCalled())
   }
 
@@ -276,6 +278,7 @@ describe("ServerConfig.tsx: the world's own sandbox copy (#197)", () => {
     const sendCommand = vi.spyOn(panelBridgeApi, 'sendCommand').mockImplementation(async (action) => {
       if (action === 'getAllSandboxOptions') {
         return {
+          serverId: 'profile-A',
           success: true,
           data: {
             options: { General: [{ name: 'General.TestOption', shortName: 'TestOption', tableName: 'General', type: 'boolean', value: false }] },
@@ -298,8 +301,8 @@ describe("ServerConfig.tsx: the world's own sandbox copy (#197)", () => {
       fireEvent.click(toggle)
     })
 
-    await waitFor(() => expect(sendCommand).toHaveBeenCalledWith('setSandboxOption', { name: 'General.TestOption', value: true }))
-    await waitFor(() => expect(saveOption).toHaveBeenCalledWith('General.TestOption', true))
+    await waitFor(() => expect(sendCommand).toHaveBeenCalledWith('setSandboxOption', { name: 'General.TestOption', value: true }, { expectedServerId: 'profile-A' }))
+    await waitFor(() => expect(saveOption).toHaveBeenCalledWith('General.TestOption', true, 'profile-A'))
     expect(await screen.findByText(TITLE)).toBeInTheDocument()
   })
 })

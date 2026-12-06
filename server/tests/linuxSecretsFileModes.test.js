@@ -28,7 +28,7 @@ vi.mock("ssh2-sftp-client", () => ({
     return {
       connect: vi.fn().mockResolvedValue(undefined),
       end: vi.fn().mockResolvedValue(undefined),
-      stat: vi.fn().mockResolvedValue({ size: 28, isDirectory: false }),
+      stat: vi.fn().mockResolvedValue({ size: Buffer.byteLength("RCONPassword=fake-remote-mirror-only\n"), isDirectory: false }),
       get: vi
         .fn()
         .mockResolvedValue(Buffer.from("RCONPassword=fake-remote-mirror-only\n")),

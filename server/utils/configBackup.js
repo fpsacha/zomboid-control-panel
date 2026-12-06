@@ -10,45 +10,19 @@ import fs from "fs";
 import path from "path";
 import { createLogger } from "./logger.js";
 import { sanitizeError } from "./sanitize.js";
-import { writeFileAtomic } from "./fileWriteQueue.js";
+import { withFileLock, writeFileAtomic } from "./fileWriteQueue.js";
 import { withOriginalLineEnding, restoreLineEnding } from "./iniKeyWrite.js";
 
 const log = createLogger("Utils:ConfigBackup");
-
-async function pathExists(candidatePath) {
-  try {
-    await fs.promises.access(candidatePath);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 // Backup directory for a given server config directory.
 export async function getBackupPath(configPath) {
   return path.join(configPath, "backups");
 }
 
-// A backup name is `${filename}.<timestamp>.bak`, or
-// `${filename}.<timestamp>-<n>.bak` when createBackup() had to disambiguate
-// a same-millisecond collision (see its own comment). <timestamp> is
-// `new Date().toISOString().replace(/[:.]/g, "-")`, which always ends in
-// literal "Z" -- so splitting off a trailing "-<digits>" only ever strips a
-// real collision suffix, never part of the timestamp itself.
-const COLLISION_SUFFIX_RE = /^(.*Z)-(\d+)$/;
-
-function parseBackupName(filename, name) {
-  const rest = name.slice(filename.length + 1, name.length - ".bak".length);
-  const match = rest.match(COLLISION_SUFFIX_RE);
-  return match
-    ? { timestampKey: match[1], suffix: parseInt(match[2], 10) }
-    : { timestampKey: rest, suffix: 1 };
-}
-
 // Recognises ANY backup name createBackup() below writes, without already
-// knowing which original file it belongs to -- unlike parseBackupName()
-// above (which slices using a known `filename` prefix), this is for a
-// caller listing backups of every original file in a directory at once
+// knowing which original file it belongs to. Used for retention and for
+// listing backups of every original file in a directory at once
 // (server/routes/serverFiles.js's GET /backups, display-order-tie-breaks-
 // nine-sites-cosmetic, 2026-09-09 -- that route used to sort by fs
 // birthtime instead, the exact method listBackupsFor()'s own comment
@@ -56,7 +30,7 @@ function parseBackupName(filename, name) {
 // technique for the same reason: no filesystem timestamp, so no
 // platform-dependent resolution to lose on a same-millisecond collision.
 const ANY_BACKUP_NAME_RE =
-  /^(.+)\.(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)(?:-(\d+))?\.bak$/;
+  /^(.+)\.(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)(?:-(\d+)\.bak|\.bak(?:-(\d+))?)$/;
 
 export function parseAnyBackupFilename(name) {
   const match = ANY_BACKUP_NAME_RE.exec(name);
@@ -64,7 +38,7 @@ export function parseAnyBackupFilename(name) {
   return {
     originalFilename: match[1],
     timestampKey: match[2],
-    suffix: match[3] ? parseInt(match[3], 10) : 1,
+    suffix: Number(match[3] ?? match[4] ?? 1),
   };
 }
 
@@ -99,15 +73,14 @@ export function parseAnyBackupFilename(name) {
 async function listBackupsFor(backupDir, filename) {
   let files;
   try {
-    files = await fs.promises.readdir(backupDir);
+    files = await fs.promises.readdir(backupDir, { withFileTypes: true });
   } catch {
     return [];
   }
-  const candidateNames = files.filter(
-    (f) => f.startsWith(filename + ".") && f.endsWith(".bak"),
-  );
-  return candidateNames
-    .map((name) => ({ name, ...parseBackupName(filename, name) }))
+  return files
+    .filter((entry) => entry.isFile())
+    .map(({ name }) => ({ name, ...parseAnyBackupFilename(name) }))
+    .filter((entry) => entry.originalFilename === filename)
     .sort((a, b) => {
       if (a.timestampKey !== b.timestampKey) {
         return a.timestampKey < b.timestampKey ? 1 : -1; // newest first
@@ -151,6 +124,10 @@ export async function createBackup(configPath, filename) {
   try {
     await fs.promises.access(filePath);
   } catch (e) {
+    if (e.code !== "ENOENT") {
+      log.error(`Could not access config backup source: ${e.message}`);
+      return { backedUp: false, reason: "failed", error: sanitizeError(e.message) };
+    }
     log.debug(`Config backup source not found: ${filePath} — ${e.message}`);
     return { backedUp: false, reason: "no-source" };
   }
@@ -166,16 +143,17 @@ export async function createBackup(configPath, filename) {
     // silently overwrite the first -- the exact defect found and fixed in
     // server.js's startup-script backups (2026-08-27). Disambiguate with a
     // counter suffix so two backups from the same tick never collide.
-    let backupName = `${filename}.${timestamp}.bak`;
-    let backupPath = path.join(backupDir, backupName);
-    for (let suffix = 2; await pathExists(backupPath); suffix++) {
-      backupName = `${filename}.${timestamp}-${suffix}.bak`;
-      backupPath = path.join(backupDir, backupName);
+    let backupName;
+    for (let suffix = 1; ; suffix++) {
+      const tag = suffix === 1 ? "" : `-${suffix}`;
+      backupName = `${filename}.${timestamp}${tag}.bak`;
+      try {
+        await fs.promises.copyFile(filePath, path.join(backupDir, backupName), fs.constants.COPYFILE_EXCL);
+        break;
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+      }
     }
-
-    // Async copy — this is the actual safety net. Anything that throws
-    // past this point means the backup did not happen.
-    await fs.promises.copyFile(filePath, backupPath);
     log.info(`Created backup: ${backupName}`);
 
     // Cleanup old backups is best-effort housekeeping, not part of the
@@ -186,7 +164,8 @@ export async function createBackup(configPath, filename) {
       const backups = await listBackupsFor(backupDir, filename);
 
       if (backups.length > 10) {
-        const filesToDelete = backups.slice(10);
+        // Keep the copy this save promises even if the wall clock moved back.
+        const filesToDelete = backups.filter((name) => name !== backupName).slice(9);
         await Promise.all(
           filesToDelete.map((old) =>
             fs.promises
@@ -235,33 +214,35 @@ export async function createBackup(configPath, filename) {
 //     content already exists as the most recent one; nothing written.
 export async function createBackupIfChanged(configPath, filename) {
   const filePath = path.join(configPath, filename);
-  let liveContent;
-  try {
-    liveContent = await fs.promises.readFile(filePath);
-  } catch {
-    // No live file (or unreadable) -- let createBackup() produce its own
-    // standard no-source/failed classification rather than guessing here.
-    return createBackup(configPath, filename);
-  }
-
-  const backupDir = await getBackupPath(configPath);
-  const existing = await listBackupsFor(backupDir, filename);
-  if (existing.length > 0) {
+  return withFileLock(filePath, async () => {
+    let liveContent;
     try {
-      const mostRecent = await fs.promises.readFile(
-        path.join(backupDir, existing[0]),
-      );
-      if (Buffer.compare(liveContent, mostRecent) === 0) {
-        return { backedUp: false, reason: "unchanged" };
-      }
-    } catch (e) {
-      log.debug(
-        `Could not compare against most recent backup of ${filename}, backing up anyway: ${e.message}`,
-      );
+      liveContent = await fs.promises.readFile(filePath);
+    } catch {
+      // No live file (or unreadable) -- let createBackup() produce its own
+      // standard no-source/failed classification rather than guessing here.
+      return createBackup(configPath, filename);
     }
-  }
 
-  return createBackup(configPath, filename);
+    const backupDir = await getBackupPath(configPath);
+    const existing = await listBackupsFor(backupDir, filename);
+    if (existing.length > 0) {
+      try {
+        const mostRecent = await fs.promises.readFile(
+          path.join(backupDir, existing[0]),
+        );
+        if (Buffer.compare(liveContent, mostRecent) === 0) {
+          return { backedUp: false, reason: "unchanged" };
+        }
+      } catch (e) {
+        log.debug(
+          `Could not compare against most recent backup of ${filename}, backing up anyway: ${e.message}`,
+        );
+      }
+    }
+
+    return createBackup(configPath, filename);
+  });
 }
 
 // For an ordinary, intentional config edit (as opposed to /sandbox/repair's

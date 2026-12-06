@@ -133,6 +133,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -145,6 +146,13 @@ function remainingBackupFiles() {
 describe("createBackup: a write error on the archive stream is a failed backup", () => {
   it("keeps the last good backup, leaves no .zip or .tmp, and reports nothing as created", async () => {
     injected.failWriteAfterBytes = 64 * 1024;
+    const directoryCloses = [];
+    const opendir = fs.promises.opendir.bind(fs.promises);
+    vi.spyOn(fs.promises, "opendir").mockImplementation(async (dir, ...args) => {
+      const handle = await opendir(dir, ...args);
+      if (dir === savesPath) directoryCloses.push(vi.spyOn(handle, "close"));
+      return handle;
+    });
     const service = createService({ maxBackups: 1 });
     const discordBot = { sendEventNotification: vi.fn(async () => {}) };
     service.setDiscordBot(discordBot);
@@ -156,6 +164,12 @@ describe("createBackup: a write error on the archive stream is a failed backup",
 
     expect(result.success).toBe(false);
     expect(result.message).toMatch(/ENOSPC|no space/i);
+    // The scan and archive passes both opened the world. A waiter left
+    // pending on the interrupted entry would keep the archive handle open.
+    expect(directoryCloses).toHaveLength(2);
+    await vi.waitFor(() => {
+      for (const close of directoryCloses) expect(close).toHaveBeenCalled();
+    });
     // The older backup survives retention (nothing succeeded, nothing pruned)
     // and the truncated archive is neither listed nor left behind as a .tmp.
     expect(remainingBackupFiles()).toEqual([OLD_BACKUP]);

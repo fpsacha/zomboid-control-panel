@@ -1408,6 +1408,7 @@
     "saveCount_many": "· {{count}} partidas guardadas"
   },
   "activityTab": {
+    "loadFailed": "No se pudo cargar la actividad.",
     "title": "Registro de actividad",
     "description": "Vista unificada de comandos RCON, acciones de Bridge, eventos de jugador, eventos del servidor y cambios en archivos",
     "filterBySourceAria": "Filtrar por origen",
@@ -1518,6 +1519,7 @@
     "newBadge": "NUEVO",
     "viewerFallbackTitle": "Visor de registros de fallos",
     "copyContentsTooltip": "Copiar contenido",
+    "previewLimit": "Solo se muestran los primeros 100 kB. La copia y la descarga incluyen esta vista previa.",
     "downloadFileTooltip": "Descargar archivo",
     "copiedDesc": "{{name}} se copió al portapapeles.",
     "couldNotAccessClipboard": "No se pudo acceder al portapapeles.",
@@ -1526,6 +1528,7 @@
     "loadFailed": "Error al cargar el contenido del registro de fallos"
   },
   "performanceTab": {
+    "loadFailed": "No se pudo cargar el historial de rendimiento.",
     "showingSnapshots": "Mostrando {{count}} instantáneas durante {{duration}}",
     "recordedEvery60s": "Las instantáneas de rendimiento se registran cada 60 segundos.",
     "timeRangeAria": "Intervalo de tiempo",

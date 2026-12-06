@@ -73,8 +73,8 @@ function renderSettings(entry: string) {
 }
 
 describe('Settings: reconnect interval', () => {
-  it('sends 60 s, the interval the loop always used, when an install that never saved it saves something else', async () => {
-    getAppSettings.mockResolvedValue({ settings: { panelPort: '3001' } })
+  it('saves only the edited port, preserving the reconnect default and changes made from other pages', async () => {
+    getAppSettings.mockResolvedValue({ settings: { panelPort: '3001', chatPresets: ['old message'] } })
     renderSettings('/settings')
 
     const portInput = await screen.findByLabelText('Panel Port')
@@ -88,7 +88,7 @@ describe('Settings: reconnect interval', () => {
     fireEvent.click(save)
 
     await waitFor(() => expect(updateAppSettings).toHaveBeenCalledTimes(1))
-    expect(updateAppSettings.mock.calls[0][0]).toMatchObject({ panelPort: '3002', reconnectInterval: '60' })
+    expect(updateAppSettings.mock.calls[0][0]).toEqual({ panelPort: '3002' })
   })
 
   it('shows 60 s for a never-saved install and offers the same 5-600 range the server applies', async () => {

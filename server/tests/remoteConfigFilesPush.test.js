@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -13,7 +14,7 @@ const mockDataPaths = vi.hoisted(() => {
 vi.mock('../utils/paths.js', () => ({ getDataPaths: () => mockDataPaths }));
 
 // ssh2-sftp-client is mocked entirely -- these tests are about the ORDER of
-// calls pushRemoteConfigFiles makes (posixRename first, delete+rename only
+// calls pushRemoteConfigFiles makes (posixRename first, move-aside fallback only
 // as a fallback), not about a real SFTP transport.
 const sftpInstances = vi.hoisted(() => ({ current: [] }));
 vi.mock('ssh2-sftp-client', () => {
@@ -25,6 +26,8 @@ vi.mock('ssh2-sftp-client', () => {
       const instance = {
         connect: vi.fn().mockResolvedValue(undefined),
         end: vi.fn().mockResolvedValue(undefined),
+        lstat: vi.fn().mockResolvedValue({ isFile: true, mode: 0o100640, size: 3 }),
+        get: vi.fn().mockResolvedValue(Buffer.from('old')),
         put: vi.fn().mockResolvedValue(undefined),
         posixRename: vi.fn().mockResolvedValue('ok'),
         rename: vi.fn().mockResolvedValue('ok'),
@@ -61,9 +64,8 @@ function makeMirrorSession(serverName, fileContent) {
   temporaryDirectories.push(mirrorDir);
   const fileName = `${serverName}.ini`;
   fs.writeFileSync(path.join(mirrorDir, fileName), fileContent, 'utf-8');
-  // manifest intentionally omits the file (or gives it a different hash) so
-  // pushRemoteConfigFiles treats it as changed and something to push.
-  return { mirrorDir, manifest: {} };
+  const originalHash = crypto.createHash('sha256').update('old').digest('hex');
+  return { mirrorDir, manifest: { [fileName]: originalHash } };
 }
 
 describe('pushRemoteConfigFiles remote replace safety', () => {
@@ -74,16 +76,17 @@ describe('pushRemoteConfigFiles remote replace safety', () => {
 
     expect(result.pushed).toEqual(['servertest.ini']);
     const client = sftpInstances.current[0];
+    expect(client.put.mock.calls[0][2].writeStreamOptions.mode).toBe(0o640);
     expect(client.posixRename).toHaveBeenCalledTimes(1);
     expect(client.posixRename).toHaveBeenCalledWith(
-      '/home/pz/Server/servertest.ini.panel-tmp',
+      expect.stringMatching(/servertest\.ini\.[\da-f-]+\.panel-tmp$/),
       '/home/pz/Server/servertest.ini',
     );
     expect(client.delete).not.toHaveBeenCalled();
     expect(client.rename).not.toHaveBeenCalled();
   });
 
-  it('falls back to delete-then-rename only when posixRename is unsupported', async () => {
+  it('moves the live file aside before installing its replacement on older servers', async () => {
     const session = makeMirrorSession('servertest', 'ModOptions=2\n');
 
     // Simulate an SFTP server old enough to lack posix-rename@openssh.com.
@@ -92,6 +95,8 @@ describe('pushRemoteConfigFiles remote replace safety', () => {
       const instance = {
         connect: vi.fn().mockResolvedValue(undefined),
         end: vi.fn().mockResolvedValue(undefined),
+        lstat: vi.fn().mockResolvedValue({ isFile: true, mode: 0o100640, size: 3 }),
+        get: vi.fn().mockResolvedValue(Buffer.from('old')),
         put: vi.fn().mockResolvedValue(undefined),
         posixRename: vi.fn().mockRejectedValue(new Error('Unsupported extension')),
         rename: vi.fn().mockResolvedValue('ok'),
@@ -106,25 +111,31 @@ describe('pushRemoteConfigFiles remote replace safety', () => {
     expect(result.pushed).toEqual(['servertest.ini']);
     const client = sftpInstances.current[0];
     expect(client.posixRename).toHaveBeenCalledTimes(1);
-    expect(client.delete).toHaveBeenCalledWith('/home/pz/Server/servertest.ini');
+    const [target, previous] = client.rename.mock.calls[0];
+    expect(target).toBe('/home/pz/Server/servertest.ini');
+    expect(previous).toMatch(/servertest\.ini\.[\da-f-]+\.previous$/);
+    expect(client.delete).toHaveBeenCalledWith(previous);
+    expect(client.delete).not.toHaveBeenCalledWith(target);
     expect(client.rename).toHaveBeenCalledWith(
-      '/home/pz/Server/servertest.ini.panel-tmp',
+      expect.stringMatching(/servertest\.ini\.[\da-f-]+\.panel-tmp$/),
       '/home/pz/Server/servertest.ini',
     );
   });
 
-  it('tolerates delete failing on a file that does not exist remotely yet, in the fallback path', async () => {
+  it('installs a new file without replacing a concurrent creation', async () => {
     const session = makeMirrorSession('servertest', 'ModOptions=3\n');
 
+    session.manifest['servertest.ini'] = null;
     const originalClientCtor = (await import('ssh2-sftp-client')).default;
     originalClientCtor.mockImplementationOnce(function () {
       const instance = {
         connect: vi.fn().mockResolvedValue(undefined),
         end: vi.fn().mockResolvedValue(undefined),
+        lstat: vi.fn().mockRejectedValue(new Error('No such file')),
         put: vi.fn().mockResolvedValue(undefined),
         posixRename: vi.fn().mockRejectedValue(new Error('Unsupported extension')),
         rename: vi.fn().mockResolvedValue('ok'),
-        delete: vi.fn().mockRejectedValue(new Error('No such file')),
+        delete: vi.fn(),
       };
       sftpInstances.current.push(instance);
       return instance;
@@ -134,6 +145,48 @@ describe('pushRemoteConfigFiles remote replace safety', () => {
 
     expect(result.pushed).toEqual(['servertest.ini']);
     const client = sftpInstances.current[0];
+    expect(client.put.mock.calls[0][2].writeStreamOptions.mode).toBe(0o600);
     expect(client.rename).toHaveBeenCalledTimes(1);
+    expect(client.posixRename).not.toHaveBeenCalled();
+    expect(client.delete).not.toHaveBeenCalled();
   });
+  it.each([
+    [() => Promise.resolve({ isSymbolicLink: true, isFile: false }), 'symbolic link'],
+    [() => Promise.reject(Object.assign(new Error('Permission denied: /not found/servertest.ini'), { code: 3 })), 'Permission denied'],
+  ])('preserves a remote entry the editor cannot safely replace', async (lookup, message) => {
+    const session = makeMirrorSession('servertest', 'replacement');
+    const client = { connect: vi.fn(), end: vi.fn(), lstat: lookup, put: vi.fn() };
+    const Client = (await import('ssh2-sftp-client')).default;
+    Client.mockImplementationOnce(function () { return client; });
+    await expect(pushRemoteConfigFiles(config, 'servertest', session)).rejects.toThrow(message);
+    expect(client.put).not.toHaveBeenCalled();
+  });
+
+  it('preserves an external edit even when the remote file size stayed the same', async () => {
+    const session = makeMirrorSession('servertest', 'replacement');
+    session.manifest['servertest.ini'] = crypto.createHash('sha256').update('abc').digest('hex');
+    await expect(pushRemoteConfigFiles(config, 'servertest', session)).rejects.toThrow('changed on the remote host');
+    const client = sftpInstances.current[0];
+    expect(client.posixRename).not.toHaveBeenCalled();
+    expect(client.rename).not.toHaveBeenCalled();
+    expect(client.delete).not.toHaveBeenCalledWith('/home/pz/Server/servertest.ini');
+  });
+
+  it('puts the previous file back if the replacement fails', async () => {
+    const session = makeMirrorSession('servertest', 'new settings');
+    const rename = vi.fn().mockResolvedValueOnce('moved').mockRejectedValueOnce(new Error('write failed')).mockResolvedValueOnce('restored');
+    const client = {
+      connect: vi.fn(), end: vi.fn(), lstat: vi.fn().mockResolvedValue({ isFile: true, mode: 0o100600, size: 3 }),
+      get: vi.fn().mockResolvedValue(Buffer.from('old')), put: vi.fn(), delete: vi.fn(),
+      posixRename: vi.fn().mockRejectedValue(new Error('Unsupported extension')), rename,
+    };
+    const Client = (await import('ssh2-sftp-client')).default;
+    Client.mockImplementationOnce(function () { return client; });
+    await expect(pushRemoteConfigFiles(config, 'servertest', session)).rejects.toThrow('write failed');
+    const [target, previous] = rename.mock.calls[0];
+    expect(rename).toHaveBeenNthCalledWith(3, previous, target);
+    expect(client.delete).not.toHaveBeenCalledWith(previous);
+    expect(client.delete).not.toHaveBeenCalledWith(target);
+  });
+
 });

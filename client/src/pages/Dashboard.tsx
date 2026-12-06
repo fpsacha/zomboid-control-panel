@@ -100,10 +100,31 @@ interface ServerStatus {
 }
 interface Player { name: string; online: boolean }
 interface PerformancePoint {
-  time: string; timestamp?: string; playerCount: number; maxPlayers?: number; memoryMB: number
+  id?: string; time: string; timestamp: string; playerCount: number; maxPlayers?: number; memoryMB: number
   pzMemMB?: number; cpuPercent?: number; hostMemUsedGB?: number; hostMemTotalGB?: number
   hostDiskUsedGB?: number; hostDiskTotalGB?: number
   hostSwapUsedGB?: number; hostSwapTotalGB?: number
+}
+
+function performancePoint(sample: Record<string, unknown>, language: string): PerformancePoint {
+  const timestamp = typeof sample.timestamp === 'string' ? sample.timestamp : new Date().toISOString()
+  const gigabytes = (value: unknown) => typeof value === 'number' ? +(value / 1024 ** 3).toFixed(1) : undefined
+  return {
+    id: typeof sample.id === 'string' ? sample.id : undefined,
+    time: formatTime(timestamp, { language }),
+    timestamp,
+    playerCount: (sample.playerCount as number) || 0,
+    maxPlayers: (sample.maxPlayers as number) || undefined,
+    memoryMB: Math.round(((sample.memoryUsed as number) || 0) / 1024 ** 2),
+    pzMemMB: typeof sample.pzMemUsed === 'number' ? Math.round(sample.pzMemUsed / 1024 ** 2) : undefined,
+    cpuPercent: typeof sample.cpuUsage === 'number' ? Math.round(sample.cpuUsage) : undefined,
+    hostMemUsedGB: gigabytes(sample.hostMemUsed),
+    hostMemTotalGB: gigabytes(sample.hostMemTotal),
+    hostDiskUsedGB: gigabytes(sample.hostDiskUsed),
+    hostDiskTotalGB: gigabytes(sample.hostDiskTotal),
+    hostSwapUsedGB: gigabytes(sample.hostSwapUsed),
+    hostSwapTotalGB: gigabytes(sample.hostSwapTotal),
+  }
 }
 
 const DashboardPerformanceCharts = lazy(() => import('@/components/DashboardPerformanceCharts'))
@@ -584,11 +605,14 @@ export default function Dashboard() {
   // non-duplicate field is the map name, shown next to the server name in
   // the header. Neither result is seeded with a plausible-looking default
   // on failure -- null means "unknown", not "0".
+  const worldStatsGuard = useRequestGuard()
   const fetchWorldZombieStats = useCallback(async () => {
+    const requestId = worldStatsGuard.next()
     const [zc, ws] = await Promise.allSettled([
       panelBridgeApi.getZombieCount(),
       panelBridgeApi.getWorldStats(),
     ])
+    if (worldStatsGuard.isStale(requestId)) return
     setZombieCount(
       zc.status === 'fulfilled' && zc.value?.success && typeof zc.value.data?.zombieCount === 'number'
         ? zc.value.data.zombieCount
@@ -597,43 +621,41 @@ export default function Dashboard() {
     setWorldMap(
       ws.status === 'fulfilled' && ws.value?.success && ws.value.data?.map ? ws.value.data.map : null,
     )
-  }, [])
+  }, [worldStatsGuard])
+  const activityGuard = useRequestGuard()
   const fetchPlayerActivity = useCallback(async () => {
-    try { const d = await playersApi.getActivityLogs(undefined, 15); if (d.logs) setPlayerActivity(d.logs.slice(0, 12)) }
-    catch { setPlayerActivity([]) }
-  }, [])
+    const requestId = activityGuard.next()
+    try {
+      const data = await playersApi.getActivityLogs(undefined, 15)
+      if (!activityGuard.isStale(requestId) && data.logs) setPlayerActivity(data.logs.slice(0, 12))
+    } catch {
+      if (!activityGuard.isStale(requestId)) setPlayerActivity([])
+    }
+  }, [activityGuard])
   // The history is the ACTIVE server's: a fetch still in flight when the
   // operator switches servers must not put the old server's samples back
   // after onActiveServer has cleared them.
   const perfHistoryGuard = useRequestGuard()
+  const liveDuringHistory = useRef<PerformancePoint[] | null>(null)
   const fetchPerformanceHistory = useCallback(async () => {
     const requestId = perfHistoryGuard.next()
+    const live: PerformancePoint[] = []
+    liveDuringHistory.current = live
     try {
       const data = await debugApi.getPerformanceHistory(60)
       if (perfHistoryGuard.isStale(requestId)) return
       if (data.history) {
-        setPerformanceHistory(data.history.map((h: Record<string, unknown>) => ({
-          time: formatTime(h.timestamp as string, { language: i18n.language }),
-          timestamp: h.timestamp as string,
-          playerCount: (h.playerCount as number) || 0,
-          maxPlayers: (h.maxPlayers as number) || undefined,
-          memoryMB: Math.round(((h.memoryUsed as number) || 0) / (1024 * 1024)),
-          pzMemMB: h.pzMemUsed ? Math.round((h.pzMemUsed as number) / (1024 * 1024)) : undefined,
-          cpuPercent: h.cpuUsage != null ? Math.round(h.cpuUsage as number) : undefined,
-          hostMemUsedGB: h.hostMemUsed ? +((h.hostMemUsed as number) / (1024 * 1024 * 1024)).toFixed(1) : undefined,
-          hostMemTotalGB: h.hostMemTotal ? +((h.hostMemTotal as number) / (1024 * 1024 * 1024)).toFixed(1) : undefined,
-          hostDiskUsedGB: h.hostDiskUsed ? +((h.hostDiskUsed as number) / (1024 * 1024 * 1024)).toFixed(1) : undefined,
-          hostDiskTotalGB: h.hostDiskTotal ? +((h.hostDiskTotal as number) / (1024 * 1024 * 1024)).toFixed(1) : undefined,
-          // != null, not truthy: a real 0 (swap genuinely not configured) is
-          // the answer this feature exists to surface, and must survive this
-          // mapping rather than collapsing to undefined ("could not
-          // determine") the way a truthy check would.
-          hostSwapUsedGB: h.hostSwapUsed != null ? +((h.hostSwapUsed as number) / (1024 * 1024 * 1024)).toFixed(1) : undefined,
-          hostSwapTotalGB: h.hostSwapTotal != null ? +((h.hostSwapTotal as number) / (1024 * 1024 * 1024)).toFixed(1) : undefined,
-        })))
+        const history = data.history.map((sample) => performancePoint(sample, i18n.language))
+        const recordedIds = new Set(history.map((point) => point.id))
+        const newer = live.filter((point) => !point.id || !recordedIds.has(point.id))
+        setPerformanceHistory([...history, ...newer]
+          .sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp))
+          .slice(-60))
       }
     } catch {
       // Ignore missing telemetry history so the rest of the dashboard can render.
+    } finally {
+      if (!perfHistoryGuard.isStale(requestId)) liveDuringHistory.current = null
     }
   }, [i18n.language, perfHistoryGuard])
   const fetchAutoStartSetting = useCallback(async () => {
@@ -655,16 +677,21 @@ export default function Dashboard() {
   // overlapping calls can race the same way as fetchStatus's sibling
   // fetchers above.
   const activeServerGuard = useRequestGuard()
+  const activeTelemetryServerId = useRef<ServerInstance['id'] | null>(null)
+  const applyActiveServer = useCallback((server: ServerInstance | null) => {
+    activeTelemetryServerId.current = server?.id ?? null
+    setActiveServer(server)
+  }, [])
   const fetchActiveServer = useCallback(async () => {
     const requestId = activeServerGuard.next()
     try {
       const d = await serversApi.getResolvedActive()
       if (activeServerGuard.isStale(requestId)) return
-      setActiveServer(d.server ?? null)
+      applyActiveServer(d.server ?? null)
     } catch {
-      if (!activeServerGuard.isStale(requestId)) setActiveServer(null)
+      if (!activeServerGuard.isStale(requestId)) applyActiveServer(null)
     }
-  }, [activeServerGuard])
+  }, [activeServerGuard, applyActiveServer])
   const fetchMaintenance = useCallback(async () => {
     const [backupRes, modsRes, tasksRes, schedRes, errorRes] = await Promise.allSettled([
       backupApi.getStatus(),
@@ -864,15 +891,31 @@ export default function Dashboard() {
       // already refetches on this same push).
       void fetchComposedStatus()
     }
-    const onPlayers = (d: Player[]) => setPlayers(d)
+    const onPlayers = (d: Player[]) => {
+      playersGuard.next()
+      setPlayers(d)
+    }
     const onActiveServer = (d?: { server?: ServerInstance | null }) => {
-      if (d?.server !== undefined) setActiveServer(d.server); else fetchActiveServer()
-      fetchStatus(); fetchComposedStatus(); fetchPlayers(); fetchBridgeStatus()
+      if (d?.server !== undefined) {
+        activeServerGuard.next()
+        applyActiveServer(d.server)
+      } else {
+        applyActiveServer(null)
+        void fetchActiveServer()
+      }
+      worldStatsGuard.next()
+      setWorldMap(null)
+      setZombieCount(null)
+      setBridgeStatus(null)
+      setPlayers([])
+      setPlayerActivity([])
+      fetchStatus(); fetchComposedStatus(); fetchPlayers(); fetchBridgeStatus(); fetchPlayerActivity()
       // The telemetry rows read the LAST sample, which is the previous
       // server's for up to a minute (the next tick) unless it is dropped and
       // the new server's history fetched. The guard bump also discards a
       // fetch still in flight for the old server when the charts are hidden.
       perfHistoryGuard.next()
+      liveDuringHistory.current = null
       setPerformanceHistory([])
       if (showPerformanceCharts) void fetchPerformanceHistory()
       // See wipeServerChangedSinceOpen's own comment above.
@@ -901,7 +944,7 @@ export default function Dashboard() {
       socket.off('activeServerChanged', onActiveServer)
       socket.off('panelBridge:modStatus', onBridgeMod)
     }
-  }, [socket, fetchStatus, fetchComposedStatus, fetchPlayers, fetchBridgeStatus, fetchActiveServer, fetchPerformanceHistory, perfHistoryGuard, showPerformanceCharts, wipeDialog, activeServer?.id])
+  }, [socket, fetchStatus, fetchComposedStatus, fetchPlayers, playersGuard, fetchBridgeStatus, fetchPlayerActivity, worldStatsGuard, fetchActiveServer, fetchPerformanceHistory, perfHistoryGuard, activeServerGuard, applyActiveServer, showPerformanceCharts, wipeDialog, activeServer?.id])
 
   // Zombie count changes continuously while the server runs -- unlike
   // bridgeStatus (pushed live over the socket), nothing pushes this, so it
@@ -918,8 +961,11 @@ export default function Dashboard() {
     const interval = setInterval(() => {
       if (document.visibilityState !== 'hidden') fetchWorldZombieStats()
     }, 10000)
-    return () => clearInterval(interval)
-  }, [bridgeStatus?.modConnected, fetchWorldZombieStats])
+    return () => {
+      clearInterval(interval)
+      worldStatsGuard.next()
+    }
+  }, [bridgeStatus?.modConnected, activeServer?.id, fetchWorldZombieStats, worldStatsGuard])
 
   useEffect(() => {
     if (initialLoading || showPerformanceCharts) return
@@ -967,27 +1013,17 @@ export default function Dashboard() {
       // serverId at all (null/undefined -- pre-fix legacy senders, or no
       // active server known) rather than silently going quiet.
       const snapServerId = snap.serverId as string | number | null | undefined
-      if (snapServerId != null && (activeServer == null || String(snapServerId) !== String(activeServer.id))) {
+      if (snapServerId != null && String(snapServerId) !== String(activeTelemetryServerId.current)) {
         return
       }
-      const point: PerformancePoint = {
-        time: formatTime(new Date(), { language: i18n.language }),
-        timestamp: new Date().toISOString(),
-        playerCount: (snap.playerCount as number) || 0,
-        maxPlayers: (snap.maxPlayers as number) || undefined,
-        memoryMB: Math.round(((snap.memoryUsed as number) || 0) / (1024 * 1024)),
-        pzMemMB: snap.pzMemUsed ? Math.round((snap.pzMemUsed as number) / (1024 * 1024)) : undefined,
-        cpuPercent: snap.cpuUsage != null ? Math.round(snap.cpuUsage as number) : undefined,
-        hostMemUsedGB: snap.hostMemUsed ? +((snap.hostMemUsed as number) / (1024 * 1024 * 1024)).toFixed(1) : undefined,
-        hostMemTotalGB: snap.hostMemTotal ? +((snap.hostMemTotal as number) / (1024 * 1024 * 1024)).toFixed(1) : undefined,
-        hostDiskUsedGB: snap.hostDiskUsed ? +((snap.hostDiskUsed as number) / (1024 * 1024 * 1024)).toFixed(1) : undefined,
-        hostDiskTotalGB: snap.hostDiskTotal ? +((snap.hostDiskTotal as number) / (1024 * 1024 * 1024)).toFixed(1) : undefined,
-        // != null, not truthy -- see the identical comment in
-        // fetchPerformanceHistory above.
-        hostSwapUsedGB: snap.hostSwapUsed != null ? +((snap.hostSwapUsed as number) / (1024 * 1024 * 1024)).toFixed(1) : undefined,
-        hostSwapTotalGB: snap.hostSwapTotal != null ? +((snap.hostSwapTotal as number) / (1024 * 1024 * 1024)).toFixed(1) : undefined,
+      const point = performancePoint(snap, i18n.language)
+      const live = liveDuringHistory.current
+      if (live && (!point.id || !live.some((row) => row.id === point.id))) {
+        live.push(point)
+        if (live.length > 60) live.shift()
       }
       setPerformanceHistory(prev => {
+        if (point.id && prev.some((row) => row.id === point.id)) return prev
         const next = [...prev, point]
         return next.length > 60 ? next.slice(-60) : next
       })
@@ -996,9 +1032,9 @@ export default function Dashboard() {
     return () => {
       socket.off('perf:snapshot', onSnapshot)
       socket.off('connect', subscribePerf)
-      socket.emit('unsubscribe:perf')
+      if (socket.connected) socket.emit('unsubscribe:perf')
     }
-  }, [socket, showPerformanceCharts, i18n.language, activeServer])
+  }, [socket, showPerformanceCharts, i18n.language])
 
   useEffect(() => {
     const onVis = () => {

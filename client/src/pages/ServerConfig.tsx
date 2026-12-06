@@ -1008,6 +1008,20 @@ export function resolveServerConfigDeepLink(searchParams: URLSearchParams) {
   }
 }
 
+function configBackupKind(name: string) {
+  const filename = name.toLowerCase()
+  const source = filename.replace(/\.\d{4}-\d{2}-\d{2}t\d{2}-\d{2}-\d{2}-\d{3}z(?:-\d+)?\.bak(?:-\d+)?$/, '')
+  if (source.endsWith('.ini')) return 'ini'
+  if (source.endsWith('_sandboxvars.lua')) return 'sandbox'
+  if (source.endsWith('_spawnpoints.lua')) return 'spawnpoints'
+  if (source.endsWith('_spawnregions.lua')) return 'spawnregions'
+  if (filename.includes('_ini_')) return 'ini'
+  if (filename.includes('sandbox')) return 'sandbox'
+  if (filename.includes('spawnpoints')) return 'spawnpoints'
+  if (filename.includes('spawnregions')) return 'spawnregions'
+  return 'config'
+}
+
 export default function ServerConfig() {
   const { t, i18n } = useTranslation('serverconfig')
   const { formatDate, formatDateTime, formatTime } = useDateFormat()
@@ -1064,10 +1078,14 @@ export default function ServerConfig() {
 
   // File paths info
   const [pathsInfo, setPathsInfo] = useState<{
+    serverId?: string | number | null
     configPath: string
     serverName: string
     exists: { ini: boolean; sandbox: boolean; spawnpoints: boolean; spawnregions: boolean }
   } | null>(null)
+
+  // Older API responses omit serverId; null identifies a legacy profile.
+  const profileArgs: [] | [string | number | null] = pathsInfo?.serverId === undefined ? [] : [pathsInfo.serverId]
 
   // Data states
   const [iniSettings, setIniSettings] = useState<Record<string, string>>({})
@@ -1101,11 +1119,17 @@ export default function ServerConfig() {
 
   // Backups dialog
   const [showBackups, setShowBackups] = useState(false)
+  const backupGuard = useRequestGuard()
+  const [restoringBackup, setRestoringBackup] = useState(false)
+  const [backupServerId, setBackupServerId] = useState<string | number | null>()
   const [backups, setBackups] = useState<{ filename: string; size: number; created: string }[]>([])
   const [backupFilter, setBackupFilter] = useState<'all' | 'ini' | 'sandbox' | 'spawnpoints' | 'spawnregions'>('all')
+  const filteredBackups = backups.filter(backup => backupFilter === 'all' || configBackupKind(backup.filename) === backupFilter)
 
   // Templates dialog
   const [showTemplates, setShowTemplates] = useState(false)
+  const [templateServerId, setTemplateServerId] = useState<string | number | null>()
+  const templateGuard = useRequestGuard()
   const [templates, setTemplates] = useState<ConfigTemplate[]>([])
   const [templateLoading, setTemplateLoading] = useState(false)
   const [showSaveTemplate, setShowSaveTemplate] = useState(false)
@@ -1277,12 +1301,15 @@ export default function ServerConfig() {
   // passed to sendCommand. Two Refresh clicks close together used to race:
   // whichever response landed last (not last-requested) won, silently.
   const modSettingsLoadIdRef = useRef(0)
+  const modSettingsServerId = useRef<string | number | null | undefined>(undefined)
+  const pendingOptionWrites = useRef(new Set<string>())
   const [savingOptions, setSavingOptions] = useState<Set<string>>(new Set())
   // The server loadData() last loaded (undefined before the first load). Mod
   // Settings and the live sandbox ranges come from that server's bridge; a
   // switch drops them so the tabs ask the new server's bridge.
   const loadedServerKeyRef = useRef<string | null | undefined>(undefined)
   const resetBridgeSandboxOptions = () => {
+    modSettingsServerId.current = undefined
     modSettingsLoadIdRef.current += 1
     setModSettings(null)
     setModSettingsGroups([])
@@ -1347,7 +1374,7 @@ export default function ServerConfig() {
 
   // Copy state
   const [copied, setCopied] = useState(false)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<{ message: string; needsRemoteSetup: boolean } | null>(null)
   const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Active server context, read independently of the (possibly-failed) paths
@@ -1366,6 +1393,10 @@ export default function ServerConfig() {
   // -- which reads as panel-installed, the delivery that can only ever warn
   // more, never less. See resolveLuaChecksumCallout.
   const [bridgeDelivery, setBridgeDelivery] = useState<LuaChecksumDelivery | null | undefined>(undefined)
+  const configLoadGuard = useRequestGuard()
+  const snapshotRetireGuard = useRequestGuard()
+  const saveViewGuard = useRequestGuard()
+  const rawLoadGuard = useRequestGuard()
   const bridgeDeliveryGuard = useRequestGuard()
   // Set when activeServerChanged fires while this page has unsaved edits --
   // GET/PUT /server-files/ini and /sandbox both resolve "the active server"
@@ -1410,6 +1441,11 @@ export default function ServerConfig() {
 
   useEffect(() => {
     return () => {
+      pendingOptionWrites.current = new Set()
+      templateGuard.next()
+      backupGuard.next()
+      snapshotRetireGuard.next()
+      saveViewGuard.next()
       if (copiedTimeoutRef.current) {
         clearTimeout(copiedTimeoutRef.current)
       }
@@ -1445,12 +1481,16 @@ export default function ServerConfig() {
 
   // A GET /server-files/ini answer into the INI form's state: on load, and
   // again after a structured save.
-  const applyIniData = (iniData: Awaited<ReturnType<typeof serverFilesApi.getIni>>) => {
+  const applyIniData = (iniData: Awaited<ReturnType<typeof serverFilesApi.getIni>>, submitted?: Record<string, string>) => {
     // rawSettings: each value as the game reads it (see iniFormState.ts).
     const fileSettings = iniData.rawSettings ?? iniData.settings
     const misnamedKeys = iniData.misnamedKeys ?? {}
     const loaded = mergeIniSchemaDefaults(fileSettings, misnamedKeys)
-    setIniSettings(loaded.settings)
+    setIniSettings(current => {
+      if (!submitted || current === submitted) return loaded.settings
+      const edits = Object.entries(current).filter(([key, value]) => value !== submitted[key])
+      return { ...loaded.settings, ...Object.fromEntries(edits) }
+    })
     setOriginalIniSettings(loaded.settings)
     setIniDefaultedKeys(loaded.defaultedKeys)
     setIniMisnamedKeys(misnamedKeys)
@@ -1482,11 +1522,18 @@ export default function ServerConfig() {
   // the first one to reject short-circuits the rest, so a persistent
   // getPaths() failure alone is what the mount-vs-manual test can rely on.
   const loadData = async (opts?: { manual?: boolean }) => {
+    snapshotRetireGuard.next()
+    saveViewGuard.next()
+    const requestId = configLoadGuard.next()
+    rawLoadGuard.next()
+    setLoadedRawType(null)
     const retries = opts?.manual ? { retries: 0 } : undefined
     setLoading(true)
+    setPathsInfo(null)
     void loadBridgeDelivery()
     setServerChangedSinceLoad(false)
     const active = await serversApi.getResolvedActive().catch(() => ({ server: null }))
+    if (configLoadGuard.isStale(requestId)) return
     const isRemote = !!active.server?.isRemote
     setActiveServerRemote(isRemote)
     setActiveServerName(active.server?.name || active.server?.serverName || null)
@@ -1498,7 +1545,9 @@ export default function ServerConfig() {
     try {
       // Load paths info first
       const paths = await serverFilesApi.getPaths(retries)
+      if (configLoadGuard.isStale(requestId)) return
       setPathsInfo(paths)
+      const target: [] | [string | number | null] = paths.serverId === undefined ? [] : [paths.serverId]
 
       // Load files that exist
       // A file that is missing on THIS server must clear what the previous
@@ -1506,28 +1555,33 @@ export default function ServerConfig() {
       // forms would otherwise show server A's values, and saving spawn
       // points or regions would write A's data into B.
       if (paths.exists.ini) {
-        applyIniData(await serverFilesApi.getIni(retries))
+        const ini = await serverFilesApi.getIni(retries, ...target)
+        if (configLoadGuard.isStale(requestId)) return
+        applyIniData(ini)
       } else {
         clearIniData()
       }
 
       const sandboxRes = paths.exists.sandbox
-        ? await serverFilesApi.getSandbox(retries)
+        ? await serverFilesApi.getSandbox(retries, ...target)
         : { sandbox: createSandboxDefaults() }
+      if (configLoadGuard.isStale(requestId)) return
       setSandboxData(sandboxRes.sandbox)
       setOriginalSandboxData(sandboxRes.sandbox)
       setSandboxParseError(('parseError' in sandboxRes && sandboxRes.parseError?.message) || null)
       setWorldSandboxSnapshot(('worldSandboxSnapshot' in sandboxRes && sandboxRes.worldSandboxSnapshot) || null)
 
       if (paths.exists.spawnpoints) {
-        const spawnRes = await serverFilesApi.getSpawnPoints(retries)
+        const spawnRes = await serverFilesApi.getSpawnPoints(retries, ...target)
+        if (configLoadGuard.isStale(requestId)) return
         setSpawnPoints(spawnRes.spawnpoints)
       } else {
         setSpawnPoints({})
       }
 
       if (paths.exists.spawnregions) {
-        const regionsRes = await serverFilesApi.getSpawnRegions(retries)
+        const regionsRes = await serverFilesApi.getSpawnRegions(retries, ...target)
+        if (configLoadGuard.isStale(requestId)) return
         setSpawnRegions(regionsRes.spawnregions)
         setOriginalSpawnRegions(regionsRes.spawnregions)
       } else {
@@ -1539,31 +1593,26 @@ export default function ServerConfig() {
       // restore it would keep the old text, and saving it wrote that text
       // over the file that is there now (another server's, after a switch).
       if (editorModeRef.current === 'raw') {
-        await loadRawContent(RAW_FILE_OF_TAB[activeTabRef.current as ServerConfigTab])
+        await loadRawContent(RAW_FILE_OF_TAB[activeTabRef.current as ServerConfigTab], target)
       }
     } catch (error) {
+      if (configLoadGuard.isStale(requestId)) return
+      if (error instanceof ApiError && error.status === 409) {
+        setLoadError(null)
+        setServerChangedSinceLoad(true)
+        return
+      }
       reportClientError('Failed to load config.', error)
-      // getServerConfigPath() (server/routes/serverFiles.js) throws the same
-      // "no active server" error for a genuinely-unconfigured panel AND for
-      // a remote server with no SFTP transport set up -- the wire code can't
-      // be trusted to tell those apart here. When we independently know the
-      // active server IS set and IS remote, say that instead of repeating
-      // the server's misleading "no active server" text: reuse the exact
-      // copy errors.json already ships for this condition everywhere else
-      // remote config access is gated (server/routes/serverFiles.js's own
-      // second-stage SFTP-transport gate), rather than inventing new copy.
-      const message = isRemote
+      // Older servers returned SERVER_NOT_CONFIGURED for a remote profile
+      // without SFTP. Other remote errors (including timeouts) can be retried.
+      const needsRemoteSetup = error instanceof ApiError && (
+        error.code === 'REMOTE_CONFIG_NOT_CONFIGURED' || (isRemote && error.code === 'SERVER_NOT_CONFIGURED')
+      )
+      const message = needsRemoteSetup
         ? i18n.t('REMOTE_CONFIG_NOT_CONFIGURED', { ns: 'errors' })
         : getUserErrorMessage(error, t('toasts.loadConfigFailed'))
-      setLoadError(message)
-      // The remote case renders as a persistent warning banner below (no
-      // Retry button -- this is a setup step, not a failure), deliberately
-      // not the destructive framing a toast titled "Error" would give it.
-      // Firing that toast anyway said the opposite of what the banner right
-      // under it says, and duplicated the same sentence a second time on
-      // screen for a standing fact that isn't going away on its own, unlike
-      // a genuine one-off fetch failure below, which still gets the toast.
-      if (!isRemote) {
+      setLoadError({ message, needsRemoteSetup })
+      if (!needsRemoteSetup) {
         toast({
           title: t('toasts.error'),
           description: message,
@@ -1571,7 +1620,7 @@ export default function ServerConfig() {
         })
       }
     } finally {
-      setLoading(false)
+      if (!configLoadGuard.isStale(requestId)) setLoading(false)
     }
   }
 
@@ -1587,16 +1636,6 @@ export default function ServerConfig() {
   // read Layout.tsx/Dashboard.tsx already use (54cf13a/2d5745e), rather
   // than re-deriving a fourth implementation of the same idea -- see that
   // function's own doc comment for the fail-closed contract it guarantees.
-  const refreshServerState = useCallback(async () => {
-    try {
-      const { server } = await serversApi.getActive()
-      const running = await resolveServerRunning(server, serverApi.getStatus, serversApi.getComposedStatus)
-      setServerRunning(running)
-    } catch {
-      setServerRunning(null)
-    }
-  }, [])
-
   // Only a CONFIRMED-stopped server (serverRunning === false) is safe to
   // let through unwarned. true (confirmed running) and null (unknown --
   // lookup failed, no active server, or an indeterminate composed signal)
@@ -1610,23 +1649,54 @@ export default function ServerConfig() {
   const worldSandboxSnapshotRetireBlocked = activeServerRemote ? serverRunning === true : serverMayBeRunning
 
   useEffect(() => {
-    void refreshServerState()
-    const interval = setInterval(() => { void refreshServerState() }, 5000)
-    return () => clearInterval(interval)
-  }, [refreshServerState])
+    if (!canManageServerFiles) return
+    let generation = 0
+    let timer: ReturnType<typeof setTimeout>
+    const poll = async (id: number) => {
+      try {
+        const { server } = await serversApi.getActive()
+        if (generation !== id) return
+        const running = await resolveServerRunning(server, serverApi.getStatus, serversApi.getComposedStatus)
+        if (generation === id) setServerRunning(running)
+      } catch {
+        if (generation === id) setServerRunning(null)
+      } finally {
+        if (generation === id) timer = setTimeout(() => { void poll(id) }, 5000)
+      }
+    }
+    const restart = () => {
+      clearTimeout(timer)
+      setServerRunning(null)
+      void poll(++generation)
+    }
+    restart()
+    socket?.on('activeServerChanged', restart)
+    return () => {
+      generation++
+      clearTimeout(timer)
+      socket?.off('activeServerChanged', restart)
+    }
+  }, [socket, canManageServerFiles])
 
   // Track if raw content is loading
-  const [_loadingRaw, setLoadingRaw] = useState(false)
+  const [loadedRawType, setLoadedRawType] = useState<ConfigFileType | null>(null)
+  const rawReady = loadedRawType === RAW_FILE_OF_TAB[activeTab as ServerConfigTab]
 
   // Load raw content when switching to raw mode
-  const loadRawContent = async (type: 'ini' | 'sandbox' | 'spawnpoints' | 'spawnregions') => {
-    setLoadingRaw(true)
+  const loadRawContent = async (type: ConfigFileType, target = profileArgs) => {
+    const requestId = rawLoadGuard.next()
+    setLoadedRawType(null)
+    setRawContent('')
+    setOriginalRawContent('')
     try {
-      const data = await serverFilesApi.getRaw(type)
+      const data = await serverFilesApi.getRaw(type, ...target)
+      if (rawLoadGuard.isStale(requestId)) return
+      setLoadedRawType(type)
       setRawContent(data.content)
       setOriginalRawContent(data.content)
       if (type === 'sandbox') setWorldSandboxSnapshot(data.worldSandboxSnapshot ?? null)
     } catch (error) {
+      if (rawLoadGuard.isStale(requestId)) return
       toast({
         title: t('toasts.error'),
         description: getUserErrorMessage(error, t('toasts.loadRawFailed')),
@@ -1634,8 +1704,7 @@ export default function ServerConfig() {
       })
       // Reset to structured mode on error
       setEditorMode('structured')
-    } finally {
-      setLoadingRaw(false)
+
     }
   }
 
@@ -1794,6 +1863,19 @@ export default function ServerConfig() {
   useEffect(() => {
     if (!socket) return
     const handleActiveServerChanged = () => {
+      backupGuard.next()
+      setShowBackups(false)
+      setRestoringBackup(false)
+      templateGuard.next()
+      setShowTemplates(false)
+      setShowSaveTemplate(false)
+      setTemplateLoading(false)
+      pendingOptionWrites.current = new Set()
+      setSavingOptions(new Set())
+      modSettingsLoadIdRef.current++
+      setModSettingsLoading(false)
+      snapshotRetireGuard.next()
+      saveViewGuard.next()
       if (hasUnsavedChanges) {
         setServerChangedSinceLoad(true)
       } else {
@@ -1809,7 +1891,7 @@ export default function ServerConfig() {
   // Create manual backup
   const handleCreateBackup = async (type: 'ini' | 'sandbox' | 'spawnpoints' | 'spawnregions') => {
     try {
-      const data = await serverFilesApi.getRaw(type)
+      const data = await serverFilesApi.getRaw(type, ...profileArgs)
       const blob = new Blob([data.content], { type: 'text/plain' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -1867,6 +1949,7 @@ export default function ServerConfig() {
       // of our own client abort firing first with a generic, misleading
       // "check your connection".
       const response = await panelBridgeApi.sendCommand('getAllSandboxOptions', {}, { timeout: BRIDGE_SLOW_ENUMERATION_TIMEOUT_MS }) as {
+        serverId?: string | number | null
         success?: boolean
         data?: {
           options: Record<string, Array<{
@@ -1883,6 +1966,7 @@ export default function ServerConfig() {
       }
       if (modSettingsLoadIdRef.current !== loadId) return
       if (response?.success && response.data) {
+        modSettingsServerId.current = response.serverId
         const options = Object.fromEntries(
           Object.entries(response.data.options).filter(([groupName]) => !VANILLA_SANDBOX_GROUPS.has(groupName))
         )
@@ -1963,20 +2047,19 @@ export default function ServerConfig() {
       })
       return
     }
-    // Prevent duplicate inflight requests for the same option
-    setSavingOptions(prev => {
-      if (prev.has(optName)) return prev
-      const next = new Set(prev)
-      next.add(optName)
-      return next
-    })
+    const pending = pendingOptionWrites.current
+    if (pending.has(optName)) return
+    pending.add(optName)
+    setSavingOptions(new Set(pending))
+    const expectedServerId = modSettingsServerId.current
     try {
-      const response = await panelBridgeApi.sendCommand('setSandboxOption', { name: optName, value: newValue }) as {
+      const response = await panelBridgeApi.sendCommand('setSandboxOption', { name: optName, value: newValue }, { expectedServerId }) as {
         success?: boolean
         data?: { name: string; value: unknown; type: string; verified?: unknown; persisted?: unknown; saveError?: unknown }
         error?: string
         worldSandboxSnapshot?: LiveWorldSandboxSnapshot
       }
+      if (pending !== pendingOptionWrites.current) return
       if (response?.success && response.data) {
         const confirmedVal = response.data.value ?? newValue
         setModSettings(prev => {
@@ -2047,7 +2130,9 @@ export default function ServerConfig() {
           const saved = await serverFilesApi.saveSandboxOption(
             optName,
             confirmedVal as string | number | boolean,
+            expectedServerId,
           )
+          if (pending !== pendingOptionWrites.current) return
           // A bridge older than #197 has just written map_sand.bin for this
           // edit; the reply says whether the world has one now.
           setWorldSandboxSnapshot(saved.worldSandboxSnapshot ?? null)
@@ -2091,11 +2176,8 @@ export default function ServerConfig() {
     } catch (error) {
       toast({ title: t('toasts.error'), description: getUserErrorMessage(error, t('toasts.setOptionFailed')), variant: 'destructive' })
     } finally {
-      setSavingOptions(prev => {
-        const next = new Set(prev)
-        next.delete(optName)
-        return next
-      })
+      pending.delete(optName)
+      if (pending === pendingOptionWrites.current) setSavingOptions(new Set(pending))
     }
   }, [toast, t, serverChangedSinceLoad])
 
@@ -2163,7 +2245,25 @@ export default function ServerConfig() {
     }
   }, [fileBrowserSelected, fileBrowserKey])
 
+  const markFileSaved = (type: ConfigFileType) => {
+    setPathsInfo(current => current && !current.exists[type]
+      ? { ...current, exists: { ...current.exists, [type]: true } }
+      : current)
+  }
+
+  const refreshSavedRaw = async (type: ConfigFileType, rawId: number, saveId: number) => {
+    if (rawLoadGuard.isStale(rawId) || saveViewGuard.isStale(saveId)) return
+    setOriginalRawContent(rawContent)
+    try {
+      const data = await serverFilesApi.getRaw(type, ...profileArgs)
+      if (rawLoadGuard.isStale(rawId) || saveViewGuard.isStale(saveId)) return
+      setOriginalRawContent(data.content)
+      setRawContent(current => current === rawContent ? data.content : current)
+    } catch { /* The write succeeded. Keep the submitted baseline. */ }
+  }
+
   const handleSaveIni = async () => {
+    if (loadError || (editorMode === 'raw' && !rawReady)) return
     if (serverChangedSinceLoad) {
       toast({
         title: t('toasts.error'),
@@ -2172,6 +2272,8 @@ export default function ServerConfig() {
       })
       return
     }
+    const saveId = saveViewGuard.next()
+    const rawId = editorMode === 'raw' ? rawLoadGuard.next() : null
     setSaving(true)
     try {
       if (editorMode === 'structured' && invalidIniSettings.length > 0) {
@@ -2183,21 +2285,27 @@ export default function ServerConfig() {
         return
       }
       if (editorMode === 'raw') {
-        await serverFilesApi.saveRaw('ini', rawContent)
-        setOriginalRawContent(rawContent)
+        await serverFilesApi.saveRaw('ini', rawContent, ...profileArgs)
+        if (saveViewGuard.isStale(saveId)) return
+        if (rawId !== null) void refreshSavedRaw('ini', rawId, saveId)
       } else {
         const payload = buildIniSavePayload(iniSettings, originalIniSettings, iniDefaultedKeys)
-        await serverFilesApi.saveIni(payload)
+        await serverFilesApi.saveIni(payload, ...profileArgs)
+        if (saveViewGuard.isStale(saveId)) return
         setOriginalIniSettings({ ...iniSettings })
         setIniDefaultedKeys(new Set([...iniDefaultedKeys].filter(key => !(key in payload))))
         // PUT /ini rewrote every sent key's line as Key=value.
         setIniMisnamedKeys(Object.fromEntries(Object.entries(iniMisnamedKeys).filter(([key]) => !(key in payload))))
       }
 
+      markFileSaved('ini')
       // Try to reload via RCON, but don't fail if RCON is not connected
       try {
-        await serverFilesApi.saveAndReload()
-        toast({ title: t('toasts.savedAndReloadedTitle'), description: t('toasts.savedIniReloadedDesc') })
+        const result = await serverFilesApi.saveAndReload(...profileArgs)
+        if (saveViewGuard.isStale(saveId)) return
+        toast(result.success
+          ? { title: t('toasts.savedAndReloadedTitle'), description: t('toasts.savedIniReloadedDesc') }
+          : { title: t('toasts.savedTitle'), description: t('toasts.savedRestartToApply') })
       } catch {
         // File was saved, but RCON reload failed - that's okay
         toast({ title: t('toasts.savedTitle'), description: t('toasts.savedRestartToApply') })
@@ -2205,11 +2313,9 @@ export default function ServerConfig() {
 
       // Refresh from server to ensure frontend matches the saved file
       try {
-        if (editorMode === 'raw') {
-          loadData()
-        } else {
-          applyIniData(await serverFilesApi.getIni())
-        }
+        if (saveViewGuard.isStale(saveId)) return
+        const ini = await serverFilesApi.getIni(undefined, ...profileArgs)
+        if (!saveViewGuard.isStale(saveId)) applyIniData(ini, iniSettings)
       } catch { /* silent refresh — local state is still valid */ }
     } catch (error) {
       toast({
@@ -2223,6 +2329,7 @@ export default function ServerConfig() {
   }
 
   const handleSaveSandbox = async () => {
+    if (loadError || (editorMode === 'raw' && !rawReady)) return
     if (serverChangedSinceLoad) {
       toast({
         title: t('toasts.error'),
@@ -2231,6 +2338,8 @@ export default function ServerConfig() {
       })
       return
     }
+    const saveId = saveViewGuard.next()
+    const rawId = editorMode === 'raw' ? rawLoadGuard.next() : null
     setSaving(true)
     try {
       if (editorMode === 'structured' && invalidSandboxSettings.length > 0) {
@@ -2241,6 +2350,7 @@ export default function ServerConfig() {
         })
         return
       }
+      let savedSandbox = sandboxData
       // Sandbox settings have no RCON live-reload path: PZ's own /reloadoptions
       // command only re-reads ServerOptions.ini, never SandboxVars.lua (see
       // PanelBridge.lua's own comment to that effect). Unlike the INI save
@@ -2248,8 +2358,9 @@ export default function ServerConfig() {
       // game -- whether the server is stopped right now or running -- so
       // this never attempts a live reload and never claims one succeeded.
       if (editorMode === 'raw') {
-        await serverFilesApi.saveRaw('sandbox', rawContent)
-        setOriginalRawContent(rawContent)
+        await serverFilesApi.saveRaw('sandbox', rawContent, ...profileArgs)
+        if (saveViewGuard.isStale(saveId)) return
+        if (rawId !== null) void refreshSavedRaw('sandbox', rawId, saveId)
       } else if (sandboxData) {
         // Create a deep copy to sanitize numbers
         const cleanData = JSON.parse(JSON.stringify(sandboxData)) as SandboxData
@@ -2279,9 +2390,9 @@ export default function ServerConfig() {
         const payload = pathsInfo?.exists.sandbox !== false && originalSandboxData
           ? changedSandboxSections(cleanData, originalSandboxData)
           : cleanData
-        const sandboxSaveResult = await serverFilesApi.saveSandbox(payload)
-        // Update local state to match sanitized data
-        setSandboxData(cleanData)
+        const sandboxSaveResult = await serverFilesApi.saveSandbox(payload, ...profileArgs)
+        if (saveViewGuard.isStale(saveId)) return
+        savedSandbox = cleanData
         setOriginalSandboxData(cleanData)
 
         // The server verifies this write by reading the file back (see its
@@ -2302,20 +2413,28 @@ export default function ServerConfig() {
         }
       }
 
+      markFileSaved('sandbox')
       toast({ title: t('toasts.savedTitle'), description: t('toasts.savedRestartToApply') })
 
       // Refresh from server to ensure frontend matches the saved file
       try {
-        if (editorMode === 'raw') {
-          loadData()
-        } else {
-          const sandboxRes = await serverFilesApi.getSandbox()
-          setSandboxData(sandboxRes.sandbox)
-          setOriginalSandboxData(sandboxRes.sandbox)
-          setSandboxParseError(sandboxRes.parseError?.message || null)
-          setWorldSandboxSnapshot(sandboxRes.worldSandboxSnapshot ?? null)
-        }
-      } catch { /* silent refresh — local state is still valid */ }
+        const sandboxRes = await serverFilesApi.getSandbox(undefined, ...profileArgs)
+        if (saveViewGuard.isStale(saveId)) return
+        savedSandbox = sandboxRes.sandbox
+        setOriginalSandboxData(savedSandbox)
+        setSandboxParseError(sandboxRes.parseError?.message || null)
+        setWorldSandboxSnapshot(sandboxRes.worldSandboxSnapshot ?? null)
+      } catch { /* Keep the acknowledged write when readback is unavailable. */ }
+      if (saveViewGuard.isStale(saveId) || !savedSandbox) return
+      const baseline = savedSandbox
+      setSandboxData(current => {
+        if (!current || !sandboxData || current === sandboxData) return baseline
+        const edits = changedSandboxSections(current, sandboxData)
+        const sections = Object.entries(edits).map(([key, values]) => [
+          key, { ...baseline[key as Exclude<keyof SandboxData, 'VERSION'>], ...(values as SandboxRecord) },
+        ])
+        return { ...baseline, ...Object.fromEntries(sections) }
+      })
     } catch (error) {
       toast({
         title: t('toasts.error'),
@@ -2328,6 +2447,7 @@ export default function ServerConfig() {
   }
 
   const handleSaveSpawnPoints = async () => {
+    if (loadError || (editorMode === 'raw' && !rawReady)) return
     if (serverChangedSinceLoad) {
       toast({
         title: t('toasts.error'),
@@ -2336,19 +2456,26 @@ export default function ServerConfig() {
       })
       return
     }
+    const saveId = saveViewGuard.next()
+    const rawId = editorMode === 'raw' ? rawLoadGuard.next() : null
     setSaving(true)
     try {
       const result = editorMode === 'raw'
-        ? await serverFilesApi.saveRaw('spawnpoints', rawContent)
-        : await serverFilesApi.saveSpawnPoints(spawnPoints)
+        ? await serverFilesApi.saveRaw('spawnpoints', rawContent, ...profileArgs)
+        : await serverFilesApi.saveSpawnPoints(spawnPoints, ...profileArgs)
+      if (saveViewGuard.isStale(saveId)) return
+      markFileSaved('spawnpoints')
       toast({
         title: t('toasts.savedTitle'),
         description: result?.restartRequired ? t('toasts.savedRestartToApply') : t('toasts.spawnPointsSavedDesc'),
       })
-      if (editorMode === 'raw') {
-        // What is in the textarea is now the file: not an unsaved edit.
-        setOriginalRawContent(rawContent)
-        loadData()
+      if (rawId !== null) {
+        void refreshSavedRaw('spawnpoints', rawId, saveId)
+        try {
+          const result = await serverFilesApi.getSpawnPoints(undefined, ...profileArgs)
+          if (saveViewGuard.isStale(saveId)) return
+          setSpawnPoints(result.spawnpoints)
+        } catch { /* The raw write succeeded even if the form refresh failed. */ }
       }
     } catch (error) {
       toast({
@@ -2362,6 +2489,7 @@ export default function ServerConfig() {
   }
 
   const handleSaveSpawnRegions = async () => {
+    if (loadError || (editorMode === 'raw' && !rawReady)) return
     if (serverChangedSinceLoad) {
       toast({
         title: t('toasts.error'),
@@ -2370,19 +2498,27 @@ export default function ServerConfig() {
       })
       return
     }
+    const saveId = saveViewGuard.next()
+    const rawId = editorMode === 'raw' ? rawLoadGuard.next() : null
     setSaving(true)
     try {
       const result = editorMode === 'raw'
-        ? await serverFilesApi.saveRaw('spawnregions', rawContent)
-        : await serverFilesApi.saveSpawnRegions(spawnRegions)
+        ? await serverFilesApi.saveRaw('spawnregions', rawContent, ...profileArgs)
+        : await serverFilesApi.saveSpawnRegions(spawnRegions, ...profileArgs)
+      if (saveViewGuard.isStale(saveId)) return
+      markFileSaved('spawnregions')
       toast({
         title: t('toasts.savedTitle'),
         description: result?.restartRequired ? t('toasts.savedRestartToApply') : t('toasts.spawnRegionsSavedDesc'),
       })
-      if (editorMode === 'raw') {
-        // What is in the textarea is now the file: not an unsaved edit.
-        setOriginalRawContent(rawContent)
-        loadData()
+      if (rawId !== null) {
+        void refreshSavedRaw('spawnregions', rawId, saveId)
+        try {
+          const result = await serverFilesApi.getSpawnRegions(undefined, ...profileArgs)
+          if (saveViewGuard.isStale(saveId)) return
+          setSpawnRegions(current => current === spawnRegions ? result.spawnregions : current)
+          setOriginalSpawnRegions(result.spawnregions)
+        } catch { /* The raw write succeeded even if the form refresh failed. */ }
       } else {
         setOriginalSpawnRegions(spawnRegions)
       }
@@ -2522,11 +2658,21 @@ export default function ServerConfig() {
 
   // Load backups
   const loadBackups = async () => {
+    if (restoringBackup) return
+    const requestId = backupGuard.next()
     try {
       const data = await serverFilesApi.getBackups()
+      if (backupGuard.isStale(requestId)) return
+      if (pathsInfo?.serverId !== undefined && data.serverId !== undefined && pathsInfo.serverId !== data.serverId) {
+        setShowBackups(false)
+        setServerChangedSinceLoad(true)
+        return
+      }
+      setBackupServerId(data.serverId)
       setBackups(data.backups)
       setShowBackups(true)
     } catch (error) {
+      if (backupGuard.isStale(requestId)) return
       toast({
         title: t('toasts.error'),
         description: getUserErrorMessage(error, t('toasts.loadBackupsFailed')),
@@ -2545,24 +2691,31 @@ export default function ServerConfig() {
       })
       return
     }
+    if (restoringBackup) return
+    const requestId = backupGuard.next()
     const ok = await confirm({
       title: t('restoreBackupConfirm.title'),
       description: t('restoreBackupConfirm.description', { filename }),
       confirmLabel: t('restoreBackupConfirm.confirmLabel'),
     })
-    if (!ok) return
+    if (!ok || backupGuard.isStale(requestId)) return
+    setRestoringBackup(true)
 
     try {
-      await serverFilesApi.restoreBackup(filename)
+      await serverFilesApi.restoreBackup(filename, backupServerId)
+      if (backupGuard.isStale(requestId)) return
       toast({ title: t('toasts.restoredTitle'), description: t('toasts.restoredDesc', { filename }) })
       setShowBackups(false)
       loadData()
     } catch (error) {
+      if (backupGuard.isStale(requestId)) return
       toast({
         title: t('toasts.error'),
         description: getUserErrorMessage(error, t('toasts.restoreBackupFailed')),
         variant: 'destructive'
       })
+    } finally {
+      if (!backupGuard.isStale(requestId)) setRestoringBackup(false)
     }
   }
 
@@ -2578,16 +2731,19 @@ export default function ServerConfig() {
       })
       return
     }
+    if (!worldSandboxSnapshot) return
+    const requestId = snapshotRetireGuard.next()
     const ok = await confirm({
       title: t('worldSandboxSnapshotBanner.confirmTitle'),
       description: t('worldSandboxSnapshotBanner.confirmDesc'),
       confirmLabel: t('worldSandboxSnapshotBanner.confirmLabel'),
     })
-    if (!ok) return
+    if (!ok || snapshotRetireGuard.isStale(requestId)) return
 
     setRetiringWorldSandboxSnapshot(true)
     try {
-      const result = await serverFilesApi.retireWorldSandboxSnapshot()
+      const result = await serverFilesApi.retireWorldSandboxSnapshot(worldSandboxSnapshot.serverId)
+      if (snapshotRetireGuard.isStale(requestId)) return
       if (result.retired && result.movedTo) {
         toast({
           title: t('toasts.worldSandboxSnapshotRetiredTitle'),
@@ -2596,6 +2752,7 @@ export default function ServerConfig() {
       }
       setWorldSandboxSnapshot(null)
     } catch (error) {
+      if (snapshotRetireGuard.isStale(requestId)) return
       toast({
         title: t('toasts.error'),
         description: getUserErrorMessage(error, t('toasts.worldSandboxSnapshotRetireFailed')),
@@ -2607,20 +2764,29 @@ export default function ServerConfig() {
   }
 
   // Load templates
-  const loadTemplates = async () => {
+  const loadTemplates = async (openDialog = true) => {
+    const requestId = templateGuard.next()
     setTemplateLoading(true)
     try {
       const data = await serverFilesApi.getTemplates()
+      if (templateGuard.isStale(requestId)) return
+      if (pathsInfo?.serverId !== undefined && data.serverId !== undefined && pathsInfo.serverId !== data.serverId) {
+        setShowTemplates(false)
+        setServerChangedSinceLoad(true)
+        return
+      }
+      setTemplateServerId(data.serverId)
       setTemplates(data.templates)
-      setShowTemplates(true)
+      if (openDialog) setShowTemplates(true)
     } catch (error) {
+      if (templateGuard.isStale(requestId)) return
       toast({
         title: t('toasts.error'),
         description: getUserErrorMessage(error, t('toasts.loadTemplatesFailed')),
         variant: 'destructive'
       })
     } finally {
-      setTemplateLoading(false)
+      if (!templateGuard.isStale(requestId)) setTemplateLoading(false)
     }
   }
 
@@ -2648,31 +2814,32 @@ export default function ServerConfig() {
       return
     }
 
+    const requestId = templateGuard.next()
     setTemplateLoading(true)
     try {
       const result = await serverFilesApi.saveAsTemplate({
+        expectedServerId: templateServerId,
         name: newTemplateName.trim(),
         description: newTemplateDesc.trim(),
         includeIni: saveTemplateIni,
         includeSandbox: saveTemplateSandbox
       })
+      if (templateGuard.isStale(requestId)) return
       toast({ title: t('toasts.savedTitle'), description: result.message })
       setShowSaveTemplate(false)
       setNewTemplateName('')
       setNewTemplateDesc('')
       // Refresh template list if dialog is open
-      if (showTemplates) {
-        const data = await serverFilesApi.getTemplates()
-        setTemplates(data.templates)
-      }
+      if (showTemplates) await loadTemplates(false)
     } catch (error) {
+      if (templateGuard.isStale(requestId)) return
       toast({
         title: t('toasts.error'),
         description: getUserErrorMessage(error, t('toasts.saveTemplateFailed')),
         variant: 'destructive'
       })
     } finally {
-      setTemplateLoading(false)
+      if (!templateGuard.isStale(requestId)) setTemplateLoading(false)
     }
   }
 
@@ -2684,6 +2851,7 @@ export default function ServerConfig() {
     // INI section keeps the live file's own (keepLiveSecretIniLines()).
     // Applying used to remove them from the live config, with a warning
     // that only named the RCON password; now it says they stay.
+    const requestId = templateGuard.next()
     const ok = await confirm({
       title: t('applyTemplateConfirm.title', { name: template.name }),
       description: template.hasIni
@@ -2691,11 +2859,12 @@ export default function ServerConfig() {
         : t('applyTemplateConfirm.description'),
       confirmLabel: t('applyTemplateConfirm.confirmLabel'),
     })
-    if (!ok) return
+    if (!ok || templateGuard.isStale(requestId)) return
 
     setTemplateLoading(true)
     try {
-      const result = await serverFilesApi.applyTemplate(template.id)
+      const result = await serverFilesApi.applyTemplate(template.id, { expectedServerId: templateServerId })
+      if (templateGuard.isStale(requestId)) return
       toast({
         title: t('toasts.appliedTitle'),
         description: result.message
@@ -2713,6 +2882,7 @@ export default function ServerConfig() {
       setShowTemplates(false)
       loadData() // Reload the config data
     } catch (error) {
+      if (templateGuard.isStale(requestId)) return
       const partiallyApplied = getPartiallyAppliedFromApplyTemplateError(error)
       if (partiallyApplied) {
         toast({
@@ -2735,29 +2905,35 @@ export default function ServerConfig() {
         })
       }
     } finally {
-      setTemplateLoading(false)
+      if (!templateGuard.isStale(requestId)) setTemplateLoading(false)
     }
   }
 
   // Delete template
   const handleDeleteTemplate = async (id: string, name: string) => {
+    const requestId = templateGuard.next()
     const ok = await confirm({
       title: t('deleteTemplateConfirm.title'),
       description: t('deleteTemplateConfirm.description', { name }),
       confirmLabel: t('deleteTemplateConfirm.confirmLabel'),
     })
-    if (!ok) return
+    if (!ok || templateGuard.isStale(requestId)) return
 
+    setTemplateLoading(true)
     try {
-      await serverFilesApi.deleteTemplate(id)
+      await serverFilesApi.deleteTemplate(id, templateServerId)
+      if (templateGuard.isStale(requestId)) return
       toast({ title: t('toasts.deletedTitle'), description: t('toasts.templateDeletedDesc', { name }) })
       setTemplates(prev => prev.filter(tpl => tpl.id !== id))
     } catch (error) {
+      if (templateGuard.isStale(requestId)) return
       toast({
         title: t('toasts.error'),
         description: getUserErrorMessage(error, t('toasts.deleteTemplateFailed')),
         variant: 'destructive'
       })
+    } finally {
+      if (!templateGuard.isStale(requestId)) setTemplateLoading(false)
     }
   }
 
@@ -2980,9 +3156,7 @@ export default function ServerConfig() {
   })()
   const saveDisabledReason = serverChangedSinceLoad
     ? t('toasts.serverChangedSinceLoad')
-    : saveTarget?.invalid
-      ? t('invalidValuesAlert.title')
-      : undefined
+    : loadError?.message || (saveTarget?.invalid ? t('invalidValuesAlert.title') : undefined)
 
   // ── Header ──────────────────────────────────────────────────────────────
   const serverMeta = (
@@ -3058,7 +3232,7 @@ export default function ServerConfig() {
           >
             <RefreshCw className={cn(loading && 'motion-safe:animate-spin')} aria-hidden="true" />
           </Button>
-          <Button variant="outline" size="sm" onClick={loadTemplates} disabled={templateLoading} aria-label={t('pageHeader.templates')}>
+          <Button variant="outline" size="sm" onClick={() => void loadTemplates()} disabled={templateLoading} aria-label={t('pageHeader.templates')}>
             {templateLoading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Bookmark aria-hidden="true" />}
             <span className="hidden sm:inline">{t('pageHeader.templates')}</span>
           </Button>
@@ -3109,18 +3283,18 @@ export default function ServerConfig() {
   // read at all. Everything else sits at the top of the tab it is about.
   const pageAlerts: PageAlert[] = []
   if (loadError) {
-    pageAlerts.push(activeServerRemote
+    pageAlerts.push(loadError.needsRemoteSetup
       // Remote-with-no-SFTP-transport isn't a failure to retry -- it's a
       // configuration step the operator hasn't done yet (same class as
       // Backups.tsx's/ChunkCleaner's own remote-server alerts), so this
       // is a warning without a Retry: retrying can't turn a remote server
       // into a local one, or add SFTP details on its own.
-      ? { id: 'load-error', tone: 'warning', title: t('loadErrorTitle'), description: <span className="break-words" dir="auto">{loadError}</span> }
+      ? { id: 'load-error', tone: 'warning', title: t('loadErrorTitle'), description: <span className="break-words" dir="auto">{loadError.message}</span> }
       : {
           id: 'load-error',
           tone: 'error',
           title: t('loadErrorTitle'),
-          description: <span className="break-words" dir="auto">{loadError}</span>,
+          description: <span className="break-words" dir="auto">{loadError.message}</span>,
           action: { label: t('retry'), onClick: () => loadData({ manual: true }) },
         })
   }
@@ -3433,13 +3607,15 @@ export default function ServerConfig() {
         size="iconDense"
         className="absolute end-2 top-2 z-10"
         onClick={handleCopyRaw}
+        disabled={!rawReady}
         aria-label={copied ? t('editorToolbar.copied') : t('editorToolbar.copyToClipboard')}
         title={copied ? t('editorToolbar.copied') : t('editorToolbar.copyToClipboard')}
       >
         {copied ? <Check className="text-primary" aria-hidden="true" /> : <Copy aria-hidden="true" />}
       </Button>
       <Textarea
-        value={rawContent}
+        value={rawReady ? rawContent : ''}
+        disabled={!rawReady}
         onChange={(e) => setRawContent(e.target.value)}
         className={cn('resize-y font-mono text-sm', heightClass)}
         spellCheck={false}
@@ -4196,14 +4372,7 @@ export default function ServerConfig() {
                               const rawTooltip = opt.tooltipText || opt.tooltip || ''
                               const description = formatModSettingDescription(rawTooltip.replace(/\n?Default\s*=\s*.*/i, ''))
                               const rawVal = opt.value
-                              let displayValue: string
-                              if (rawVal === undefined || rawVal === null) {
-                                displayValue = '—'
-                              } else if (typeof rawVal === 'number') {
-                                displayValue = Number.isInteger(rawVal) ? String(rawVal) : rawVal.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')
-                              } else {
-                                displayValue = String(rawVal)
-                              }
+                              const displayValue = rawVal == null ? '' : String(rawVal)
                               const typeLabel = opt.type || 'unknown'
                               const boolValue = typeLabel === 'boolean'
                                 ? (rawVal === true || rawVal === 'true' || rawVal === 1)
@@ -4315,8 +4484,10 @@ export default function ServerConfig() {
                                         aria-describedby={enumHintId}
                                         onWheel={(e) => e.currentTarget.blur()}
                                         onBlur={(e) => {
-                                          let num = parseFloat(e.target.value)
-                                          if (isNaN(num) || !opt.name) return
+                                          let num = e.currentTarget.valueAsNumber
+                                          e.currentTarget.value = displayValue
+                                          if (!Number.isFinite(num) || !opt.name || displayValue === String(num)) return
+                                          if ((typeLabel === 'integer' || enumAsNumber) && !Number.isInteger(num)) return
                                           if (opt.min !== undefined) num = Math.max(opt.min, num)
                                           if (opt.max !== undefined) num = Math.min(opt.max, num)
                                           if (num === rawVal) return
@@ -4325,7 +4496,6 @@ export default function ServerConfig() {
                                             refuseBlockedEnumValue(opt.name, num)
                                             return
                                           }
-                                          e.target.value = String(num)
                                           handleOptionChange(opt.name, num, group.name)
                                         }}
                                         onKeyDown={(e) => {
@@ -4343,8 +4513,10 @@ export default function ServerConfig() {
                                         disabled={isSaving}
                                         aria-label={displayName}
                                         onBlur={(e) => {
-                                          if (e.target.value !== String(rawVal) && opt.name) {
-                                            handleOptionChange(opt.name, e.target.value, group.name)
+                                          const value = e.currentTarget.value
+                                          e.currentTarget.value = displayValue
+                                          if (value !== displayValue && opt.name) {
+                                            handleOptionChange(opt.name, value, group.name)
                                           }
                                         }}
                                         onKeyDown={(e) => {
@@ -4486,31 +4658,20 @@ export default function ServerConfig() {
               <EmptyState type="noData" title={t('backupsDialog.emptyTitle')} description={t('backupsDialog.emptyDesc')} compact />
             ) : (
               <div className="space-y-2">
-                {backups
-                  .filter(backup => {
-                    if (backupFilter === 'all') return true
-                    const filename = backup.filename.toLowerCase()
-                    if (backupFilter === 'ini') return filename.includes('_ini_') || filename.endsWith('.ini')
-                    if (backupFilter === 'sandbox') return filename.includes('sandbox')
-                    if (backupFilter === 'spawnpoints') return filename.includes('spawnpoints')
-                    if (backupFilter === 'spawnregions') return filename.includes('spawnregions')
-                    return true
-                  })
-                  .map((backup) => {
-                    // Determine file type from filename
-                    const filename = backup.filename.toLowerCase()
+                {filteredBackups.map((backup) => {
+                    const kind = configBackupKind(backup.filename)
                     let fileType = t('backupsDialog.typeConfig')
                     let typeColor = 'bg-muted-foreground'
-                    if (filename.includes('_ini_') || filename.endsWith('.ini')) {
+                    if (kind === 'ini') {
                       fileType = t('backupsDialog.typeIni')
                       typeColor = 'bg-primary'
-                    } else if (filename.includes('sandbox')) {
+                    } else if (kind === 'sandbox') {
                       fileType = t('backupsDialog.typeSandbox')
                       typeColor = 'bg-chart-4'
-                    } else if (filename.includes('spawnpoints')) {
+                    } else if (kind === 'spawnpoints') {
                       fileType = t('backupsDialog.typeSpawnPoints')
                       typeColor = 'bg-accent-foreground'
-                    } else if (filename.includes('spawnregions')) {
+                    } else if (kind === 'spawnregions') {
                       fileType = t('backupsDialog.typeSpawnRegions')
                       typeColor = 'bg-warning'
                     }
@@ -4533,7 +4694,7 @@ export default function ServerConfig() {
                                 <Button
                                   variant="outline"
                                   size="sm"
-                                  disabled={serverChangedSinceLoad}
+                                  disabled={serverChangedSinceLoad || restoringBackup}
                                   onClick={() => handleRestoreBackup(backup.filename)}
                                 >
                                   <Upload className="w-4 h-4 me-1" />
@@ -4547,15 +4708,7 @@ export default function ServerConfig() {
                       </div>
                     )
                   })}
-                {backups.filter(backup => {
-                  if (backupFilter === 'all') return true
-                  const filename = backup.filename.toLowerCase()
-                  if (backupFilter === 'ini') return filename.includes('_ini_') || filename.endsWith('.ini')
-                  if (backupFilter === 'sandbox') return filename.includes('sandbox')
-                  if (backupFilter === 'spawnpoints') return filename.includes('spawnpoints')
-                  if (backupFilter === 'spawnregions') return filename.includes('spawnregions')
-                  return true
-                }).length === 0 && backups.length > 0 && (
+                {filteredBackups.length === 0 && (
                   <div className="text-center py-8 text-muted-foreground">
                     <p>{t('backupsDialog.noneForFilter', { filter: backupFilter })}</p>
                     <Button variant="link" size="sm" onClick={() => setBackupFilter('all')}>
@@ -4601,7 +4754,7 @@ export default function ServerConfig() {
             <span className="text-sm text-muted-foreground">
               {t('templatesDialog.savedCount', { count: templates.length })}
             </span>
-            <Button onClick={() => setShowSaveTemplate(true)}>
+            <Button disabled={templateLoading} onClick={() => setShowSaveTemplate(true)}>
               <Plus className="w-4 h-4 me-2" />
               {t('templatesDialog.saveCurrentAsTemplate')}
             </Button>
@@ -4618,9 +4771,9 @@ export default function ServerConfig() {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <h4 className="font-medium break-words" dir="auto" title={template.name}>{template.name}</h4>
-                          <Badge variant="secondary" className="text-xs">
+                          {template.type && <Badge variant="secondary" className="text-xs">
                             {template.type === 'both' ? t('templatesDialog.typeBoth') : template.type.toUpperCase()}
-                          </Badge>
+                          </Badge>}
                         </div>
                         {template.description && (
                           <p className="mt-1 break-words text-sm text-muted-foreground" dir="auto" title={template.description}>{template.description}</p>
@@ -4646,7 +4799,7 @@ export default function ServerConfig() {
                               <Button
                                 variant="default"
                                 size="sm"
-                                disabled={templateLoading}
+                                disabled={templateLoading || (!template.hasIni && !template.hasSandbox)}
                                 onClick={() => handleApplyTemplate(template)}
                               >
                                 {templateLoading ? (
@@ -4669,6 +4822,7 @@ export default function ServerConfig() {
                                 variant="ghost"
                                 size="icon"
                                 className="h-11 w-11 text-destructive hover:text-destructive sm:h-9 sm:w-9"
+                                disabled={templateLoading}
                                 onClick={() => handleDeleteTemplate(template.id, template.name)}
                                 aria-label={t('templatesDialog.deleteAria', { name: template.name })}
                               >

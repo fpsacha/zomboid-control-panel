@@ -55,12 +55,10 @@ export default defineConfig(({ mode }) => {
         },
       },
     ],
-    esbuild: {
-      drop: ['console', 'debugger'],
-    },
     build: {
-      rollupOptions: {
+      rolldownOptions: {
         output: {
+          minify: mode === 'production' ? { compress: { dropConsole: true, dropDebugger: true } } : undefined,
           manualChunks(id) {
             if (!id.includes('node_modules')) return undefined
 

@@ -124,6 +124,12 @@ export function selectScheduledBackupServers({ serverIds, servers = [], activeSe
   ];
 }
 
+// destroy() also unregisters the cron task; stop() alone retains its closure.
+function disposeJob(job) {
+  if (typeof job.destroy === "function") job.destroy();
+  else job.stop();
+}
+
 export function classifyScheduledCommand(command) {
   const commandLower = String(command ?? "").toLowerCase();
   if (commandLower === "restart") return "restart";
@@ -626,7 +632,7 @@ export class Scheduler {
 
     // Cancel existing job if any
     if (this.jobs.has(task.id)) {
-      this.jobs.get(task.id).stop();
+      disposeJob(this.jobs.get(task.id));
     }
 
     const job = cron.schedule(task.cron_expression, () => this.runTaskNow(task), {
@@ -661,7 +667,11 @@ export class Scheduler {
   // route now uses this to report the real result over the socket instead
   // of a blind "Task triggered" (2026-08-26 bug hunt, scheduler
   // blind-success family).
-  async runTaskNow(task) {
+  async runTaskNow(storedTask) {
+    // The database edits task records in place. Keep this execution's identity
+    // even if the schedule is renamed, retargeted or deleted before it ends.
+    const task = { ...storedTask };
+    const historyScope = task.server_id == null ? [] : [{ serverId: task.server_id }];
     if (this.runningTasks.has(task.id)) {
       log.debug(
         `Skipping duplicate execution of task ${task.name} (already running)`,
@@ -682,7 +692,7 @@ export class Scheduler {
       // specifically to keep from going silent -- had nothing,
       // indistinguishable from a healthy schedule with nothing due.
       const message = "Already running";
-      await logScheduleExecution(task.id, task.name, task.command, false, message, 0);
+      await logScheduleExecution(task.id, task.name, task.command, false, message, 0, ...historyScope);
       return { success: false, message };
     }
 
@@ -701,8 +711,9 @@ export class Scheduler {
         true,
         message,
         duration,
+        ...historyScope,
       );
-      await logServerEvent("scheduled_task", `Executed: ${task.name}`);
+      await logServerEvent("scheduled_task", `Executed: ${task.name}`, ...historyScope);
       return { success: true, message };
     } catch (error) {
       const duration = Date.now() - startTime;
@@ -725,11 +736,13 @@ export class Scheduler {
           false,
           error.message,
           duration,
+          ...historyScope,
         );
       }
       await logServerEvent(
         "scheduled_task_error",
         `${task.name}: ${error.message}`,
+        ...historyScope,
       );
       // A coded refusal's code and params ride along, so "Run now" on a
       // restart task shows SERVER_START_SCRIPT_MISSING /
@@ -797,6 +810,7 @@ export class Scheduler {
         const result = await this.performRestart(null, {
           rconService,
           serverManager,
+          expectedServerId: task.server_id || null,
         });
         // scheduler-logscheduleexecution-callers-may-pass-unverified-outcomes,
         // god-dispatched 2026-09-09: used to only throw for the one
@@ -931,12 +945,7 @@ export class Scheduler {
 
     let current = serverManager._serverId ?? null;
     if (current == null) {
-      try {
-        current = (await getActiveServer())?.id ?? null;
-      } catch (error) {
-        log.debug(`Could not verify restart target: ${error.message}`);
-        return;
-      }
+      current = (await getActiveServer())?.id ?? null;
     }
     if (String(current) === String(pinnedServerId)) return;
 
@@ -1060,15 +1069,8 @@ export class Scheduler {
 
     if (!task.server_id) return shared;
 
-    let active;
-    try {
-      active = await getActiveServer();
-    } catch (error) {
-      log.warn(
-        `Could not resolve active server for task ${task.name}, using shared connection: ${error.message}`,
-      );
-      return shared;
-    }
+    // A failed lookup must reach Schedule History before any command runs.
+    const active = await getActiveServer();
 
     if (active && String(active.id) === String(task.server_id)) {
       return shared;
@@ -1081,6 +1083,11 @@ export class Scheduler {
     const tempManager = new ServerManager();
     await tempRcon.loadConfig(task.server_id);
     await tempManager.loadConfig(task.server_id);
+    const expectedId = String(task.server_id);
+    if (!tempRcon.configLoaded || tempRcon.serverId !== expectedId ||
+        !tempManager.configLoaded || String(tempManager._serverRecord?.id) !== expectedId) {
+      throw new Error(`Scheduled task could not load its server profile (${expectedId})`);
+    }
 
     return {
       rconService: tempRcon,
@@ -1170,7 +1177,7 @@ export class Scheduler {
 
   cancelTask(taskId) {
     if (this.jobs.has(taskId)) {
-      this.jobs.get(taskId).stop();
+      disposeJob(this.jobs.get(taskId));
       this.jobs.delete(taskId);
       this.jobLabels.delete(taskId);
       log.info(`Cancelled scheduled task: ${taskId}`);
@@ -1198,7 +1205,7 @@ export class Scheduler {
   stopAllJobs() {
     // Stop all task jobs
     for (const [taskId, job] of this.jobs) {
-      job.stop();
+      disposeJob(job);
       log.debug(`Stopped scheduled task: ${taskId}`);
     }
     this.jobs.clear();
@@ -1206,13 +1213,13 @@ export class Scheduler {
 
     // Stop auto-restart job
     if (this.autoRestartJob) {
-      this.autoRestartJob.stop();
+      disposeJob(this.autoRestartJob);
       this.autoRestartJob = null;
     }
 
     // Stop backup job
     if (this.backupJob) {
-      this.backupJob.stop();
+      disposeJob(this.backupJob);
       this.backupJob = null;
     }
     // ...and a backup still waiting out a restart: its wait loop checks
@@ -1225,7 +1232,7 @@ export class Scheduler {
   async setupBackupSchedule() {
     // Stop existing backup job if any
     if (this.backupJob) {
-      this.backupJob.stop();
+      disposeJob(this.backupJob);
       this.backupJob = null;
     }
 
@@ -1560,19 +1567,18 @@ export class Scheduler {
     }
     // The servers chosen for the schedule (backupServerIds), one after the
     // other; with no choice made, the active server alone, as before.
-    if (!Array.isArray(settings.serverIds)) {
-      await this._runScheduledBackupOf(null, settings, lateNote);
-      return;
-    }
     let targets = [];
     try {
-      targets = selectScheduledBackupServers({
+      const activeServer = await getActiveServer();
+      targets = Array.isArray(settings.serverIds) ? selectScheduledBackupServers({
         serverIds: settings.serverIds,
         servers: await getServers(),
-        activeServer: await getActiveServer(),
-      });
+        activeServer,
+      }) : [activeServer];
     } catch (error) {
       log.error(`Scheduled backup: could not read the servers to back up: ${error.message}`);
+      await logScheduleExecution(null, "Scheduled Backup", "backup", false,
+        `Could not read the servers to back up: ${error.message}${lateNote}`, Date.now() - startTime);
       return;
     }
     if (targets.length === 0) {
@@ -1702,7 +1708,7 @@ export class Scheduler {
       const manager = new ServerManager();
       await manager.loadConfig(target.id);
       const details = await manager.getServerProcessDetails();
-      return details?.scanFailed ? null : Boolean(details?.running);
+      return details?.scanFailed || typeof details?.running !== "boolean" ? null : details.running;
     } catch (error) {
       log.warn(`Scheduled backup: could not tell whether the server is running, backing it up anyway: ${error.message}`);
       return null;
@@ -1772,7 +1778,7 @@ export class Scheduler {
 
     // Stop existing auto-restart job if any to prevent leaks
     if (this.autoRestartJob) {
-      this.autoRestartJob.stop();
+      disposeJob(this.autoRestartJob);
       this.autoRestartJob = null;
     }
 
@@ -1948,6 +1954,7 @@ export class Scheduler {
     {
       rconService = this.rconService,
       serverManager = this.serverManager,
+      expectedServerId = null,
       // Schedule History's task-name column for this run. Every call site
       // left this at the default "Auto Restart" before this label existed,
       // even a human clicking Restart Now -- see
@@ -2000,6 +2007,11 @@ export class Scheduler {
       } catch (error) {
         log.debug(`Could not read restart target: ${error.message}`);
       }
+    }
+
+    if (expectedServerId != null &&
+        (targetServer == null || String(targetServer.id) !== String(expectedServerId))) {
+      return { success: false, message: "The scheduled restart's server profile changed or could not be loaded" };
     }
 
     // A remote server's process is not this panel's to stop or start. Every
@@ -3211,7 +3223,7 @@ export class Scheduler {
 
     // Also stop backup job if running
     if (this.backupJob) {
-      this.backupJob.stop();
+      disposeJob(this.backupJob);
       this.backupJob = null;
     }
 

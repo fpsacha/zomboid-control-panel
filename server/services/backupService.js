@@ -61,6 +61,7 @@ import {
   MAX_SAFETY_BACKUPS,
   attributeBackupFilename,
   backupSortKey,
+  isBackupArchiveName,
   isSafetyBackupName,
   safetyBackupPrefix,
 } from "./backupNames.js";
@@ -270,6 +271,7 @@ export function waitForArchiveEntry(archive, append) {
       archive.off("entry", onEntry);
       archive.off("error", onError);
       archive.off("warning", onWarning);
+      archive.off("abort", onAbort);
     };
 
     const settle = (handler, value) => {
@@ -281,6 +283,7 @@ export function waitForArchiveEntry(archive, append) {
 
     const onEntry = () => settle(resolve, { skipped: false });
     const onError = (error) => settle(reject, error);
+    const onAbort = () => settle(reject, archive.errored ?? new Error("Backup archive aborted"));
     const onWarning = (error) => {
       if (error.code === "ENOENT") {
         settle(resolve, { skipped: true });
@@ -289,9 +292,16 @@ export function waitForArchiveEntry(archive, append) {
       }
     };
 
+    // The output can fail while the directory iterator is looking up the
+    // next entry, before this waiter subscribes.
+    if (archive.aborted || archive.errored) {
+      onAbort();
+      return;
+    }
     archive.on("entry", onEntry);
     archive.on("error", onError);
     archive.on("warning", onWarning);
+    archive.on("abort", onAbort);
 
     try {
       append();
@@ -1294,11 +1304,6 @@ export class BackupService {
         failed = true;
         emitProgress("error", 0, progressMessage ?? `Backup failed: ${error.message}`);
         try {
-          archive.abort();
-        } catch {
-          /* already finalized or aborted */
-        }
-        try {
           archive.destroy(error);
         } catch {
           /* already destroyed */
@@ -1669,7 +1674,8 @@ export class BackupService {
    */
   async listBackups(activeServerOverride) {
     try {
-      const backupsPath = await this.getBackupsPath(activeServerOverride);
+      const activeServer = activeServerOverride !== undefined ? activeServerOverride : await getActiveServer();
+      const backupsPath = await this.getBackupsPath(activeServer);
       if (!backupsPath || !fs.existsSync(backupsPath)) {
         return [];
       }
@@ -1679,11 +1685,12 @@ export class BackupService {
       const backups = (
         await Promise.all(
           files
-            .filter((f) => f.endsWith(".zip"))
+            .filter(isBackupArchiveName)
             .map(async (f) => {
               try {
                 const filePath = path.join(backupsPath, f);
                 const stats = await fs.promises.stat(filePath);
+                if (!stats.isFile()) return null;
                 return {
                   name: f,
                   path: filePath,
@@ -1701,7 +1708,7 @@ export class BackupService {
       const owned = await this._excludeOtherServersBackups(
         backups,
         backupsPath,
-        activeServerOverride,
+        activeServer,
       );
 
       return owned
@@ -1718,8 +1725,9 @@ export class BackupService {
     }
   }
 
-  async getBackupSnapshot(backupName) {
-    const backupsPath = await this.getBackupsPath();
+  async getBackupSnapshot(backupName, activeServerOverride) {
+    const activeServer = activeServerOverride !== undefined ? activeServerOverride : await getActiveServer();
+    const backupsPath = await this.getBackupsPath(activeServer);
     const safeName = path.basename(backupName);
     // LOAD-BEARING for traversal safety, not just a format check: neither
     // "." nor ".." ends in ".zip", so this incidentally rejects both even
@@ -1727,7 +1735,7 @@ export class BackupService {
     // check every OTHER basename-sanitized route in this codebase uses).
     // Do not relax or remove the .zip requirement without adding that
     // explicit "." / ".." rejection first.
-    if (!backupsPath || !safeName.endsWith(".zip")) {
+    if (!backupsPath || !isBackupArchiveName(safeName)) {
       return { success: false, message: "Invalid backup file" };
     }
 
@@ -1744,7 +1752,7 @@ export class BackupService {
     // snapshot embedded inside another server's backup archive just by
     // knowing (or guessing, from the predictable `${serverName}_${timestamp}
     // .zip` naming) its filename.
-    const foreignOwner = await this._findForeignBackupOwner(safeName, backupsPath);
+    const foreignOwner = await this._findForeignBackupOwner(safeName, backupsPath, activeServer);
     if (foreignOwner) {
       return {
         success: false,
@@ -1805,14 +1813,15 @@ export class BackupService {
   // with both servers on one data folder, refused it as the other server's.
   async deleteBackup(backupName, activeServerOverride) {
     try {
-      const backupsPath = await this.getBackupsPath(activeServerOverride);
+      const activeServer = activeServerOverride !== undefined ? activeServerOverride : await getActiveServer();
+      const backupsPath = await this.getBackupsPath(activeServer);
       if (!backupsPath) {
         throw new Error("Backups folder not found");
       }
 
       // Sanitize filename to prevent path traversal
       const safeName = path.basename(backupName);
-      if (!safeName.endsWith(".zip")) {
+      if (!isBackupArchiveName(safeName)) {
         throw new Error("Invalid backup file");
       }
 
@@ -1828,7 +1837,7 @@ export class BackupService {
       const foreignOwner = await this._findForeignBackupOwner(
         safeName,
         backupsPath,
-        activeServerOverride,
+        activeServer,
       );
       if (foreignOwner) {
         throw new Error(
@@ -1836,9 +1845,12 @@ export class BackupService {
         );
       }
 
+      const recordName = fs.lstatSync(backupPath).isSymbolicLink()
+        ? safeName
+        : backupNameSpellings(safeName, backupsPath).at(-1);
       fs.unlinkSync(backupPath);
       try {
-        await removeBackupRecord(safeName);
+        await removeBackupRecord(recordName, activeServer?.id ?? null);
       } catch (error) {
         log.warn(`Backup record could not be removed for ${safeName}: ${error.message}`);
       }
@@ -1847,7 +1859,7 @@ export class BackupService {
         await logServerEvent(
           "backup_deleted",
           safeName,
-          activeServerOverride?.id != null ? { serverId: activeServerOverride.id } : {},
+          activeServer?.id != null ? { serverId: activeServer.id } : {},
         );
       } catch (error) {
         // The file is already unlinked and the record already removed --
@@ -1935,7 +1947,7 @@ export class BackupService {
    * delete everything else and re-upload it, or use DELETE /:name to
    * remove other backups by exact name instead of by age.
    */
-  async deleteBackupsOlderThan(days) {
+  async deleteBackupsOlderThan(days, activeServerOverride) {
     // Mirrors routes/backup.js's own guard -- see its comment for why
     // Number.isInteger matters here specifically (setDate() below silently
     // reinterprets a fractional value instead of using it as typed).
@@ -1943,7 +1955,9 @@ export class BackupService {
       return { success: false, message: "Invalid days parameter. Must be a whole number >= 1" };
     }
     try {
-      const backups = await this.listBackups();
+      const activeServer =
+        activeServerOverride !== undefined ? activeServerOverride : await getActiveServer();
+      const backups = await this.listBackups(activeServer);
       const cutoffDate = new Date();
       cutoffDate.setDate(cutoffDate.getDate() - days);
 
@@ -1965,7 +1979,7 @@ export class BackupService {
       const deletedNames = [];
 
       for (const backup of toDelete) {
-        const result = await this.deleteBackup(backup.name);
+        const result = await this.deleteBackup(backup.name, activeServer);
         if (result.success) {
           deletedCount++;
           deletedNames.push(backup.name);
@@ -1993,39 +2007,19 @@ export class BackupService {
    * Get backup status
    */
   async getStatus() {
+    const activeServer = await getActiveServer();
     const settings = await this.getSettings();
-    const backups = await this.listBackups();
-    const savesPath = await this.getSavesPath();
-    const backupsPath = await this.getBackupsPath();
+    const backups = await this.listBackups(activeServer);
+    const savesPath = await this.getSavesPath(activeServer);
+    const backupsPath = await this.getBackupsPath(activeServer);
 
-    // `this.lastBackup` is only ever WRITTEN by createBackup() succeeding in
-    // THIS process (line ~687) -- it starts null at construction and is
-    // never hydrated from disk, so every panel restart/update forgets it
-    // even though real backups are sitting right there. `listBackups()`
-    // above, by contrast, is always a live fs.readdir+stat scan and can
-    // never go stale. Confirmed real-world shape: an operator with 20 real
-    // backups sees "Last Backup: Never" right next to a correct non-zero
-    // backupCount on the exact same status card, right after every restart
-    // -- the moment an operator is already watching this card closest.
-    // `backups[0]` (listBackups() sorts newest-first) and `this.lastBackup`
-    // as set at line ~687 are the identical {name, path, size, created}
-    // shape -- guarded by crossProducerShapeGate.test.js's cross-producer
-    // check on this exact pair, so assigning one into the other here can't
-    // print a raw object where the UI expects `.created` to read a string.
-    // Lazy (computed here, not at construction) rather than eager: a
-    // constructor that touches the filesystem is startup cost nobody is
-    // looking at yet and is harder to test, and lazy self-heals if a backup
-    // appears via any route OTHER than createBackup() succeeding in this
-    // process -- exactly the gap that produced this bug in the first place.
-    // Backups.tsx/Dashboard.tsx/Settings.tsx's readers all already treat
-    // this generically as "the newest backup", never as "one this session
-    // made", so widening the meaning from "mine" to "the real one on disk"
-    // is what the label already claimed, not a behavior change for them.
-    // Zero backups on disk must still read "Never": backups.length === 0
-    // leaves this.lastBackup untouched (still its constructor-default null).
-    if (!this.lastBackup && backups.length > 0) {
-      this.lastBackup = backups[0];
-    }
+    // The live list accounts for deleted archives, uploads, and profile changes.
+    // Keep the precise completion time from createBackup when the file matches.
+    const newest = backups[0] ?? null;
+    const lastBackup =
+      newest && this.lastBackup?.path === newest.path && this.lastBackup.size === newest.size
+        ? this.lastBackup
+        : newest;
 
     // `lastBackup` above only ever reflects a SUCCESSFUL backup (manual or
     // scheduled) that produced a file -- it says nothing about whether the
@@ -2040,7 +2034,7 @@ export class BackupService {
     const lastScheduledAttempt = settings.enabled
       ? await getLatestScheduleExecutionByCommand(
           "backup",
-          (await getActiveServer())?.id ?? undefined,
+          activeServer?.id ?? undefined,
         )
       : null;
 
@@ -2078,7 +2072,7 @@ export class BackupService {
       restoreInProgress: this.restoreInProgress || false,
       currentRestore: this.currentRestore,
       lastRestore: this.lastRestore,
-      lastBackup: this.lastBackup,
+      lastBackup,
       backupCount: backups.length,
       savesPath,
       backupsPath,
@@ -2324,7 +2318,7 @@ export class BackupService {
 
       // Sanitize backup name
       const safeName = path.basename(backupName);
-      if (!safeName.endsWith(".zip")) {
+      if (!isBackupArchiveName(safeName)) {
         throw new Error("Invalid backup file");
       }
 

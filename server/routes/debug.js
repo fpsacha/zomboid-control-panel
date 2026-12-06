@@ -128,6 +128,7 @@ const MAX_BUFFER_SIZE = 500;
 // Hook into Winston to capture logs for streaming
 export function addLogToBuffer(level, message, source = "server") {
   const entry = {
+    id: crypto.randomUUID(),
     level,
     message,
     timestamp: new Date().toISOString(),
@@ -4697,13 +4698,13 @@ router.get("/diagnostics", requirePermission("diagnostics.manage"), async (req, 
         // Sandbox vars file — admins edit this to set server-wide defaults.
         // Server boots without it (uses built-in defaults), which silently
         // ignores any tuning the user thought they applied.
-        if (zPath && activeServer.serverName) {
-          checks.push(
-            await buildSandboxVarsCheck(
-              activeServer.serverName,
-              path.join(zPath, "Server", `${activeServer.serverName}_SandboxVars.lua`),
-            ),
+        const sandboxDir = !activeServer.isRemote && serverConfigDirOf(activeServer).dir;
+        if (sandboxDir && activeServer.serverName) {
+          const check = await buildSandboxVarsCheck(
+            activeServer.serverName,
+            path.join(sandboxDir, `${activeServer.serverName}_SandboxVars.lua`),
           );
+          checks.push({ ...check, meta: { ...check.meta, serverId: activeServer.id ?? null } });
         }
 
         // Stale .lock files in the save folder — these block PZ from
@@ -5783,7 +5784,18 @@ export function buildUpdateRollbackNoticeCheck(installDir, currentVersion) {
 // "SandboxVars present" (#197). `detail` is the parser's own message.
 // Exported so it can be tested without the whole handler.
 export async function buildSandboxVarsCheck(serverName, sbxPath) {
-  if (!(await safePathExists(sbxPath))) {
+  let source;
+  try {
+    source = await fs.promises.readFile(sbxPath, "utf-8");
+  } catch (error) {
+    if (error.code !== "ENOENT") {
+      return diagSkip(
+        "server.sandboxVars",
+        "SandboxVars could not be checked",
+        "The panel could not read SandboxVars.lua. Check the file and its permissions.",
+        { category: "server" },
+      );
+    }
     return diagWarn(
       "server.sandboxVars",
       "SandboxVars missing",
@@ -5796,14 +5808,8 @@ export async function buildSandboxVarsCheck(serverName, sbxPath) {
     );
   }
 
-  let check = null;
-  try {
-    check = validateSandboxLua(await fs.promises.readFile(sbxPath, "utf-8"));
-  } catch {
-    check = null;
-  }
-
-  if (check && !check.valid) {
+  const check = validateSandboxLua(source);
+  if (!check.valid) {
     const detail = check.error?.message || "unbalanced braces";
     return diagFail(
       "server.sandboxCorrupt",
@@ -6640,8 +6646,10 @@ router.get("/performance-history", requirePermission("diagnostics.manage"), asyn
     // the unfiltered global history -- see getPerformanceHistory()'s own
     // comment for why undefined (every other caller) keeps the old
     // unfiltered behavior and only this operator-facing route opts in.
-    const activeServer = await getActiveServer().catch(() => null);
-    const history = await getPerformanceHistory(limit, activeServer?.id ?? null);
+    const activeServer = await getActiveServer();
+    const minutes = req.query.minutes === undefined ? null : parseClampedInteger(req.query.minutes, 60, 1, 1440);
+    const since = minutes === null ? undefined : Date.now() - minutes * 60_000;
+    const history = await getPerformanceHistory(limit, activeServer?.id ?? null, since);
     res.json({ history });
   } catch (error) {
     log.error(`Failed to get performance history: ${error.message}`);
@@ -6660,7 +6668,9 @@ router.post("/performance-snapshot", requirePermission("diagnostics.manage"), as
       return Number.isFinite(n) ? n : fallback;
     };
     const clamp = (n, lo, hi) => Math.min(Math.max(n, lo), hi);
+    const activeServer = await getActiveServer();
     await recordPerformanceSnapshot({
+      serverId: activeServer?.id ?? null,
       memoryUsed: clamp(
         toNum(memoryUsed, process.memoryUsage().heapUsed),
         0,
@@ -7123,7 +7133,12 @@ router.get("/crash-logs/:filename", requirePermission("diagnostics.manage"), asy
           const readSize = Math.min(stats.size, 100000);
           const buffer = Buffer.alloc(readSize);
 
-          const { bytesRead } = await handle.read(buffer, 0, readSize, 0);
+          let bytesRead = 0;
+          while (bytesRead < readSize) {
+            const read = await handle.read(buffer, bytesRead, readSize - bytesRead, bytesRead);
+            if (!read.bytesRead) break;
+            bytesRead += read.bytesRead;
+          }
           const content = buffer.subarray(0, bytesRead).toString("utf-8");
 
           return res.json({
@@ -7272,7 +7287,7 @@ router.get("/activity", requirePermission("diagnostics.manage"), async (req, res
     // RCON/bridge/player/server history from every managed server into
     // one mixed timeline, the same class of bug round 20 fixed for the
     // performance chart.
-    const activeServerForFeed = await getActiveServer().catch(() => null);
+    const activeServerForFeed = await getActiveServer();
     const feedServerId = activeServerForFeed?.id ?? null;
 
     const entries = [];
@@ -7350,7 +7365,7 @@ router.get("/activity", requirePermission("diagnostics.manage"), async (req, res
     // Server Files: file-manager changes, downloads and denials (the audit
     // trail's own rows; file content is never part of them).
     if (source === "all" || source === "files") {
-      const fileRows = await getFileAudit({ profileId: feedServerId ?? undefined, limit });
+      const fileRows = await getFileAudit({ profileId: feedServerId, limit });
       for (const row of fileRows) {
         const paths = Array.isArray(row.paths) ? row.paths : [];
         const more = paths.length > 1 ? ` (+${paths.length - 1})` : "";

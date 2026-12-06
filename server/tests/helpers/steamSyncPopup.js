@@ -18,9 +18,11 @@ export function loadSteamSyncPopup({
   cookies = { sessionid: "steam-session", steamLoginSecure: "steam-login" },
 } = {}) {
   const storage = {};
+  let onOpen;
   const elements = new Map();
   const element = (id) => {
     if (!elements.has(id)) {
+      const inputListeners = [];
       elements.set(id, {
         value: "",
         checked: false,
@@ -29,7 +31,13 @@ export function loadSteamSyncPopup({
         dataset: {},
         textContent: "",
         className: "",
-        addEventListener() {},
+        addEventListener(event, listener) {
+          if (event === "input") inputListeners.push(listener);
+        },
+        input(value) {
+          this.value = value;
+          for (const listener of inputListeners) listener();
+        },
       });
     }
     return elements.get(id);
@@ -69,7 +77,12 @@ export function loadSteamSyncPopup({
       cookies: { get: (details, done) => done(cookies[details.name] ? { value: cookies[details.name] } : null) },
       permissions: { request: (_request, done) => done(true) },
     },
-    document: { getElementById: element, addEventListener() {} },
+    document: {
+      getElementById: element,
+      addEventListener(event, listener) {
+        if (event === "DOMContentLoaded") onOpen = listener;
+      },
+    },
     fetch,
     URL,
     crypto: globalThis.crypto,
@@ -86,11 +99,12 @@ export function loadSteamSyncPopup({
     storage,
     requests,
     element,
+    open: () => onOpen(),
     // Fill the setup form the way the user does.
     fill({ panelUrl, username, password, rememberPassword } = {}) {
-      if (panelUrl !== undefined) element("panel-url").value = panelUrl;
-      if (username !== undefined) element("username").value = username;
-      if (password !== undefined) element("password").value = password;
+      if (panelUrl !== undefined) element("panel-url").input(panelUrl);
+      if (username !== undefined) element("username").input(username);
+      if (password !== undefined) element("password").input(password);
       if (rememberPassword !== undefined) element("remember-password").checked = rememberPassword;
     },
     save: () => context.saveSettings(),

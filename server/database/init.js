@@ -1591,8 +1591,9 @@ export async function appendFileAudit(entry) {
 export async function getFileAudit({ profileId, limit } = {}) {
   const db = await getDb();
   let rows = Array.isArray(db.data.file_audit) ? db.data.file_audit : [];
-  if (profileId !== undefined && profileId !== null) {
-    rows = rows.filter((e) => e.profileId === profileId);
+  // An omitted filter lists all profiles. A null filter selects unassigned rows.
+  if (profileId !== undefined) {
+    rows = rows.filter((e) => (e.profileId ?? null) === profileId);
   }
   const safeLimit = parseClampedInteger(limit, 100, 1, RETENTION.file_audit);
   return rows.slice(0, safeLimit);
@@ -3078,6 +3079,7 @@ export async function recordPerformanceSnapshot(snapshot) {
   const entry = {
     timestamp: new Date().toISOString(),
     ...snapshot,
+    id: generateId(),
   };
 
   appendCapped(
@@ -3103,7 +3105,7 @@ export async function recordPerformanceSnapshot(snapshot) {
 // round) is treated as "unknown, don't exclude" rather than vanishing the
 // instant this fix ships, since there is no way to retroactively know
 // which server an old untagged sample belonged to.
-export async function getPerformanceHistory(limit = 60, serverId = undefined) {
+export async function getPerformanceHistory(limit = 60, serverId = undefined, since = undefined) {
   const db = await getDb();
   if (!db.data.performance_history) return [];
   const safeLimit = parseClampedInteger(
@@ -3118,7 +3120,8 @@ export async function getPerformanceHistory(limit = 60, serverId = undefined) {
       : db.data.performance_history.filter(
           (entry) => entry.serverId == null || entry.serverId === serverId,
         );
-  return source.slice(-safeLimit);
+  const history = since === undefined ? source : source.filter((entry) => Date.parse(entry.timestamp) >= since);
+  return history.slice(-safeLimit);
 }
 
 /**

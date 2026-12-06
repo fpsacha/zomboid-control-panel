@@ -12,7 +12,7 @@ import path from "path";
 // fix: reject a bad value immediately, with a clear reason, before it's
 // ever persisted.
 
-const settingsStore = { panelPort: 3001 };
+let settingsStore = { panelPort: 3001 };
 
 vi.mock("../database/init.js", () => ({
   getAllSettings: vi.fn(async () => ({ ...settingsStore })),
@@ -95,8 +95,7 @@ afterEach(() => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
   tempDir = null;
-  settingsStore.panelPort = 3001;
-  delete settingsStore.httpsPort;
+  settingsStore = { panelPort: 3001 };
 });
 
 // These all now need httpsEnabled: true in the payload -- as of the
@@ -104,6 +103,21 @@ afterEach(() => {
 // httpsKeyPath/httpsPort are skipped entirely while HTTPS won't be enabled
 // after this save, the same treatment SFTP's fields got below.
 describe("PUT /app-settings -- httpsCertPath / httpsKeyPath validation (HTTPS enabled)", () => {
+  it("checks the saved certificate when a partial update enables HTTPS", async () => {
+    settingsStore.httpsEnabled = false;
+    settingsStore.httpsCertPath = path.join(os.tmpdir(), "zcp-missing-cert", "test.cert");
+    const res = await putAppSettings({ httpsEnabled: true });
+    expect(res.getStatusCode()).toBe(400);
+    expect(res.getBody().code).toBe("CONFIG_HTTPS_PATH_NOT_FOUND");
+    expect(settingsStore.httpsEnabled).toBe(false);
+  });
+
+  it("enables HTTPS with the default port without writing that port", async () => {
+    const res = await putAppSettings({ httpsEnabled: true });
+    expect(res.getStatusCode()).toBe(200);
+    expect(settingsStore).toEqual({ panelPort: 3001, httpsEnabled: true });
+  });
+
   it("rejects a directory as httpsCertPath instead of saving it", async () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "zcp-appsettings-test-"));
     const res = await putAppSettings({ httpsEnabled: true, httpsCertPath: tempDir });
@@ -317,6 +331,27 @@ describe("PUT /app-settings -- panelPort validation (the lockout case, not the m
 // collision the guard exists to prevent was reachable by simply approaching
 // from the other side. See 2026-08-23 config.js numeric-field audit part 2.
 describe("PUT /app-settings -- panelPort/httpsPort collision is bidirectional", () => {
+  it("rejects matching new ports and preserves the old pair", async () => {
+    settingsStore.httpsPort = 3443;
+    const res = await putAppSettings({ httpsEnabled: true, panelPort: 8443, httpsPort: "8443" });
+    expect(res.getStatusCode()).toBe(400);
+    expect(settingsStore).toEqual({ panelPort: 3001, httpsPort: 3443 });
+  });
+
+  it("accepts swapping the two ports in a single save", async () => {
+    settingsStore.httpsPort = 3443;
+    const res = await putAppSettings({ httpsEnabled: true, panelPort: 3443, httpsPort: 3001 });
+    expect(res.getStatusCode()).toBe(200);
+    expect(settingsStore).toEqual({ httpsEnabled: true, panelPort: 3443, httpsPort: 3001 });
+  });
+
+  it("checks the default HTTPS port when enabling HTTPS without a saved port", async () => {
+    settingsStore.panelPort = 3443;
+    const res = await putAppSettings({ httpsEnabled: true });
+    expect(res.getStatusCode()).toBe(400);
+    expect(settingsStore.httpsEnabled).toBeUndefined();
+  });
+
   it("rejects a panelPort equal to the stored httpsPort", async () => {
     settingsStore.httpsPort = 8443;
     const res = await putAppSettings({ panelPort: 8443 });

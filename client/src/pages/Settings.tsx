@@ -665,13 +665,31 @@ export default function Settings() {
     null,
   );
 
+  const remoteLogsGuard = useRequestGuard();
+  const remoteConfigGuard = useRequestGuard();
+
+  useEffect(() => {
+    setRemoteLogs([]);
+    setRemoteLogContent(null);
+    setRemoteLogError(null);
+    setLoadingRemoteLogs(false);
+    return () => { remoteLogsGuard.next(); };
+  }, [remoteLogsGuard, canSetupBridge, settings.panelBridgeSftpHost, settings.panelBridgeSftpPort,
+    settings.panelBridgeSftpUsername, settings.panelBridgeSftpPassword, settings.panelBridgeSftpLogPath]);
+
+  useEffect(() => {
+    setRemoteConfigFiles([]);
+    setRemoteConfigError(null);
+    setLoadingRemoteConfig(false);
+    return () => { remoteConfigGuard.next(); };
+  }, [remoteConfigGuard, canSetupBridge, settings.panelBridgeSftpHost, settings.panelBridgeSftpPort,
+    settings.panelBridgeSftpUsername, settings.panelBridgeSftpPassword, settings.panelBridgeSftpConfigPath]);
+
   // Server list for install dropdown
   const [servers, setServers] = useState<ServerInstance[]>([]);
   // The stored autoStartServerIds, as loaded (no list at all for a setting
   // saved before servers could be chosen -- see lib/autoStartServers.ts).
-  // Kept out of `settings`: each checkbox saves it on its own, and the
-  // General tab's Save, which resends `settings` whole, must not put back a
-  // list changed elsewhere since this page loaded (the Dashboard's checkbox).
+  // Each checkbox saves the list independently of the shared save bar.
   const [storedAutoStartServerIds, setStoredAutoStartServerIds] =
     useState<unknown>(undefined);
   // The wait between two auto-started servers' launches, saved on its own
@@ -687,17 +705,14 @@ export default function Settings() {
     useState<string>("");
   const [installingMod, setInstallingMod] = useState(false);
 
-  // Track if there are unsaved changes
-  const isDirty =
-    originalSettings !== null &&
-    JSON.stringify(settings) !== JSON.stringify(originalSettings);
   // Which settings differ from what was loaded: the rail marks their tabs
-  // and the save bar counts them.
+  // and the save bar submits them together.
   const changedSettingKeys = originalSettings
     ? (Object.keys(SETTING_TAB) as (keyof AppSettings)[]).filter(
         (key) => JSON.stringify(settings[key]) !== JSON.stringify(originalSettings[key]),
       )
     : [];
+  const isDirty = changedSettingKeys.length > 0;
   const dirtyTabs = new Set(changedSettingKeys.map((key) => SETTING_TAB[key]));
   // Single Sign-On saves on its own (OidcSettings' save bar). While it holds
   // edits, its tab stays mounted (hidden) when another tab opens: an
@@ -802,8 +817,7 @@ export default function Settings() {
       const data = await configApi.getAppSettings();
       setSettingsLoadError(null);
       if (data.settings) {
-        // restartOnCrashServerIds is the Dashboard's alone, and stays out of
-        // `settings` for the same reason (Save would put back a stale list).
+        // Dashboard manages restartOnCrashServerIds independently.
         const {
           autoStartServerIds: loadedAutoStartServerIds,
           restartOnCrashServerIds: _restartOnCrashServerIds,
@@ -1139,10 +1153,10 @@ export default function Settings() {
 
     setSaving(true);
     try {
-      const result = await configApi.updateAppSettings(
-        settings as unknown as Record<string, unknown>,
-      );
-      setOriginalSettings(settings); // Reset dirty state after save
+      // Other pages and panel sessions can change settings while this form is open.
+      const updates = Object.fromEntries(changedSettingKeys.map((key) => [key, settings[key]]));
+      const result = await configApi.updateAppSettings(updates);
+      setOriginalSettings((previous) => previous ? { ...previous, ...updates } : previous);
       try {
         await fetchCorsDiagnostics();
       } catch {
@@ -2059,29 +2073,34 @@ export default function Settings() {
 
   const handleListRemoteLogs = async () => {
     if (!canSetupBridge) return;
+    const requestId = remoteLogsGuard.next();
     setLoadingRemoteLogs(true);
     setRemoteLogError(null);
+    setRemoteLogContent(null);
     try {
       const result = await panelBridgeApi.listSftpLogs({
         ...sftpConfig(),
         logPath: settings.panelBridgeSftpLogPath,
       });
+      if (remoteLogsGuard.isStale(requestId)) return;
       setRemoteLogs(result.files || []);
       if (!result.files?.length) {
         setRemoteLogError(t("errors.noRemoteLogFiles"));
       }
     } catch (error) {
+      if (remoteLogsGuard.isStale(requestId)) return;
       setRemoteLogs([]);
       setRemoteLogError(
         getUserErrorMessage(error, t("errors.couldNotListRemoteLogs")),
       );
     } finally {
-      setLoadingRemoteLogs(false);
+      if (!remoteLogsGuard.isStale(requestId)) setLoadingRemoteLogs(false);
     }
   };
 
   const handleCheckRemoteConfig = async () => {
     if (!canSetupBridge) return;
+    const requestId = remoteConfigGuard.next();
     setLoadingRemoteConfig(true);
     setRemoteConfigError(null);
     try {
@@ -2089,30 +2108,35 @@ export default function Settings() {
         ...sftpConfig(),
         configPath: settings.panelBridgeSftpConfigPath,
       });
+      if (remoteConfigGuard.isStale(requestId)) return;
       setRemoteConfigFiles(result.files || []);
       if (!result.files?.length) {
         setRemoteConfigError(t("errors.noRemoteConfigFiles"));
       }
     } catch (error) {
+      if (remoteConfigGuard.isStale(requestId)) return;
       setRemoteConfigFiles([]);
       setRemoteConfigError(
         getUserErrorMessage(error, t("errors.couldNotReadRemoteConfig")),
       );
     } finally {
-      setLoadingRemoteConfig(false);
+      if (!remoteConfigGuard.isStale(requestId)) setLoadingRemoteConfig(false);
     }
   };
 
   const handleTailRemoteLog = async (name: string) => {
     if (!canSetupBridge) return;
+    const requestId = remoteLogsGuard.next();
     setLoadingRemoteLogs(true);
     setRemoteLogError(null);
+    setRemoteLogContent(null);
     try {
       const result = await panelBridgeApi.tailSftpLog({
         ...sftpConfig(),
         logPath: settings.panelBridgeSftpLogPath,
         name,
       });
+      if (remoteLogsGuard.isStale(requestId)) return;
       setRemoteLogContent({
         name: result.name,
         content: result.content,
@@ -2120,12 +2144,13 @@ export default function Settings() {
         bytesReturned: result.bytesReturned,
       });
     } catch (error) {
+      if (remoteLogsGuard.isStale(requestId)) return;
       setRemoteLogContent(null);
       setRemoteLogError(
         getUserErrorMessage(error, t("errors.couldNotReadLogFile")),
       );
     } finally {
-      setLoadingRemoteLogs(false);
+      if (!remoteLogsGuard.isStale(requestId)) setLoadingRemoteLogs(false);
     }
   };
 

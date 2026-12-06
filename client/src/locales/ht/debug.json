@@ -1408,6 +1408,7 @@
     "savePathCopyLabel": "Chemen sovgad"
   },
   "activityTab": {
+    "loadFailed": "Aktivite a pa t kapab chaje.",
     "title": "Jounal Aktivite",
     "description": "Vi inifye kòmand RCON, aksyon Bridge, evènman jwè, evènman sèvè, ak chanjman nan fichye",
     "filterBySourceAria": "Filtre pa sous",
@@ -1518,6 +1519,7 @@
     "newBadge": "NOUVO",
     "viewerFallbackTitle": "Aparèy pou Wè Jounal Kraze",
     "copyContentsTooltip": "Kopye kontni",
+    "previewLimit": "Se sèlman premye 100 kB yo ki parèt. Lè w kopye oswa telechaje, se pati sa a ou jwenn.",
     "downloadFileTooltip": "Telechaje fichye",
     "copiedDesc": "{{name}} kopye nan clipboard.",
     "couldNotAccessClipboard": "Pa t kapab jwenn aksè nan clipboard.",
@@ -1526,6 +1528,7 @@
     "loadFailed": "Pa t kapab chaje kontni jounal kraze a"
   },
   "performanceTab": {
+    "loadFailed": "Istwa pèfòmans lan pa t kapab chaje.",
     "showingSnapshots": "Ap montre {{count}} enstantane sou {{duration}}",
     "recordedEvery60s": "Enstantane pèfòmans anrejistre chak 60 segond.",
     "timeRangeAria": "Ranje tan",

@@ -156,7 +156,7 @@ describe("GET /api/backup/download/:name: cross-server ownership", () => {
 
   it("downloads the server's own backup normally (no false refusal)", async () => {
     const ownPath = writeBackupFile("ServerA", 1);
-    getActiveServerMock.mockResolvedValue(serverA);
+    getActiveServerMock.mockResolvedValueOnce(serverA).mockResolvedValue(serverB);
 
     const { default: backupRouter } = await import("../routes/backup.js");
     const handler = getRouteHandler(backupRouter, "/download/:name", "get");
@@ -171,5 +171,25 @@ describe("GET /api/backup/download/:name: cross-server ownership", () => {
 
     expect(res.download).toHaveBeenCalledWith(ownPath, "ServerA_2026-09-18T00-00-00-001.zip");
     expect(res.status).not.toHaveBeenCalledWith(404);
+  });
+
+  it("deletes the requested profile's upload when another profile has the same filename", async () => {
+    const name = "uploaded-world.zip";
+    serverB.zomboidDataPath = path.join(root, "second");
+    for (const server of [serverA, serverB]) {
+      const dir = path.join(server.zomboidDataPath, "backups");
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, name), server.id);
+    }
+    getActiveServerMock.mockResolvedValueOnce(serverA).mockResolvedValue(serverB);
+    const { default: backupRouter } = await import("../routes/backup.js");
+    const service = new BackupService();
+    const response = createResponse();
+    await getRouteHandler(backupRouter, "/:name", "delete")(
+      { params: { name }, app: { get: () => service } }, response,
+    );
+    expect(response.json).toHaveBeenCalledWith({ success: true });
+    expect(fs.existsSync(path.join(serverA.zomboidDataPath, "backups", name))).toBe(false);
+    expect(fs.readFileSync(path.join(serverB.zomboidDataPath, "backups", name), "utf8")).toBe("b");
   });
 });

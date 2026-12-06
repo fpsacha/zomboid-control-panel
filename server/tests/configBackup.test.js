@@ -261,6 +261,18 @@ describe("createBackupIfChanged() -- backup only when content actually differs",
     );
   });
 
+  it("creates one copy when two unattended backups run concurrently", async () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "zcp-configbackup-concurrent-"));
+    fs.writeFileSync(path.join(root, "servertest.ini"), "unchanged");
+    const results = await Promise.all([
+      createBackupIfChanged(root, "servertest.ini"),
+      createBackupIfChanged(root, "servertest.ini"),
+    ]);
+    expect(results.filter(result => result.backedUp)).toHaveLength(1);
+    expect(results).toContainEqual({ backedUp: false, reason: "unchanged" });
+    expect(fs.readdirSync(path.join(root, "backups"))).toHaveLength(1);
+  });
+
   it("live content is byte-identical to the most recent backup: skips, writes nothing new", async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "zcp-configbackup-ifchanged-"));
     const iniPath = path.join(root, "servertest.ini");

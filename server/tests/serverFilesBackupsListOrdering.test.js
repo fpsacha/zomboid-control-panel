@@ -92,7 +92,7 @@ describe("GET /backups: orders by each backup's own embedded timestamp, not fs b
     getActiveServer.mockResolvedValue({
       zomboidDataPath: path.dirname(tmpDir),
       serverConfigPath: tmpDir,
-      serverName: "TestServer",
+      serverName: "server",
     });
   });
 
@@ -118,10 +118,10 @@ describe("GET /backups: orders by each backup's own embedded timestamp, not fs b
     const statSpy = vi.spyOn(fs.promises, "stat").mockImplementation(async (p) => {
       const real = await realStat(p);
       if (String(p).endsWith(collisionName)) {
-        return { ...real, birthtime: new Date("2020-01-01T00:00:00.000Z") };
+        return { ...real, isFile: () => real.isFile(), birthtime: new Date("2020-01-01T00:00:00.000Z") };
       }
       if (String(p).endsWith(plainName)) {
-        return { ...real, birthtime: new Date("2029-01-01T00:00:00.000Z") };
+        return { ...real, isFile: () => real.isFile(), birthtime: new Date("2029-01-01T00:00:00.000Z") };
       }
       return real;
     });
@@ -154,9 +154,12 @@ describe("GET /backups: orders by each backup's own embedded timestamp, not fs b
     expect(payload.backups.map((b) => b.filename)).toEqual([newer, older]);
   });
 
-  it("falls back gracefully for a file that doesn't match the naming convention, without crashing", async () => {
+  it("lists legacy backups for this profile and skips unrecognized and other-profile files", async () => {
     const real = "server.ini.2026-09-09T22-00-00-000Z.bak";
     const foreign = "hand-placed.bak";
+    const legacy = "server.ini.2025-11-11T00-00-00.bak";
+    fs.writeFileSync(path.join(backupDir, legacy), "legacy");
+    fs.writeFileSync(path.join(backupDir, "another.ini.2025-11-11T00-00-00.bak"), "other");
     fs.writeFileSync(path.join(backupDir, real), "real");
     fs.writeFileSync(path.join(backupDir, foreign), "foreign");
 
@@ -164,7 +167,7 @@ describe("GET /backups: orders by each backup's own embedded timestamp, not fs b
 
     const payload = res.json.mock.calls[0][0];
     expect(payload.backups.map((b) => b.filename).sort()).toEqual(
-      [real, foreign].sort(),
+      [real, legacy].sort(),
     );
     // Never leaks the internal sort-key field onto the wire.
     for (const backup of payload.backups) {

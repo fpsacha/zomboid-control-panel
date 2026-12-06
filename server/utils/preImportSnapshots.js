@@ -19,17 +19,25 @@ export const DEFAULT_PRE_IMPORT_SNAPSHOTS_KEPT = 5;
  *
  * @returns {string[]} the names removed
  */
-export function prunePreImportSnapshots(exportDir, safeUsername, keep) {
-  const kept = Number.isInteger(keep) && keep >= 1 ? keep : DEFAULT_PRE_IMPORT_SNAPSHOTS_KEPT;
+export function prunePreImportSnapshots(exportDir, safeUsername, keep, currentName) {
+  const kept = Number.isInteger(keep) && keep >= 1 && keep <= 50 ? keep : DEFAULT_PRE_IMPORT_SNAPSHOTS_KEPT;
   const prefix = `${safeUsername}_pre-import_`;
   const snapshots = [];
-  for (const name of fs.readdirSync(exportDir)) {
+  for (const entry of fs.readdirSync(exportDir, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const name = entry.name;
     if (!name.startsWith(prefix)) continue;
     const match = SNAPSHOT_TAIL_RE.exec(name.slice(prefix.length));
     if (!match) continue;
-    snapshots.push({ name, key: match[1], suffix: match[2] ? Number(match[2]) : 1 });
+    snapshots.push({ name, key: match[1], suffix: BigInt(match[2] || 1) });
   }
-  snapshots.sort((a, b) => (a.key !== b.key ? (a.key < b.key ? 1 : -1) : b.suffix - a.suffix));
+  snapshots.sort((a, b) => {
+    if (a.name === b.name) return 0;
+    if (a.name === currentName) return -1;
+    if (b.name === currentName) return 1;
+    if (a.key !== b.key) return a.key < b.key ? 1 : -1;
+    return a.suffix === b.suffix ? 0 : a.suffix > b.suffix ? -1 : 1;
+  });
   const removed = [];
   for (const old of snapshots.slice(kept)) {
     try {

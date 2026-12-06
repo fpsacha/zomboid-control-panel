@@ -62,7 +62,7 @@ async function openModSettings(
   vi.spyOn(serverFilesApi, 'saveSandboxOption').mockResolvedValue({ persisted: true } as never)
   const sendCommand = vi.spyOn(panelBridgeApi, 'sendCommand').mockImplementation(async (action, args) => {
     if (action === 'getAllSandboxOptions') {
-      return { success: true, data: {
+      return { serverId: 'profile-A', success: true, data: {
         options: { General: [{ name: 'General.TestOption', shortName: 'TestOption',
           tableName: 'General', type: 'enum', ...option }] },
         groups: [{ name: 'General', count: 1 }], totalCount: 1, enumerated: true,
@@ -130,7 +130,7 @@ describe('Mod Settings enum rows when the labels do not cover 1..max', () => {
 
       fireEvent.click(screen.getByRole('option', { name: 'Never' }))
       await waitFor(() => expect(sendCommand).toHaveBeenCalledWith('setSandboxOption',
-        { name: 'General.TestOption', value: 1 }))
+        { name: 'General.TestOption', value: 1 }, { expectedServerId: 'profile-A' }))
     } finally {
       if (previousScroll) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', previousScroll)
       else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
@@ -169,7 +169,7 @@ describe('Mod Settings enum rows when the labels do not cover 1..max', () => {
     fireEvent.change(input, { target: { value: '1' } })
     fireEvent.blur(input)
     await waitFor(() => expect(sendCommand).toHaveBeenCalledWith('setSandboxOption',
-      { name: 'General.TestOption', value: 1 }))
+      { name: 'General.TestOption', value: 1 }, { expectedServerId: 'profile-A' }))
   })
 
   it('refuses a reset to a default that is the last choice while an old bridge runs', async () => {
@@ -228,7 +228,7 @@ describe('Mod Settings enum rows when the labels do not cover 1..max', () => {
     fireEvent.change(input, { target: { value: '1' } })
     fireEvent.blur(input)
     await waitFor(() => expect(sendCommand).toHaveBeenCalledWith('setSandboxOption',
-      { name: 'General.TestOption', value: 1 }))
+      { name: 'General.TestOption', value: 1 }, { expectedServerId: 'profile-A' }))
   })
 
   it('edits the number past the bridge label cap, with a note and no outdated-bridge callout', async () => {
@@ -248,6 +248,6 @@ describe('Mod Settings enum rows when the labels do not cover 1..max', () => {
     fireEvent.change(input, { target: { value: '60' } })
     fireEvent.blur(input)
     await waitFor(() => expect(sendCommand).toHaveBeenCalledWith('setSandboxOption',
-      { name: 'General.TestOption', value: 60 }))
+      { name: 'General.TestOption', value: 60 }, { expectedServerId: 'profile-A' }))
   })
 })

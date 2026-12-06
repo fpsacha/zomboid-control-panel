@@ -87,6 +87,16 @@ afterEach(() => {
 });
 
 describe("POST /restore/:filename -- now locked and atomic like its six siblings", () => {
+  it("does not write to a sibling profile sharing the config directory", async () => {
+    const otherFile = path.join(configDir, "OtherServer.ini");
+    const backupName = "OtherServer.ini.2026-09-10T00-00-00.bak";
+    fs.writeFileSync(otherFile, "current");
+    fs.writeFileSync(path.join(backupDir, backupName), "older");
+    const res = await postRestore(backupName);
+    expect(res.getStatusCode()).toBe(400);
+    expect(fs.readFileSync(otherFile, "utf8")).toBe("current");
+  });
+
   it("waits for a concurrent holder of the SAME live path's lock instead of writing through it", async () => {
     const targetFile = path.join(configDir, `${SERVER_NAME}.ini`);
     fs.writeFileSync(targetFile, "OLD-CONTENT");

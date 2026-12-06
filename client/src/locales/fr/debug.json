@@ -549,6 +549,10 @@
           }
         },
         "sandboxVars": {
+          "skip": {
+            "label": "Impossible de vérifier SandboxVars",
+            "message": "Le panneau ne peut pas lire SandboxVars.lua. Vérifiez le fichier et ses permissions."
+          },
           "ok": {
             "label": "SandboxVars présent",
             "message": "{{serverName}}_SandboxVars.lua est en place."
@@ -1408,6 +1412,7 @@
     "saveCount_many": "· {{count}} sauvegardes"
   },
   "activityTab": {
+    "loadFailed": "Impossible de charger l’activité.",
     "title": "Journal d'activité",
     "description": "Vue unifiée des commandes RCON, actions Bridge, événements joueurs, événements serveur et modifications de fichiers",
     "filterBySourceAria": "Filtrer par source",
@@ -1518,6 +1523,7 @@
     "newBadge": "NOUVEAU",
     "viewerFallbackTitle": "Visionneuse de journaux de plantage",
     "copyContentsTooltip": "Copier le contenu",
+    "previewLimit": "Seuls les 100 premiers ko sont affichés. La copie et le téléchargement portent sur cet aperçu.",
     "downloadFileTooltip": "Télécharger le fichier",
     "copiedDesc": "{{name}} copié dans le presse-papiers.",
     "couldNotAccessClipboard": "Impossible d'accéder au presse-papiers.",
@@ -1526,6 +1532,7 @@
     "loadFailed": "Échec du chargement du contenu du journal de plantage"
   },
   "performanceTab": {
+    "loadFailed": "Impossible de charger l’historique des performances.",
     "showingSnapshots": "Affichage de {{count}} instantanés sur {{duration}}",
     "recordedEvery60s": "Les instantanés de performance sont enregistrés toutes les 60 secondes.",
     "timeRangeAria": "Plage de temps",

@@ -103,6 +103,16 @@ describe("prunePreImportSnapshots", () => {
   });
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
+  it("keeps the current recovery copy after a clock rollback", () => {
+    const current = `Bob_pre-import_${stamp(1)}.json`;
+    const future = `Bob_pre-import_${stamp(5)}.json`;
+    fs.writeFileSync(path.join(dir, future), "{}");
+    fs.writeFileSync(path.join(dir, current), "{}");
+    fs.mkdirSync(path.join(dir, `Bob_pre-import_${stamp(6)}.json`));
+    expect(prunePreImportSnapshots(dir, "Bob", 1, current)).toEqual([future]);
+    expect(fs.existsSync(path.join(dir, current))).toBe(true);
+  });
+
   it("orders a collision copy after the plain one and leaves look-alikes alone", () => {
     const names = [
       `Bob_pre-import_${stamp(5)}.json`,

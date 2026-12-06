@@ -1393,6 +1393,7 @@
     "savePathCopyLabel": "存档路径"
   },
   "activityTab": {
+    "loadFailed": "无法加载活动记录。",
     "title": "活动日志",
     "description": "统一查看 RCON 命令、桥接操作、玩家事件、服务器事件和文件更改",
     "filterBySourceAria": "按来源筛选",
@@ -1500,6 +1501,7 @@
     "newBadge": "新",
     "viewerFallbackTitle": "崩溃日志查看器",
     "copyContentsTooltip": "复制内容",
+    "previewLimit": "仅显示前 100 kB。复制和下载的内容均为此预览。",
     "downloadFileTooltip": "下载文件",
     "copiedDesc": "{{name}} 已复制到剪贴板。",
     "couldNotAccessClipboard": "无法访问剪贴板。",
@@ -1508,6 +1510,7 @@
     "loadFailed": "加载崩溃日志内容失败"
   },
   "performanceTab": {
+    "loadFailed": "无法加载性能历史记录。",
     "showingSnapshots": "显示 {{duration}} 内的 {{count}} 个快照",
     "recordedEvery60s": "性能快照每 60 秒记录一次。",
     "timeRangeAria": "时间范围",

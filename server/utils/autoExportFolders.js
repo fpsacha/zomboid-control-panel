@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { decodeExportFolderName } from "./exportFolderName.js";
+import { decodeExportFolderName, legacyExportFolderName } from "./exportFolderName.js";
 
 // SECURITY (2026-10-20): with "auto-export on login" on, every player name
 // that joins gets a folder under <dataDir>/exports/ (one per exact name,
@@ -14,8 +14,9 @@ import { decodeExportFolderName } from "./exportFolderName.js";
 // left alone.
 export const MAX_AUTO_EXPORT_PLAYER_FOLDERS = 2000;
 
-export function isAutoExportFileName(fileName) {
-  return fileName.endsWith(".json") && !fileName.includes("_pre-import_");
+function isAutoExportFileName(fileName, prefix) {
+  if (!fileName.startsWith(prefix)) return false;
+  return /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z(?:-\d+)?\.json$/.test(fileName.slice(prefix.length));
 }
 
 /**
@@ -47,8 +48,11 @@ export function enforceAutoExportFolderCap(exportsRoot, keepFolder, max = MAX_AU
     if (count <= max) break;
     const dir = path.join(exportsRoot, name);
     try {
-      for (const fileName of fs.readdirSync(dir)) {
-        if (isAutoExportFileName(fileName)) fs.unlinkSync(path.join(dir, fileName));
+      const prefix = legacyExportFolderName(decodeExportFolderName(name)) + "_";
+      for (const file of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (file.isFile() && isAutoExportFileName(file.name, prefix)) {
+          fs.unlinkSync(path.join(dir, file.name));
+        }
       }
       if (fs.readdirSync(dir).length === 0) {
         fs.rmdirSync(dir);

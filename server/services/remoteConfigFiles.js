@@ -2,6 +2,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { createLogger } from "../utils/logger.js";
+import { writeFileAtomic } from "../utils/fileWriteQueue.js";
 import { getDataPaths } from "../utils/paths.js";
 import { withSftpSession } from "./panelBridgeSftp.js";
 
@@ -154,7 +155,21 @@ export async function findRemoteWorldSandboxSnapshot(rawConfig, serverName) {
 // failure (a lost connection, a refused read) fails the pull: taken for
 // absent, it used to delete the mirror's copy and report the file missing.
 function isNoSuchFile(error) {
-  return error?.code === "ENOENT" || error?.code === 2 || /no such file|not found|enoent/i.test(error?.message || "");
+  if (error?.code != null) return error.code === "ENOENT" || Number(error.code) === 2;
+  return /^(?:no such file(?: or directory)?|not found|enoent)(?:$|:|\s+at\s)/i.test(error?.message ?? "");
+}
+
+async function readConfigBytes(client, remotePath, size) {
+  if (!Number.isSafeInteger(size) || size < 0 || size > MAX_CONFIG_BYTES) {
+    throw new Error(`Cannot read ${path.posix.basename(remotePath)}: invalid file size or larger than the ${MAX_CONFIG_BYTES} byte limit`);
+  }
+  // The end offset is inclusive. One extra byte detects growth while still
+  // bounding the allocation, even if a file was empty at stat time.
+  const bytes = await client.get(remotePath, undefined, { readStreamOptions: { start: 0, end: size } });
+  if (!Buffer.isBuffer(bytes) || bytes.length !== size) {
+    throw new Error(`The size of ${path.posix.basename(remotePath)} changed during download. Retry the operation.`);
+  }
+  return bytes;
 }
 
 function hashFile(filePath) {
@@ -229,26 +244,8 @@ export async function pullRemoteConfigFiles(rawConfig, serverName) {
         manifest[name] = null;
         continue;
       }
-      if (Number(stats.size) > MAX_CONFIG_BYTES) {
-        throw new Error(`${name} is larger than the ${MAX_CONFIG_BYTES} byte limit`);
-      }
-      const buffer = await client.get(remotePath);
-      fs.writeFileSync(
-        localPath,
-        Buffer.isBuffer(buffer) ? buffer : Buffer.from(String(buffer ?? "")),
-        { mode: 0o600 },
-      );
-      // mode above only applies when writeFileSync CREATES localPath -- a
-      // repeat pull overwriting an already-mirrored file needs the same
-      // explicit chmodSync-after-write every other secret writer in this
-      // codebase uses, or a file that started out 0600 could stay at
-      // whatever looser mode a prior version of this code (or a manual
-      // copy) left it at.
-      try {
-        fs.chmodSync(localPath, 0o600);
-      } catch {
-        /* best-effort: Windows / network shares */
-      }
+      const bytes = await readConfigBytes(client, remotePath, stats.size);
+      writeFileAtomic(localPath, bytes, { mode: 0o600 });
       manifest[name] = hashFile(localPath);
     }
     worldSandboxSnapshot = await statWorldSandboxSnapshot(client, config, serverName);
@@ -289,7 +286,15 @@ export async function retireRemoteWorldSandboxSnapshot(rawConfig, serverName) {
       await client.rename(snapshotPath, movedTo);
     } catch (renameError) {
       if (Number(stats.size) > MAX_CONFIG_BYTES) throw renameError;
-      await client.put(await client.get(snapshotPath), movedTo);
+      const original = await readConfigBytes(client, snapshotPath, stats.size);
+      const mode = Number.isInteger(stats.mode) ? stats.mode & 0o777 : 0o600;
+      await client.put(original, movedTo, { writeStreamOptions: { flags: "wx", mode } });
+      const copy = await readConfigBytes(client, movedTo, original.length);
+      if (!original.equals(copy)) throw new Error("The retired snapshot copy failed verification. The world file was kept.");
+      const current = await client.stat(snapshotPath);
+      if (current.size !== stats.size || current.modifyTime !== stats.modifyTime) {
+        throw new Error("The world snapshot changed while being copied. The world file was kept.");
+      }
       await client.delete(snapshotPath);
     }
     return { available: true, retired: true, movedTo };
@@ -299,12 +304,40 @@ export async function retireRemoteWorldSandboxSnapshot(rawConfig, serverName) {
   return result;
 }
 
+async function replaceRemoteConfig(client, tempPath, remotePath, previousPath) {
+  try {
+    await client.posixRename(tempPath, remotePath);
+    return;
+  } catch (error) {
+    const unsupported = Number(error?.code) === 8 ||
+      /^(?:Unsupported extension|Server does not support this extended request)$/i.test(error?.message ?? "");
+    if (!unsupported) throw error;
+  }
+
+  await client.rename(remotePath, previousPath);
+  try {
+    await client.rename(tempPath, remotePath);
+  } catch (error) {
+    try {
+      await client.rename(previousPath, remotePath);
+    } catch (restoreError) {
+      log.error(`Could not restore ${remotePath}; check its previous version at ${previousPath}: ${restoreError.message}`);
+    }
+    throw error;
+  }
+  try {
+    await client.delete(previousPath);
+  } catch (error) {
+    log.warn(`Config saved; could not remove previous version at ${previousPath}: ${error.message}`);
+  }
+}
+
 /**
  * Upload every mirrored file whose contents differ from what the pull brought
  * down. Writes to a temporary name and renames into place so a dropped
  * connection cannot leave the host with a half-written config.
  */
-export async function pushRemoteConfigFiles(rawConfig, serverName, session) {
+export async function pushRemoteConfigFiles(rawConfig, serverName, session, onFilePushed) {
   const config = validateRemoteConfigTransport(rawConfig);
   const names = mirroredFileNames(serverName);
   const mirrorDir = session?.mirrorDir || getMirrorPath(config, serverName);
@@ -320,28 +353,43 @@ export async function pushRemoteConfigFiles(rawConfig, serverName, session) {
     for (const name of changed) {
       const localPath = path.join(mirrorDir, name);
       const remotePath = `${config.configPath}/${name}`;
-      const tempPath = `${remotePath}.panel-tmp`;
-      await client.put(fs.readFileSync(localPath), tempPath);
-      // posix-rename@openssh.com replaces an existing destination in one
-      // atomic step (supported by every OpenSSH server since 4.8, 2011).
-      // Plain SFTP rename cannot overwrite an existing file, which is why
-      // this used to delete the destination first and rename second -- but
-      // that leaves a real window, between the delete succeeding and the
-      // rename completing, where the remote file does not exist at all. A
-      // dropped connection or timeout in that window doesn't leave a stale
-      // config, it leaves NO config. Fall back to the old delete-then-rename
-      // sequence only if the server is old enough to lack the extension.
+      const current = await client.lstat(remotePath).catch((error) => {
+        if (isNoSuchFile(error)) return null;
+        throw error;
+      });
+      // Stat follows a link but rename replaces the link itself. In
+      // particular, a dangling link must not be mistaken for a new file.
+      if (current?.isSymbolicLink) throw new Error(`Cannot replace ${name}: the remote config file is a symbolic link. Edit its target directly.`);
+      if (current && !current.isFile) throw new Error(`${name} is not a regular file`);
+      const mode = Number.isInteger(current?.mode) ? current.mode & 0o777
+        : current || name.endsWith(".ini") ? 0o600 : 0o666;
+      const expected = manifest[name] ?? null;
+      if (Boolean(current) !== (expected !== null)) throw new Error(`${name} changed on the remote host. Reload before saving.`);
+      const bytes = fs.readFileSync(localPath);
+      if (bytes.length > MAX_CONFIG_BYTES) throw new Error(`${name} exceeds the remote config size limit`);
+      const transferId = crypto.randomUUID();
+      const tempPath = `${remotePath}.${transferId}.panel-tmp`;
       try {
-        await client.posixRename(tempPath, remotePath);
-      } catch {
-        try {
-          await client.delete(remotePath);
-        } catch {
-          // First write of a file that does not exist remotely yet.
+        await client.put(bytes, tempPath, { writeStreamOptions: { mode } });
+        if (current) {
+          const live = await readConfigBytes(client, remotePath, current.size);
+          if (crypto.createHash("sha256").update(live).digest("hex") !== expected) {
+            throw new Error(`${name} changed on the remote host. Reload before saving.`);
+          }
+          await replaceRemoteConfig(client, tempPath, remotePath, `${remotePath}.${transferId}.previous`);
+        } else {
+          // Plain SFTP rename refuses to replace a file created during upload.
+          await client.rename(tempPath, remotePath);
         }
-        await client.rename(tempPath, remotePath);
+      } catch (error) {
+        // Only this upload owns the temp name, including after a partial put.
+        try {
+          await client.delete(tempPath);
+        } catch { /* best effort after a possibly lost connection */ }
+        throw error;
       }
-      manifest[name] = hashFile(localPath);
+      onFilePushed?.(name);
+      manifest[name] = crypto.createHash("sha256").update(bytes).digest("hex");
     }
   });
   log.info(`Pushed ${changed.length} config file(s) to ${config.host}`);
@@ -387,9 +435,14 @@ export async function beginRemoteConfigSession(config, serverName, { fresh }) {
   ) {
     return lastSession;
   }
+  // A failed pull may already have replaced part of the previous mirror.
+  lastSession = null;
   const pulled = await pullRemoteConfigFiles(config, serverName);
-  lastSession = { ...pulled, serverName, transportKey };
-  return lastSession;
+  const session = { ...pulled, serverName, transportKey };
+  // A write can edit the mirror and then fail to upload. Only reuse mirrors
+  // acquired for reading, so a subsequent GET sees the actual remote state.
+  if (!fresh) lastSession = session;
+  return session;
 }
 
 export function resetRemoteConfigSession() {

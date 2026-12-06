@@ -1393,6 +1393,7 @@
     "savePathCopyLabel": "存檔路徑"
   },
   "activityTab": {
+    "loadFailed": "無法載入活動紀錄。",
     "title": "活動日誌",
     "description": "統一檢視 RCON 命令、PanelBridge 操作、玩家事件、伺服器事件和檔案變更",
     "filterBySourceAria": "按來源篩選",
@@ -1500,6 +1501,7 @@
     "newBadge": "新",
     "viewerFallbackTitle": "當機日誌檢視器",
     "copyContentsTooltip": "複製內容",
+    "previewLimit": "僅顯示前 100 kB。複製及下載的內容均為此預覽。",
     "downloadFileTooltip": "下載檔案",
     "copiedDesc": "{{name}} 已複製到剪貼簿。",
     "couldNotAccessClipboard": "無法訪問剪貼簿。",
@@ -1508,6 +1510,7 @@
     "loadFailed": "載入當機日誌內容失敗"
   },
   "performanceTab": {
+    "loadFailed": "無法載入效能歷程記錄。",
     "showingSnapshots": "顯示 {{duration}} 內的 {{count}} 個快照",
     "recordedEvery60s": "效能快照每 60 秒記錄一次。",
     "timeRangeAria": "時間範圍",

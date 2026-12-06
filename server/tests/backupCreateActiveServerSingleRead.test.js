@@ -91,7 +91,27 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("backupService.js createBackup() reads the active server exactly once", () => {
+describe("backupService operations use one active profile", () => {
+  it("keeps a bulk deletion in the original folder when the active profile changes", async () => {
+    const service = new BackupService();
+    getActiveServerMock.mockResolvedValueOnce(serverA).mockResolvedValue(serverB);
+    const name = "uploaded-world.zip";
+    const archiveA = path.join(await service.getBackupsPath(serverA, { create: true }), name);
+    const archiveB = path.join(await service.getBackupsPath(serverB, { create: true }), name);
+    fs.writeFileSync(archiveA, "world A");
+    fs.writeFileSync(archiveB, "world B");
+    const list = service.listBackups.bind(service);
+    service.listBackups = async (server) =>
+      (await list(server)).map(backup => ({ ...backup, created: "2000-01-01T00:00:00.000Z" }));
+
+    const result = await service.deleteBackupsOlderThan(1);
+
+    expect(result).toMatchObject({ success: true, deleted: 1 });
+    expect(fs.existsSync(archiveA)).toBe(false);
+    expect(fs.readFileSync(archiveB, "utf8")).toBe("world B");
+    expect(getActiveServerMock).toHaveBeenCalledTimes(1);
+  });
+
   it("does not let a concurrent active-server switch split the archive's data from its filename label", async () => {
     let calls = 0;
     getActiveServerMock.mockImplementation(async () => {

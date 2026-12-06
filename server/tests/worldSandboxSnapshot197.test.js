@@ -205,6 +205,12 @@ afterEach(() => {
 });
 
 describe("Server Config reports the world's own sandbox copy (#197)", () => {
+  it("keeps the current world's file when confirmation belongs to another profile", async () => {
+    const { status } = await call("POST", "/sandbox/world-snapshot/retire", { expectedServerId: 2 });
+    expect(status).toBe(409);
+    expect(fs.readFileSync(snapshotPath)).toEqual(SNAPSHOT);
+  });
+
   it("GET /sandbox names map_sand.bin and when it was last written", async () => {
     const mtime = new Date("2026-10-05T06:58:03.000Z");
     fs.utimesSync(snapshotPath, mtime, mtime);
@@ -212,7 +218,7 @@ describe("Server Config reports the world's own sandbox copy (#197)", () => {
     const { status, body } = await call("GET", "/sandbox");
 
     expect(status).toBe(200);
-    expect(body.worldSandboxSnapshot).toEqual({ path: snapshotPath, mtime: mtime.toISOString() });
+    expect(body.worldSandboxSnapshot).toEqual({ serverId: 1, path: snapshotPath, mtime: mtime.toISOString() });
     expect(body.sandbox.ZombieLore).toEqual({ Cognition: 3, DoorOpeningPercentage: 0 });
   });
 
@@ -260,12 +266,12 @@ describe("Server Config reports the world's own sandbox copy (#197)", () => {
 
     expect(status).toBe(200);
     expect(body.sandbox.ZombieLore).toEqual({ Cognition: 3, DoorOpeningPercentage: 0 });
-    expect(body.worldSandboxSnapshot).toEqual(REMOTE_SNAPSHOT);
-    expect((await call("GET", "/raw/sandbox")).body.worldSandboxSnapshot).toEqual(REMOTE_SNAPSHOT);
+    expect(body.worldSandboxSnapshot).toEqual({ ...REMOTE_SNAPSHOT, serverId: 1 });
+    expect((await call("GET", "/raw/sandbox")).body.worldSandboxSnapshot).toEqual({ ...REMOTE_SNAPSHOT, serverId: 1 });
     const saved = await call("PUT", "/sandbox", { sandbox: { ZombieLore: { Cognition: 2 } } });
-    expect(saved.body.worldSandboxSnapshot).toEqual(REMOTE_SNAPSHOT);
+    expect(saved.body.worldSandboxSnapshot).toEqual({ ...REMOTE_SNAPSHOT, serverId: 1 });
     const option = await call("PUT", "/sandbox-option", { name: "ZombieLore.Cognition", value: 1 });
-    expect(option.body.worldSandboxSnapshot).toEqual(REMOTE_SNAPSHOT);
+    expect(option.body.worldSandboxSnapshot).toEqual({ ...REMOTE_SNAPSHOT, serverId: 1 });
   });
 
   it("says nothing for a remote world without one", async () => {
@@ -631,6 +637,7 @@ describe("map_sand.bin for a role that can't see host folders (#197)", () => {
     expect((await call("GET", "/sandbox")).body.worldSandboxSnapshot).toEqual({
       path: "map_sand.bin",
       mtime: REMOTE_SNAPSHOT.mtime,
+      serverId: 1,
     });
   });
 });

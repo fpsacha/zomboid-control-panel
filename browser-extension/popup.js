@@ -43,6 +43,9 @@ const STORAGE_KEYS = ['panelUrl', 'username', 'password', 'rememberPassword', 'a
 // Origins (scheme://host:port) the user allowed over plain http:// although
 // they are not on their own network. One entry per origin, never a wildcard.
 const INSECURE_ORIGINS_KEY = 'insecureHttpOrigins';
+let allowedHttpOrigins = [];
+let savedIdentity = null;
+let passwordIdentity = null;
 
 function storageGet(keys) {
   return new Promise((resolve) => {
@@ -128,16 +131,25 @@ async function refreshHttpOverride() {
 
 async function setOriginAllowedOverHttp(origin, allowed) {
   const others = (await readInsecureOrigins()).filter((entry) => entry !== origin);
-  await storageSet({ [INSECURE_ORIGINS_KEY]: allowed ? [...others, origin] : others });
+  const origins = allowed ? [...others, origin] : others;
+  if (await storageSet({ [INSECURE_ORIGINS_KEY]: origins })) allowedHttpOrigins = origins;
 }
 
 async function ensurePanelPermission(panelUrl) {
-  await assertPanelUrlAllowed(panelUrl);
-  const origin = new URL(panelUrl).origin + '/*';
-  const granted = await requestOrigin(origin);
+  // Request inside the button's click handler. Firefox loses the user gesture
+  // if we wait for extension storage, and its host match patterns omit ports.
+  const check = checkPanelUrl(panelUrl, allowedHttpOrigins);
+  if (!check.ok) {
+    showHttpOverride(check);
+    throw new Error(panelUrlProblem(check));
+  }
+  const url = new URL(panelUrl);
+  const host = globalThis.location?.protocol === 'moz-extension:' ? url.hostname : url.host;
+  const granted = await requestOrigin(url.protocol + '//' + host + '/*');
   if (!granted) {
     throw new Error('Permission to contact the panel URL was not granted.');
   }
+  await assertPanelUrlAllowed(panelUrl);
 }
 
 function cookieGet(details) {
@@ -161,12 +173,26 @@ function normaliseUrl(raw) {
   return normalisePanelUrl(raw);
 }
 
-function isSendReady() {
-  return !!(
-    normaliseUrl(ui.panelUrl.value)
-    && ui.username.value.trim()
-    && (ui.password.value || true) // password isn't strictly required at this point if a token is cached
-  );
+function formIdentity() {
+  return deviceTokenKey(normaliseUrl(ui.panelUrl.value), ui.username.value);
+}
+
+function clearPreviousPassword() {
+  if (passwordIdentity && passwordIdentity !== formIdentity()) {
+    ui.password.value = '';
+    passwordIdentity = null;
+  }
+}
+
+function readForm() {
+  clearPreviousPassword();
+  if (ui.password.value) passwordIdentity = formIdentity();
+  return {
+    panelUrl: normaliseUrl(ui.panelUrl.value),
+    username: ui.username.value.trim(),
+    password: ui.password.value,
+    rememberPassword: ui.rememberPassword.checked,
+  };
 }
 
 function refreshSendButton(hasToken) {
@@ -197,19 +223,20 @@ async function loadSettings() {
   // Only restore the password field if the user previously asked us to.
   ui.rememberPassword.checked = !!stored.rememberPassword;
   ui.password.value = stored.rememberPassword ? (stored.password || '') : '';
+  savedIdentity = stored.panelUrl && stored.username ? formIdentity() : null;
+  passwordIdentity = ui.password.value ? savedIdentity : null;
   refreshSendButton(!!cachedAccessToken(stored, normaliseUrl(stored.panelUrl), stored.username));
 }
 
-async function saveSettings(silent = false) {
-  const panelUrl = normaliseUrl(ui.panelUrl.value);
-  const remember = !!ui.rememberPassword.checked;
+async function saveSettings(silent = false, settings = readForm()) {
+  const { panelUrl, username, rememberPassword, password } = settings;
   const items = {
     panelUrl,
-    username: ui.username.value.trim(),
-    rememberPassword: remember,
+    username,
+    rememberPassword,
   };
-  if (remember) {
-    items.password = ui.password.value;
+  if (rememberPassword) {
+    items.password = password;
   }
   // Another panel or account: the cached token is not for it.
   const before = await storageGet(STORAGE_KEYS);
@@ -217,11 +244,12 @@ async function saveSettings(silent = false) {
     await storageRemove(['accessToken', 'accessTokenFor']);
   }
   await storageSet(items);
-  if (!remember) {
+  if (!rememberPassword) {
     // Make sure no stale password lingers in storage.
     await storageRemove(['password']);
   }
-  ui.panelUrl.value = panelUrl;
+  savedIdentity = panelUrl && username ? deviceTokenKey(panelUrl, username) : null;
+  if (normaliseUrl(ui.panelUrl.value) === panelUrl) ui.panelUrl.value = panelUrl;
   await refreshHttpOverride();
   if (!silent) {
     const check = panelUrl ? checkPanelUrl(panelUrl, await readInsecureOrigins()) : { ok: true };
@@ -462,12 +490,12 @@ let signInAgainAllowedFor = null;
 async function doTest() {
   setStatus(ui.setupStatus, 'Testing login…', 'info');
   try {
-    const panelUrl = normaliseUrl(ui.panelUrl.value);
+    const settings = readForm();
+    const { panelUrl, username, password } = settings;
     if (!panelUrl) throw new Error('Panel URL is required');
-    if (!ui.username.value.trim()) throw new Error('Username is required');
-    if (!ui.password.value) throw new Error('Password is required');
+    if (!username) throw new Error('Username is required');
+    if (!password) throw new Error('Password is required');
     await ensurePanelPermission(panelUrl);
-    const username = ui.username.value.trim();
     const target = deviceTokenKey(panelUrl, username);
     if (signInAgainAllowedFor !== target) {
       try {
@@ -481,11 +509,16 @@ async function doTest() {
       }
     }
     signInAgainAllowedFor = null;
-    const token = await loginToPanel(panelUrl, username, ui.password.value, { replacePanelKey: true });
-    await saveSettings(true);
+    const token = await loginToPanel(panelUrl, username, password, { replacePanelKey: true });
+    if (formIdentity() !== target || ui.password.value !== password) {
+      setStatus(ui.setupStatus, 'Login succeeded for ' + username + ' at ' + panelUrl + '. Click Test login to check your edits.');
+      return;
+    }
+    settings.rememberPassword = settings.rememberPassword && ui.rememberPassword.checked;
+    await saveSettings(true, settings);
     await rememberAccessToken(panelUrl, username, token);
     setStatus(ui.setupStatus, 'Login OK — settings saved.', 'success');
-    refreshSendButton(true);
+    await refreshSendButtonFromStorage();
   } catch (err) {
     setStatus(ui.setupStatus, err.message, 'error');
   }
@@ -495,14 +528,15 @@ async function doSend() {
   ui.sendBtn.disabled = true;
   setStatus(ui.sendStatus, 'Reading Steam cookies…', 'info');
   try {
-    const stored = await storageGet(STORAGE_KEYS);
-    const panelUrl = normaliseUrl(stored.panelUrl || ui.panelUrl.value);
-    const username = (stored.username || ui.username.value || '').trim();
-    const password = ui.password.value || stored.password || '';
+    const { panelUrl, username, password } = readForm();
     if (!panelUrl || !username) {
       throw new Error('Configure Panel URL + username first.');
     }
+    if (savedIdentity && savedIdentity !== deviceTokenKey(panelUrl, username)) {
+      throw new Error('Panel URL or username changed. Click Save or Test login before sending.');
+    }
     await ensurePanelPermission(panelUrl);
+    const stored = await storageGet(STORAGE_KEYS);
     // Before the cookies, a cached token or a remembered password go out.
     await confirmPanelIdentity(panelUrl, username);
 
@@ -532,12 +566,13 @@ async function doSend() {
   } catch (err) {
     setStatus(ui.sendStatus, err.message, 'error');
   } finally {
-    ui.sendBtn.disabled = false;
+    await refreshSendButtonFromStorage();
   }
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
   await loadSettings();
+  allowedHttpOrigins = await readInsecureOrigins();
   await refreshHttpOverride();
   ui.saveBtn.addEventListener('click', () => saveSettings());
   ui.testBtn.addEventListener('click', doTest);
@@ -545,6 +580,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Re-enable the send button live as the user types — beats showing a
   // confusing "Configure …" error after they click.
   const refresh = refreshSendButtonFromStorage;
+  ui.panelUrl.addEventListener('input', clearPreviousPassword);
+  ui.username.addEventListener('input', clearPreviousPassword);
+  ui.password.addEventListener('input', () => { passwordIdentity = formIdentity(); });
   ui.panelUrl.addEventListener('input', refresh);
   ui.panelUrl.addEventListener('input', refreshHttpOverride);
   ui.allowHttp.addEventListener('change', async () => {

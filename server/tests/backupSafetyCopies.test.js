@@ -113,6 +113,8 @@ describe("safety copy names", () => {
 
   it("is told apart from an ordinary backup by name alone", () => {
     expect(isSafetyBackupName(`pre-wipe-${SERVER_NAME}_${stamp(1)}.zip`)).toBe(true);
+    expect(isSafetyBackupName(`pre-wipe-${SERVER_NAME}_${stamp(1)}.ZIP`)).toBe(true);
+    expect(attributeBackupFilename(`${SERVER_NAME}_${stamp(1)}.ZiP`, [SERVER_NAME])).toBe(SERVER_NAME);
     expect(isSafetyBackupName(`pre-restore-${SERVER_NAME}_${stamp(1)}-2.zip`)).toBe(true);
     expect(isSafetyBackupName(`${SERVER_NAME}_${stamp(1)}.zip`)).toBe(false);
     expect(isSafetyBackupName("uploaded-pre-wipe-x.zip")).toBe(false);

@@ -1728,8 +1728,7 @@ rconService.on("connected", async () => {
     log.info("RCON connected - checking PanelBridge...");
     rconConnectedAt = Date.now();
     // Whoever is online at reconnect was not necessarily a new arrival.
-    lastPlayerList = [];
-    playerBaselineReady = false;
+    resetPlayerPollingBaseline();
     await tryStartPanelBridge("rcon-connected");
   } catch (err) {
     log.debug(`RCON-connected PanelBridge check failed: ${err.message}`);
@@ -1821,6 +1820,46 @@ panelBridge.on("modStatus", (status) => {
 // leaving: the first status read after a panel/bridge restart or a server
 // switch lists everyone already online, and stop() closes their sessions.
 // Neither is announced to Discord or queued for auto-export.
+const pendingLoginExports = new Map();
+
+function cancelLoginExport(username) {
+  const job = pendingLoginExports.get(username);
+  if (!job) return;
+  clearTimeout(job.timer);
+  pendingLoginExports.delete(username);
+}
+
+async function queueLoginExport(username, source) {
+  cancelLoginExport(username);
+  const job = { source, timer: null };
+  pendingLoginExports.set(username, job);
+  const isCurrent = () => pendingLoginExports.get(username) === job;
+  try {
+    const enabled = await getSetting("autoExportOnLogin");
+    if (!isCurrent()) return;
+    if (enabled !== true && enabled !== "true") {
+      pendingLoginExports.delete(username);
+      return;
+    }
+    job.timer = setTimeout(async () => {
+      try {
+        const stillEnabled = await getSetting("autoExportOnLogin");
+        if (isCurrent() && (stillEnabled === true || stillEnabled === "true")) {
+          await autoExportPlayer(username, isCurrent);
+        }
+      } catch (error) {
+        log.debug(`Login export skipped: ${error.message}`);
+      } finally {
+        if (isCurrent()) pendingLoginExports.delete(username);
+      }
+    }, 10000);
+    job.timer.unref?.();
+  } catch (error) {
+    if (isCurrent()) pendingLoginExports.delete(username);
+    log.debug(`Login export skipped: ${error.message}`);
+  }
+}
+
 panelBridge.on("playerConnect", (playerName, { silent = false } = {}) => {
   if (silent) return;
   discordBot
@@ -1828,16 +1867,11 @@ panelBridge.on("playerConnect", (playerName, { silent = false } = {}) => {
     .catch((err) =>
       log.debug(`Discord playerJoin notification failed: ${err.message}`),
     );
-  getSetting("autoExportOnLogin")
-    .then((autoExport) => {
-      if (autoExport === true || autoExport === "true") {
-        setTimeout(() => autoExportPlayer(playerName), 10000);
-      }
-    })
-    .catch(() => {});
+  void queueLoginExport(playerName, "bridge");
 });
 
 panelBridge.on("playerDisconnect", (playerName, { silent = false } = {}) => {
+  cancelLoginExport(playerName);
   if (silent) return;
   discordBot
     .sendEventNotification("playerLeave", { player: playerName })
@@ -1857,7 +1891,10 @@ startLeaderboardSampler(panelBridge);
 app.set("rconService", rconService);
 app.set("serverManager", serverManager);
 app.set("resyncPanelBridgeForActiveServer", resyncPanelBridgeForActiveServer);
-app.set("resetPlayerPollingBaseline", resetPlayerPollingBaseline);
+app.set("resetPlayerPollingBaseline", () => {
+  for (const name of pendingLoginExports.keys()) cancelLoginExport(name);
+  resetPlayerPollingBaseline();
+});
 app.set("resetStatusWatchdogBaseline", resetStatusWatchdogBaseline);
 app.set("dockerClient", dockerClient);
 app.set("modChecker", modChecker);
@@ -3237,18 +3274,27 @@ io.on("connection", (socket) => {
   // since that content is gated rcon.execute everywhere else it's exposed
   // (see /rcon/history's own header comment) and diagnostics.manage is a
   // different, broader capability that never mentions RCON at all.
+  let logSubscriptionVersion = 0;
   socket.on("subscribe:logs", async () => {
+    const version = ++logSubscriptionVersion;
     if (!(await socketHasCapability(socket, CAPABILITY_ROOMS.logs))) return;
-    socket.join("logs");
+    if (socket.connected && version === logSubscriptionVersion) socket.join("logs");
+  });
+  socket.on("unsubscribe:logs", () => {
+    ++logSubscriptionVersion;
+    socket.leave("logs");
   });
 
   // Subscribe to performance snapshots. Mirrors POST
   // /api/debug/performance-snapshot (debug.js), also diagnostics.manage.
+  let perfSubscriptionVersion = 0;
   socket.on("subscribe:perf", async () => {
+    const version = ++perfSubscriptionVersion;
     if (!(await socketHasCapability(socket, CAPABILITY_ROOMS.perf))) return;
-    socket.join("perf");
+    if (socket.connected && version === perfSubscriptionVersion) socket.join("perf");
   });
   socket.on("unsubscribe:perf", () => {
+    ++perfSubscriptionVersion;
     socket.leave("perf");
   });
 
@@ -3301,14 +3347,15 @@ onSessionRevoked(evictRevokedSockets);
 
 // Stream logs to Socket.IO clients
 onLog((logEntry) => {
-  addLogToBuffer(logEntry.level, logEntry.message, logEntry.source);
-  io.to("logs").emit("log:entry", logEntry);
+  const entry = addLogToBuffer(logEntry.level, logEntry.message, logEntry.source);
+  io.to("logs").emit("log:entry", entry);
 });
 
 // ============================================
 // Auto-export player data on login
 // ============================================
 import { getDataPaths } from "./utils/paths.js";
+import { writePlayerExport } from "./utils/writePlayerExport.js";
 import { encodeExportFolderName, legacyExportFolderName } from "./utils/exportFolderName.js";
 import {
   enforceAutoExportFolderCap,
@@ -3318,7 +3365,7 @@ import {
 // Exported so tests can call it directly against real fs/database state
 // without needing a live PanelBridge mod connection -- see
 // server/tests/autoExportPlayerCollision.test.js.
-export async function autoExportPlayer(username) {
+export async function autoExportPlayer(username, isCurrent = () => true) {
   try {
     if (!panelBridge.isRunning || !panelBridge.isModConnected()) {
       log.debug(
@@ -3329,6 +3376,7 @@ export async function autoExportPlayer(username) {
     const result = await panelBridge.sendCommand("exportPlayerData", {
       username,
     });
+    if (!isCurrent()) return;
     if (!result || !result.success) {
       log.warn(
         `Auto-export failed for ${username}: ${result?.error || "unknown error"}`,
@@ -3344,6 +3392,9 @@ export async function autoExportPlayer(username) {
       log.warn(`Auto-export skipped for ${username}: the name can't be used as an export folder`);
       return;
     }
+    const configuredLimit = Number(await getSetting("autoExportMaxPerPlayer").catch(() => null));
+    const maxExports = Number.isInteger(configuredLimit) && configuredLimit >= 1 && configuredLimit <= 50 ? configuredLimit : 3;
+    if (!isCurrent()) return;
     const { dataDir } = getDataPaths();
     const exportsRoot = path.join(dataDir, "exports");
     const exportDir = path.join(exportsRoot, exportFolder);
@@ -3363,11 +3414,7 @@ export async function autoExportPlayer(username) {
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
     const safeUsername = legacyExportFolderName(username);
     const exportBaseName = `${safeUsername}_${timestamp}`;
-    let exportPath = path.join(exportDir, `${exportBaseName}.json`);
-    for (let collision = 2; fs.existsSync(exportPath); collision++) {
-      exportPath = path.join(exportDir, `${exportBaseName}-${collision}.json`);
-    }
-    fs.writeFileSync(exportPath, JSON.stringify(result.data || result, null, 2));
+    const exportPath = writePlayerExport(exportDir, exportBaseName, result.data || result);
 
     // Rotate — keep only the last N exports. Same (timestampKey,
     // collisionSuffix)-parsing sort as database/init.js's
@@ -3381,22 +3428,26 @@ export async function autoExportPlayer(username) {
     // every "Bob_2026-..." ('p' > '2'), so after a few imports each login's
     // export was deleted in the same pass that wrote it, and recovery copies
     // were deleted as if they were old auto-exports.
-    const maxExports = Number(await getSetting("autoExportMaxPerPlayer")) || 3;
     const autoExportFileName = new RegExp(
       `^${safeUsername.replace(/[^a-zA-Z0-9_]/g, "\\$&")}_(\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z)(?:-(\\d+))?\\.json$`,
     );
+    const currentName = path.basename(exportPath);
     const files = fs
-      .readdirSync(exportDir)
-      .map((name) => {
+      .readdirSync(exportDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map(({ name }) => {
         const match = name.match(autoExportFileName);
         return match
-          ? { name, key: match[1], suffix: match[2] ? parseInt(match[2], 10) : 1 }
+          ? { name, key: match[1], suffix: BigInt(match[2] || 1) }
           : null;
       })
       .filter(Boolean)
       .sort((a, b) => {
+        if (a.name === b.name) return 0;
+        if (a.name === currentName) return -1;
+        if (b.name === currentName) return 1;
         if (a.key !== b.key) return a.key < b.key ? 1 : -1; // newest first
-        return b.suffix - a.suffix; // higher collision suffix = created later
+        return a.suffix === b.suffix ? 0 : a.suffix > b.suffix ? -1 : 1;
       })
       .map((c) => c.name);
 
@@ -3434,6 +3485,8 @@ let playerBaselineReady = false;
 // The names last shown from an ambiguous player list, or null.
 let lastAmbiguousPlayerNames = null;
 let playerPollingInterval = null;
+let playerPollingGeneration = 0;
+let pendingPlayerPoll = null;
 let rconConnectedAt = 0; // timestamp of last RCON connect — used for grace period
 
 // continuous-bug-hunt round 21 (other per-server data kept in one global
@@ -3449,6 +3502,10 @@ let rconConnectedAt = 0; // timestamp of last RCON connect — used for grace pe
 // via the same req.app.get(...) pattern that function already uses for
 // LogTailer/PanelBridge -- registered right below, next to the function.
 function resetPlayerPollingBaseline() {
+  for (const [name, job] of pendingLoginExports) {
+    if (job.source === "rcon") cancelLoginExport(name);
+  }
+  ++playerPollingGeneration;
   lastPlayerList = [];
   playerBaselineReady = false;
   lastAmbiguousPlayerNames = null;
@@ -3462,6 +3519,9 @@ export function startPlayerPolling() {
   resetPlayerPollingBaseline();
 
   playerPollingInterval = setInterval(async () => {
+    const generation = playerPollingGeneration;
+    if (pendingPlayerPoll === generation) return;
+    pendingPlayerPoll = generation;
     try {
       // Only poll if RCON is connected
       if (!rconService.connected) {
@@ -3475,6 +3535,7 @@ export function startPlayerPolling() {
       }
 
       const result = await rconService.getPlayers();
+      if (generation !== playerPollingGeneration || !rconService.connected) return;
       if (result.success && result.players) {
         // SECURITY (audit R1-24): an ambiguous list (rcon.js
         // parsePlayersReply()) has entries that are pieces of one player's
@@ -3498,18 +3559,14 @@ export function startPlayerPolling() {
         playerBaselineReady = true;
 
         // Check if player list has changed
-        const currentNames = result.players
-          .map((p) => p.name)
-          .sort()
-          .join(",");
-        const lastNames = lastPlayerList
-          .map((p) => p.name)
-          .sort()
-          .join(",");
+        const currentNames = result.players.map((p) => p.name).sort();
+        const lastNames = lastPlayerList.map((p) => p.name).sort();
+        const rosterChanged = currentNames.length !== lastNames.length ||
+          currentNames.some((name, index) => name !== lastNames[index]);
 
         // After an ambiguous list, the pages are shown the real one again
         // even when nobody joined or left meanwhile.
-        if (currentNames !== lastNames || wasAmbiguous) {
+        if (rosterChanged || wasAmbiguous) {
           // Detect joins and leaves before updating the baseline
           const currentSet = new Set(result.players.map((p) => p.name));
           const lastSet = new Set(lastPlayerList.map((p) => p.name));
@@ -3549,20 +3606,18 @@ export function startPlayerPolling() {
                 );
             }
 
-            // Auto-export character data on login (if enabled)
-            const autoExport = await getSetting("autoExportOnLogin");
-            if (autoExport === true || autoExport === "true") {
-              for (const p of joined) {
-                // Delay slightly — player needs to fully load before export works
-                setTimeout(() => autoExportPlayer(p.name), 10000);
-              }
+            for (const player of left) {
+              if (pendingLoginExports.get(player.name)?.source === "rcon") cancelLoginExport(player.name);
             }
+            for (const player of joined) void queueLoginExport(player.name, "rcon");
           }
         }
       }
     } catch (error) {
       // Silently ignore polling errors to avoid log spam
       log.debug(`Player polling error: ${error.message}`);
+    } finally {
+      if (pendingPlayerPoll === generation) pendingPlayerPoll = null;
     }
   }, 5000);
   // Matches perfPollingInterval/statusWatchdogInterval below \u2014 don't let this
@@ -3573,6 +3628,7 @@ export function startPlayerPolling() {
 }
 
 export function stopPlayerPolling() {
+  resetPlayerPollingBaseline();
   if (playerPollingInterval) {
     clearInterval(playerPollingInterval);
     playerPollingInterval = null;
@@ -3752,7 +3808,7 @@ async function startPerfPolling() {
       // migration -- getPerformanceHistory() (below) can now filter by it,
       // and pre-fix legacy rows (serverId undefined) are treated as
       // "unknown, don't exclude" rather than silently disappearing.
-      const activeServerForSnapshot = await getActiveServer().catch(() => null);
+      const activeServerForSnapshot = await getActiveServer();
 
       const snapshot = {
         serverId: activeServerForSnapshot?.id ?? null,
@@ -3807,13 +3863,13 @@ async function startPerfPolling() {
         serverRunning: Boolean(await getObservedServerRunning()),
       };
 
-      await recordPerformanceSnapshot(snapshot);
+      const recorded = await recordPerformanceSnapshot(snapshot);
 
       // Broadcast to clients subscribed to the perf room only. This used to
       // also emit to "logs" — anyone subscribed to the log stream got perf
       // spam they never asked for, for no reason (unrelated rooms, no
       // shared subscribers by design).
-      io.to("perf").emit("perf:snapshot", snapshot);
+      io.to("perf").emit("perf:snapshot", recorded);
     } catch (err) {
       log.debug(`Perf snapshot failed: ${err.message}`);
     }

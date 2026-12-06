@@ -51,6 +51,40 @@ describe("POST /character/import: player log", () => {
     bridge.isRunning = false;
   });
 
+  it("refuses a second import for the same target while the first is pending", async () => {
+    let release;
+    let started;
+    const entered = new Promise((resolve) => { started = resolve; });
+    bridgeAnswers(() => new Promise((resolve) => { release = resolve; started(); }));
+    const first = runImport({ username: "Vet", data: { perks: {} } });
+    await entered;
+    let second;
+    try {
+      second = await runImport({ username: "vet", data: { perks: {} } });
+    } finally {
+      release({ success: true });
+      await first;
+    }
+    expect(second.status).toHaveBeenCalledWith(409);
+  });
+
+  it("skips snapshot and import when no restorable section is selected", async () => {
+    bridgeAnswers(async () => ({ success: true }));
+    for (const input of [{ data: { traits: ["Strong"] } }, { data: { perks: {} }, options: { restorePerks: false } }]) {
+      const res = await runImport({ username: "Vet", ...input });
+      expect(res.status).toHaveBeenCalledWith(400);
+    }
+    expect(bridge.sendCommand).not.toHaveBeenCalled();
+  });
+
+  it("does not import after an empty recovery response", async () => {
+    bridge.isRunning = true;
+    const command = vi.spyOn(bridge, "sendCommand").mockResolvedValue({ success: true, data: {} });
+    const res = await runImport({ username: "Vet", data: { perks: {} } });
+    expect(res.status).toHaveBeenCalledWith(502);
+    expect(command).toHaveBeenCalledTimes(1);
+  });
+
   it("logs an import with what the bridge restored", async () => {
     bridgeAnswers(async () => ({ success: true, data: { message: "Player data imported", restored: { perks: 8, items: 40 } } }));
     const res = await runImport({ username: "Vet", data: { perks: { Woodwork: { level: 8 } } } });

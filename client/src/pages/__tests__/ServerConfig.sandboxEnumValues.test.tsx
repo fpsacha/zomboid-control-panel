@@ -42,7 +42,7 @@ describe('Mod Settings enum values', () => {
         settings: { PVP: 'false' }, path: '/test', serverName: 'test',
       } as never)
       const sendCommand = vi.spyOn(panelBridgeApi, 'sendCommand')
-      sendCommand.mockResolvedValueOnce({ success: true, data: {
+      sendCommand.mockResolvedValueOnce({ serverId: 'profile-A', success: true, data: {
         options: { General: [{ name: 'General.TestOption', shortName: 'TestOption',
           tableName: 'General', type: 'enum', value: 2, selectedIndex: 2,
           enumValues: ['Never', 'Instant', 'Delayed'] }] },
@@ -63,7 +63,7 @@ describe('Mod Settings enum values', () => {
       fireEvent.keyDown(select, { key: 'ArrowDown' })
       fireEvent.click(await screen.findByRole('option', { name: 'Delayed' }))
       await waitFor(() => expect(sendCommand).toHaveBeenCalledWith('setSandboxOption',
-        { name: 'General.TestOption', value: 3 }))
+        { name: 'General.TestOption', value: 3 }, { expectedServerId: 'profile-A' }))
       expect(select).toHaveTextContent('Delayed')
     } finally {
       if (previousScroll) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', previousScroll)

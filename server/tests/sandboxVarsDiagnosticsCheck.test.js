@@ -36,6 +36,12 @@ describe("buildSandboxVarsCheck() (server.sandboxCorrupt / server.sandboxVars)",
     expect(check).toEqual(expect.objectContaining({ id: "server.sandboxVars", status: "warn" }));
   });
 
+  it("does not offer creation or repair when the configured file cannot be read", async () => {
+    fs.mkdirSync(sbxPath);
+    const check = await buildSandboxVarsCheck("MyServer", sbxPath);
+    expect(check).toMatchObject({ id: "server.sandboxVars", status: "skip" });
+  });
+
   it("fails the #197 corruption, with the parser's reason", async () => {
     fs.writeFileSync(
       sbxPath,

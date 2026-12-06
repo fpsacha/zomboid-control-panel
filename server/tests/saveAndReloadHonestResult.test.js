@@ -66,6 +66,17 @@ function postSaveAndReload(rconService) {
 }
 
 describe("serverFiles.js POST /save-and-reload: the response must reflect what RCON actually reported", () => {
+  it("refuses a reload for a different profile before contacting RCON", async () => {
+    const getService = vi.fn();
+    const res = await runRoute("/save-and-reload", "post", {
+      activeServerContext: { activeServer: { id: 2 } },
+      query: { expectedProfile: JSON.stringify(1) },
+      app: { get: getService },
+    });
+    expect(res.getStatusCode()).toBe(409);
+    expect(getService).not.toHaveBeenCalled();
+  });
+
   it("reports success:false and the real error when RCON's reloadoptions call itself failed", async () => {
     const res = await postSaveAndReload({
       isConnected: () => true,
