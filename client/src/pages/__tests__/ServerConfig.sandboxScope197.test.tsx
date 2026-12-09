@@ -27,9 +27,12 @@ vi.mock('@/components/ui/use-toast', () => ({
   useToast: () => ({ toast: vi.fn(), dismiss: vi.fn(), toasts: [] }),
 }))
 
-vi.mock('@/contexts/SocketContext', () => ({
-  useSocket: () => ({ on: () => {}, off: () => {} }),
-}))
+vi.mock('@/contexts/SocketContext', () => {
+  // One object for every render, like the real context: a new one per render
+  // restarts every effect that depends on the socket.
+  const socket = { on: () => {}, off: () => {} }
+  return { useSocket: () => socket }
+})
 
 const getResolvedActive = vi.spyOn(serversApi, 'getResolvedActive')
 const getActive = vi.spyOn(serversApi, 'getActive')

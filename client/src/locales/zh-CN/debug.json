@@ -544,6 +544,10 @@
           }
         },
         "sandboxVars": {
+          "skip": {
+            "label": "无法检查 SandboxVars",
+            "message": "面板无法读取 SandboxVars.lua。请检查该文件及其权限。"
+          },
           "ok": {
             "label": "SandboxVars 已就绪",
             "message": "{{serverName}}_SandboxVars.lua 已就绪。"

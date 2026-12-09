@@ -7,6 +7,9 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 
 ## [Unreleased]
 
+### Fixed
+- The Diagnostics "SandboxVars could not be checked" result is translated in every language.
+
 ## [2026.12.1] - 2026-12-06
 
 ### Fixed
