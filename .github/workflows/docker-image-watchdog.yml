@@ -30,19 +30,23 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/zomboid-panel"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
           missing=""
-          for t in "$version" latest; do
+          for t in "$version" latest "aio-$version"; do
             docker buildx imagetools inspect "$image:$t" >/dev/null 2>&1 || missing="$missing $t"
           done
           if [ -z "$missing" ]; then
             echo "Image tags for $tag present."
             exit 0
           fi
+          # A release minutes old is still being built.
+          age=$(( $(date +%s) - $(date -d "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json createdAt --jq .createdAt)" +%s) ))
+          if [ "$age" -lt 1800 ]; then echo "Release is $age s old; missing:$missing"; exit 0; fi
           # A build for this tag still running is not a gap yet.
-          running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow docker-publish.yml --branch "$tag" --json status --jq '[.[]|select(.status!="completed")]|length')"
+          running="$(gh run list --repo "$GITHUB_REPOSITORY" --branch "$tag" --json status --jq '[.[]|select(.status!="completed")]|length')"
           if [ "$running" != "0" ]; then
             echo "Build for $tag is still running; missing:$missing"
             exit 0
           fi
           echo "::error::Release $tag has no Docker image tag(s):$missing. Rebuilding."
           gh workflow run docker-publish.yml --repo "$GITHUB_REPOSITORY" --ref "$tag"
+          gh workflow run docker-aio-build.yml --repo "$GITHUB_REPOSITORY" --ref "$tag"
           exit 1
