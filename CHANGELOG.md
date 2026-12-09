@@ -7,6 +7,9 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 
 ## [Unreleased]
 
+### Fixed
+The Docker image of a release tag is now published even before its GitHub release exists (v2026.12.1 was missing from ghcr.io).
+
 ## [2026.12.1] - 2026-12-06
 
 ### Fixed

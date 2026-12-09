@@ -83,7 +83,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          release_target="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${GITHUB_REF_NAME}" --jq '.target_commitish' 2>/dev/null || true)"
+          # No release yet (the artifacts workflow creates it later) is fine. A
+          # failed lookup must not count as a value: newer gh prints the 404 body
+          # on stdout, which once failed the v2026.12.1 image build.
+          release_target=""
+          if release_json="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${GITHUB_REF_NAME}" 2>/dev/null)"; then
+            release_target="$(jq -r '.target_commitish // empty' <<<"$release_json")"
+          fi
           if [ -n "$release_target" ]; then
             release_target_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${release_target}" --jq '.sha')"
             if [ "$release_target_sha" != "$GITHUB_SHA" ]; then
