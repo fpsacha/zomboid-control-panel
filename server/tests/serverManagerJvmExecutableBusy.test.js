@@ -76,7 +76,11 @@ async function waitUntil(predicate, { timeoutMs = 3000, intervalMs = 50 } = {}) 
       // the script file itself is never ETXTBSY-protected -- only /bin/sh
       // would be. Copying a real binary (coreutils' sleep) and exec'ing it
       // directly reproduces the actual condition java.exe hits.
-      fs.copyFileSync("/bin/sleep", javaPath);
+      // A copy of the shell, kept running by `sleep N; :` (the trailing `:`
+      // stops it exec-ing sleep in its place). Not a copy of /bin/sleep:
+      // Ubuntu 26.04's coreutils are one multi-call binary that picks the tool
+      // from its own file name, so a copy named "java" exited at once.
+      fs.copyFileSync("/bin/sh", javaPath);
       fs.chmodSync(javaPath, 0o755);
     });
 
@@ -94,7 +98,7 @@ async function waitUntil(predicate, { timeoutMs = 3000, intervalMs = 50 } = {}) 
 
     it("reports busy while the binary is genuinely being executed", async () => {
       const { spawn } = await import("child_process");
-      child = spawn(javaPath, ["30"], { stdio: "ignore" });
+      child = spawn(javaPath, ["-c", "sleep 30; :"], { stdio: "ignore" });
       await new Promise((resolve, reject) => {
         child.once("spawn", resolve);
         child.once("error", reject);
@@ -108,7 +112,7 @@ async function waitUntil(predicate, { timeoutMs = 3000, intervalMs = 50 } = {}) 
 
     it("clears once the process actually exits", async () => {
       const { spawn } = await import("child_process");
-      child = spawn(javaPath, ["30"], { stdio: "ignore" });
+      child = spawn(javaPath, ["-c", "sleep 30; :"], { stdio: "ignore" });
       await new Promise((resolve, reject) => {
         child.once("spawn", resolve);
         child.once("error", reject);
@@ -160,7 +164,7 @@ async function waitUntil(predicate, { timeoutMs = 3000, intervalMs = 50 } = {}) 
     // after waiting is not evidence of anything wrong.
     it("startServer() proceeds (never throws the busy error) if the shared install's JVM binary stays busy the whole bounded wait -- that busy-ness may belong to an unrelated sibling server", async () => {
       const { spawn } = await import("child_process");
-      child = spawn(javaPath, ["30"], { stdio: "ignore" });
+      child = spawn(javaPath, ["-c", "sleep 30; :"], { stdio: "ignore" });
       await new Promise((resolve, reject) => {
         child.once("spawn", resolve);
         child.once("error", reject);
@@ -194,7 +198,7 @@ async function waitUntil(predicate, { timeoutMs = 3000, intervalMs = 50 } = {}) 
     // entirely); after it, elapsedMs is close to the full 3000ms bound.
     it("startServer({skipRunningCheck: true}) ALSO waits for the busy binary to clear -- this is the flag scheduler.js's performRestart() actually uses", async () => {
       const { spawn } = await import("child_process");
-      child = spawn(javaPath, ["30"], { stdio: "ignore" });
+      child = spawn(javaPath, ["-c", "sleep 30; :"], { stdio: "ignore" });
       await new Promise((resolve, reject) => {
         child.once("spawn", resolve);
         child.once("error", reject);
@@ -210,7 +214,7 @@ async function waitUntil(predicate, { timeoutMs = 3000, intervalMs = 50 } = {}) 
       const start = Date.now();
       await expect(
         manager.startServer({ skipRunningCheck: true }),
-      ).rejects.toThrow(/startup script not found/);
+      ).rejects.toThrow(/is missing from/);
       const elapsedMs = Date.now() - start;
 
       expect(elapsedMs).toBeGreaterThanOrEqual(2500);
@@ -218,7 +222,7 @@ async function waitUntil(predicate, { timeoutMs = 3000, intervalMs = 50 } = {}) 
 
     it("startServer() stops waiting as soon as the binary frees, rather than always sleeping the full bound", async () => {
       const { spawn } = await import("child_process");
-      child = spawn(javaPath, ["1"], { stdio: "ignore" }); // exits after ~1s
+      child = spawn(javaPath, ["-c", "sleep 1; :"], { stdio: "ignore" }); // exits after ~1s
       await new Promise((resolve, reject) => {
         child.once("spawn", resolve);
         child.once("error", reject);
@@ -256,7 +260,7 @@ async function waitUntil(predicate, { timeoutMs = 3000, intervalMs = 50 } = {}) 
       const sleepSpy = vi.spyOn(manager, "sleep");
       await expect(
         manager.startServer({ skipRunningCheck: false }),
-      ).rejects.toThrow(/startup script not found/);
+      ).rejects.toThrow(/is missing from/);
 
       const sleepCalls = sleepSpy.mock.calls;
       expect(sleepCalls.length).toBeGreaterThan(1);
