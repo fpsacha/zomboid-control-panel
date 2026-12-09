@@ -109,7 +109,8 @@ describe("DELETE /api/backup/:name", () => {
       handler({ params: { name }, app: { get: () => ({ deleteBackup }) } }, res),
     );
 
-    expect(deleteBackup).toHaveBeenCalledWith(name);
+    // The route passes the active server along so the delete stays on its profile.
+    expect(deleteBackup.mock.calls[0][0]).toBe(name);
     const line = seen.find((e) => e.source === "API:Backup" && e.message.startsWith("DELETE /x.zip"));
     expect(line).toBeDefined();
     expectOneEntry(fileEntry(line.message));

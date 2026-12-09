@@ -544,6 +544,10 @@
           }
         },
         "sandboxVars": {
+          "skip": {
+            "label": "SandboxVars konnte nicht geprüft werden",
+            "message": "Das Panel konnte SandboxVars.lua nicht lesen. Prüfen Sie die Datei und ihre Berechtigungen."
+          },
           "ok": {
             "label": "SandboxVars vorhanden",
             "message": "{{serverName}}_SandboxVars.lua ist vorhanden."

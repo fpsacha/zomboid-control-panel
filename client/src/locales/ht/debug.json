@@ -555,6 +555,10 @@
           }
         },
         "sandboxVars": {
+          "skip": {
+            "label": "Pa t kapab tcheke SandboxVars",
+            "message": "Panèl la pa t kapab li SandboxVars.lua. Tcheke fichye a ak pèmisyon li yo."
+          },
           "ok": {
             "label": "SandboxVars prezan",
             "message": "{{serverName}}_SandboxVars.lua nan plas li."

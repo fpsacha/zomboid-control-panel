@@ -598,6 +598,10 @@
           }
         },
         "sandboxVars": {
+          "skip": {
+            "label": "Не вдалося перевірити SandboxVars",
+            "message": "Панель не змогла прочитати SandboxVars.lua. Перевірте файл і його дозволи."
+          },
           "ok": {
             "label": "SandboxVars наявний",
             "message": "{{serverName}}_SandboxVars.lua на місці."

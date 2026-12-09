@@ -210,7 +210,7 @@ async function waitUntil(predicate, { timeoutMs = 3000, intervalMs = 50 } = {}) 
       const start = Date.now();
       await expect(
         manager.startServer({ skipRunningCheck: true }),
-      ).rejects.not.toThrow(/Text file busy/);
+      ).rejects.toThrow(/startup script not found/);
       const elapsedMs = Date.now() - start;
 
       expect(elapsedMs).toBeGreaterThanOrEqual(2500);
@@ -256,7 +256,7 @@ async function waitUntil(predicate, { timeoutMs = 3000, intervalMs = 50 } = {}) 
       const sleepSpy = vi.spyOn(manager, "sleep");
       await expect(
         manager.startServer({ skipRunningCheck: false }),
-      ).rejects.not.toThrow(/Text file busy/);
+      ).rejects.toThrow(/startup script not found/);
 
       const sleepCalls = sleepSpy.mock.calls;
       expect(sleepCalls.length).toBeGreaterThan(1);

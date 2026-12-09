@@ -34,9 +34,12 @@ vi.mock('@/components/ui/use-toast', () => ({
   useToast: () => ({ toast: toastSpy, dismiss: vi.fn(), toasts: [] }),
 }))
 
-vi.mock('@/contexts/SocketContext', () => ({
-  useSocket: () => ({ on: () => {}, off: () => {} }),
-}))
+vi.mock('@/contexts/SocketContext', () => {
+  // One object for every render, like the real context: a new one per render
+  // restarts every effect that depends on the socket.
+  const socket = { on: () => {}, off: () => {} }
+  return { useSocket: () => socket }
+})
 
 const getResolvedActive = vi.spyOn(serversApi, 'getResolvedActive')
 // Unrelated to this fix, but polled every 5s by a separate effect
