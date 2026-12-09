@@ -265,6 +265,8 @@
     "update": "Mete Ajou",
     "copiedTitle": "Kopye",
     "copiedWorkshopId": "Workshop ID {{id}}",
+    "updatedOn": "Mete ajou sou Steam {{date}}",
+    "addedOn": "Ajoute {{date}}",
     "checkedOn": "Tcheke {{date}}",
     "unchecked": "Pa Tcheke",
     "openWorkshopPageHint": "Ouvri Paj Workshop",
@@ -880,6 +882,7 @@
     "status": "Klase: eta mizajou",
     "name": "Klase: non",
     "updated": "Klase: dènye mizajou",
+    "added": "Klase: sa ki fèk ajoute",
     "config": "Klase: òd konfig",
     "loadOrder": "Klase: òd chajman"
   },

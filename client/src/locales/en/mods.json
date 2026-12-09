@@ -232,6 +232,8 @@
     "update": "Update",
     "copiedTitle": "Copied",
     "copiedWorkshopId": "Workshop ID {{id}}",
+    "updatedOn": "Updated on Steam {{date}}",
+    "addedOn": "Added {{date}}",
     "checkedOn": "Checked {{date}}",
     "unchecked": "Unchecked",
     "openWorkshopPageHint": "Open Workshop Page",
@@ -813,6 +815,7 @@
     "status": "Sort: update status",
     "name": "Sort: name",
     "updated": "Sort: recently updated",
+    "added": "Sort: recently added",
     "config": "Sort: config order",
     "loadOrder": "Sort: load order"
   },
