@@ -7,6 +7,8 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 
 ## [Unreleased]
 
+## [2026.12.2] - 2026-12-12
+
 ### Added
 - **Mods show when they were added and last updated:** a "recently added" sort on both mod lists, and the added and Steam update dates on each installed mod (#332).
 
@@ -14,6 +16,9 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 - The Diagnostics "SandboxVars could not be checked" result is translated in every language.
 - The Docker images of a release tag are published even before its GitHub release exists, and a re-run still works after `main` moves on (v2026.12.1 was missing its all-in-one image).
 - Dependabot updates queue for auto-merge again: GitHub now blocks `pull_request_target` in public repositories by default.
+
+### Security
+- Dependencies updated, including patched `tar` (release build tooling) and `ws` (client) versions that Dependabot could not apply on its own.
 
 ## [2026.12.1] - 2026-12-06
 
