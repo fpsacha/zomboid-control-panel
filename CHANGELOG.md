@@ -18,7 +18,7 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 - Dependabot updates queue for auto-merge again: GitHub now blocks `pull_request_target` in public repositories by default.
 
 ### Security
-- Dependencies updated, including patched `tar` (release build tooling) and `ws` (client) versions that Dependabot could not apply on its own.
+- Dependencies updated, including patched `tar` (release build tooling) and `ws` 8.23.2 (server and client, fixes a memory exhaustion denial of service) versions that Dependabot could not apply on its own.
 
 ## [2026.12.1] - 2026-12-06
 
