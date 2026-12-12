@@ -2726,6 +2726,12 @@ export default function Mods() {
                 {t('whatChanged.label')}
               </a>
             ) : null}
+            {mod.last_updated && Number.isFinite(Date.parse(mod.last_updated)) && (
+              <span>{t('installedTab.updatedOn', { date: formatDate(mod.last_updated) })}</span>
+            )}
+            {mod.created_at && Number.isFinite(Date.parse(mod.created_at)) && (
+              <span>{t('installedTab.addedOn', { date: formatDate(mod.created_at) })}</span>
+            )}
             {mod.last_checked ? (
               <span>{t('installedTab.checkedOn', { date: formatDate(mod.last_checked) })}</span>
             ) : (
@@ -2944,6 +2950,10 @@ export default function Mods() {
       name: (g) => (g.mods[0]?.name !== g.mods[0]?.id ? g.mods[0]?.name : g.mods[0]?.id) ?? g.wsId,
       updatedAt: (wsId) => {
         const time = Date.parse(trackedByWs.get(wsId)?.last_updated ?? '')
+        return Number.isFinite(time) ? time : 0
+      },
+      addedAt: (wsId) => {
+        const time = Date.parse(trackedByWs.get(wsId)?.created_at ?? '')
         return Number.isFinite(time) ? time : 0
       },
     })
@@ -4286,6 +4296,7 @@ export default function Mods() {
                         <SelectItem value="status">{t('sort.status')}</SelectItem>
                         <SelectItem value="name">{t('sort.name')}</SelectItem>
                         <SelectItem value="updated">{t('sort.updated')}</SelectItem>
+                        <SelectItem value="added">{t('sort.added')}</SelectItem>
                       </SelectContent>
                     </Select>
                   </Toolbar>
@@ -5648,6 +5659,7 @@ export default function Mods() {
                           <SelectItem value="loadOrder">{t('sort.loadOrder')}</SelectItem>
                           <SelectItem value="name">{t('sort.name')}</SelectItem>
                           <SelectItem value="updated">{t('sort.updated')}</SelectItem>
+                          <SelectItem value="added">{t('sort.added')}</SelectItem>
                         </SelectContent>
                       </Select>
                     </Toolbar>

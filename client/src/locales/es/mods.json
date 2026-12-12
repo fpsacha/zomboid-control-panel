@@ -265,6 +265,8 @@
     "update": "Actualizar",
     "copiedTitle": "Copiado",
     "copiedWorkshopId": "Workshop ID {{id}}",
+    "updatedOn": "Actualizado en Steam el {{date}}",
+    "addedOn": "Añadido el {{date}}",
     "checkedOn": "Comprobado el {{date}}",
     "unchecked": "Sin comprobar",
     "openWorkshopPageHint": "Abrir página de Workshop",
@@ -883,6 +885,7 @@
     "status": "Ordenar: estado de actualización",
     "name": "Ordenar: nombre",
     "updated": "Ordenar: actualizados recientemente",
+    "added": "Ordenar: añadidos recientemente",
     "config": "Ordenar: orden de la configuración",
     "loadOrder": "Ordenar: orden de carga"
   },

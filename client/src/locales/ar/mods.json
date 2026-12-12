@@ -445,6 +445,8 @@
     "update": "تحديث",
     "copiedTitle": "تم النسخ",
     "copiedWorkshopId": "معرّف الورشة {{id}}",
+    "updatedOn": "حُدّث على Steam في {{date}}",
+    "addedOn": "أُضيف في {{date}}",
     "checkedOn": "تم التحقّق {{date}}",
     "unchecked": "لم يُتحقَّق منه",
     "openWorkshopPageHint": "فتح صفحة الورشة",
@@ -1174,6 +1176,7 @@
     "status": "الفرز: حالة التحديث",
     "name": "الفرز: الاسم",
     "updated": "الفرز: المحدَّثة مؤخرًا",
+    "added": "الترتيب: المضافة حديثًا",
     "config": "الفرز: ترتيب الإعدادات",
     "loadOrder": "الفرز: ترتيب التحميل"
   },
