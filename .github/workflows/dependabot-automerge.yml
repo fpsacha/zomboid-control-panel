@@ -1,12 +1,13 @@
 name: Dependabot Auto-Merge
 
 on:
-  # pull_request_target, not pull_request: it runs this workflow as it is on
-  # main, so a Dependabot PR that bumps an action used here (fetch-metadata)
-  # can't run the new version with this write token before a person merges
-  # it. Nothing from the pull request is checked out or run, and its values
-  # reach the scripts only through env.
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  # pull_request, not pull_request_target: since 2026-12-02 GitHub blocks
+  # pull_request_target in public repositories unless an Actions event policy
+  # allows it, and every run here ended in startup_failure. A Dependabot
+  # pull_request run gets the write token the job asks for below. Nothing from
+  # the pull request is checked out or run, and its values reach the scripts
+  # only through env.
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions: {}
@@ -14,7 +15,14 @@ permissions: {}
 jobs:
   queue:
     name: Queue passing Dependabot update
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.base.ref == 'main'
+    # This file now runs as the pull request has it, so a GitHub Actions bump
+    # (which could change fetch-metadata) never runs this job: those updates
+    # wait for a person anyway.
+    if: >-
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.base.ref == 'main' &&
+      !startsWith(github.event.pull_request.head.ref, 'dependabot/github_actions/')
     permissions:
       contents: write # the queued squash merge
       pull-requests: write # enabling auto-merge on the PR

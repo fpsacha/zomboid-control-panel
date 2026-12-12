@@ -102,16 +102,28 @@ describe("Dependabot", () => {
     expect(automerge.match(/gh pr merge/g) || []).toHaveLength(1);
   });
 
-  // pull_request_target runs main's copy of the workflow with a write
-  // token. That keeps an action bumped by the PR itself from running before
-  // review, as long as nothing from the PR is checked out or run.
-  it("runs main's copy of the workflow and nothing from the pull request", () => {
+  // GitHub blocks pull_request_target in public repositories by default since
+  // 2026-12-02, so the workflow runs on pull_request and Dependabot's run gets
+  // the job's write token. The file then runs as the pull request has it, so
+  // a GitHub Actions bump (which could swap fetch-metadata) never runs the
+  // job, and nothing from the pull request is checked out or run.
+  it("runs on pull_request, skips Actions bumps and runs nothing from the pull request", () => {
     const commands = automerge.split("\n").filter((line) => !line.trim().startsWith("#")).join("\n");
-    expect(commands).toMatch(/\non:\n {2}pull_request_target: # zizmor: ignore\[dangerous-triggers\]\n {4}types: \[opened, synchronize, reopened\]\n/);
-    expect(commands).not.toMatch(/\n {2}pull_request:/);
+    expect(commands).toMatch(/\non:\n {2}pull_request:\n {4}types: \[opened, synchronize, reopened\]\n/);
+    expect(commands).not.toContain("pull_request_target");
     expect(commands).not.toMatch(/actions\/checkout|\bref:|\bnpm (ci|install|run|exec|test)\b|\bnpx\s|\bnode\s|\bgit\s/);
-    expect(commands).not.toMatch(/github\.event\.pull_request\.(head|title|body)|github\.head_ref/);
-    expect(commands).toContain("if: github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.base.ref == 'main'");
+    const jobIf = commands.slice(commands.indexOf("    if: >-\n"), commands.indexOf("    permissions:\n"));
+    for (const condition of [
+      "github.actor == 'dependabot[bot]'",
+      "github.event.pull_request.user.login == 'dependabot[bot]'",
+      "github.event.pull_request.base.ref == 'main'",
+      "!startsWith(github.event.pull_request.head.ref, 'dependabot/github_actions/')",
+    ]) {
+      expect(jobIf).toContain(condition);
+    }
+    expect(jobIf).not.toContain("||");
+    // The head branch is read only by that job condition, never by a script.
+    expect(commands.replace(jobIf, "")).not.toMatch(/github\.event\.pull_request\.(head|title|body)|github\.head_ref/);
     // Write access only for the one job, and only what the merge needs.
     expect(commands).toMatch(/\npermissions: \{\}\n/);
     expect(commands.match(/: write\b/g) || []).toHaveLength(2);
