@@ -117,3 +117,16 @@ describe('remembered group filter', () => {
     expect(parseGroupFilter('junk', [])).toEqual(ALL_GROUPS)
   })
 })
+
+describe('sorting by when a mod was added', () => {
+  it('puts the most recently added mod first in both lists', () => {
+    const mod = (workshop_id: string, created_at: string) => ({ id: 1, workshop_id, name: workshop_id, last_updated: '', last_checked: null, update_available: 0, created_at })
+    const installed = sortInstalledMods([mod('old', '2026-01-01T00:00:00Z'), mod('new', '2026-12-01T00:00:00Z'), mod('none', '')], 'added')
+    expect(installed.map((m) => m.workshop_id)).toEqual(['new', 'old', 'none'])
+
+    const added: Record<string, number> = { a: 1, b: 3, c: 2 }
+    const groups = ['a', 'b', 'c'].map((wsId) => ({ wsId, mods: [] }))
+    const active = sortActiveItems(groups as never, 'added', { loadIndex: () => 0, name: (g) => g.wsId, updatedAt: () => 0, addedAt: (id) => added[id] })
+    expect(active.map((g) => g.wsId)).toEqual(['b', 'c', 'a'])
+  })
+})

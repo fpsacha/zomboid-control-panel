@@ -265,6 +265,8 @@
     "update": "Mise à jour",
     "copiedTitle": "Copié",
     "copiedWorkshopId": "ID Workshop {{id}}",
+    "updatedOn": "Mis à jour sur Steam le {{date}}",
+    "addedOn": "Ajouté le {{date}}",
     "checkedOn": "Vérifié le {{date}}",
     "unchecked": "Non vérifié",
     "openWorkshopPageHint": "Ouvrir la page Workshop",
@@ -883,6 +885,7 @@
     "status": "Tri : état des mises à jour",
     "name": "Tri : nom",
     "updated": "Tri : mis à jour récemment",
+    "added": "Trier : ajoutés récemment",
     "config": "Tri : ordre de la config",
     "loadOrder": "Tri : ordre de chargement"
   },

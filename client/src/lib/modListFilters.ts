@@ -61,8 +61,8 @@ export function modsOnServer(
   return configuredWorkshopIds === null ? mods : mods.filter((mod) => configuredWorkshopIds.has(mod.workshop_id))
 }
 
-export type InstalledSort = 'status' | 'name' | 'updated'
-export const INSTALLED_SORTS: readonly InstalledSort[] = ['status', 'name', 'updated']
+export type InstalledSort = 'status' | 'name' | 'updated' | 'added'
+export const INSTALLED_SORTS: readonly InstalledSort[] = ['status', 'name', 'updated', 'added']
 
 export function filterInstalledMods(
   mods: readonly TrackedMod[],
@@ -89,10 +89,17 @@ const updatedAt = (mod: TrackedMod) => {
   return Number.isFinite(time) ? time : 0
 }
 
+// When the panel started tracking the mod: the date it was added, for mods added since.
+const addedAt = (mod: TrackedMod) => {
+  const time = Date.parse(mod.created_at ?? '')
+  return Number.isFinite(time) ? time : 0
+}
+
 /** 'status' keeps the update-status buckets (updates first, then by name); the others sort one flat list. */
 export function sortInstalledMods(mods: readonly TrackedMod[], sort: InstalledSort): TrackedMod[] {
   const list = [...mods]
   if (sort === 'updated') return list.sort((a, b) => updatedAt(b) - updatedAt(a) || compareNames(a.name ?? '', b.name ?? ''))
+  if (sort === 'added') return list.sort((a, b) => addedAt(b) - addedAt(a) || compareNames(a.name ?? '', b.name ?? ''))
   if (sort === 'name') return list.sort((a, b) => compareNames(a.name ?? '', b.name ?? ''))
   return list.sort((a, b) => (b.update_available - a.update_available) || compareNames(a.name ?? '', b.name ?? ''))
 }
@@ -119,8 +126,8 @@ export interface ActiveLookups extends ModLookups {
   kindsOf?: (item: WsGroup) => readonly string[]
 }
 
-export type ActiveSort = 'config' | 'loadOrder' | 'name' | 'updated'
-export const ACTIVE_SORTS: readonly ActiveSort[] = ['config', 'loadOrder', 'name', 'updated']
+export type ActiveSort = 'config' | 'loadOrder' | 'name' | 'updated' | 'added'
+export const ACTIVE_SORTS: readonly ActiveSort[] = ['config', 'loadOrder', 'name', 'updated', 'added']
 
 /** Search over the Workshop ID, every mod ID and name, and the item's note. */
 export function matchesActiveSearch(item: WsGroup, query: string, noteText: (workshopId: string) => string): WsGroup | null {
@@ -149,6 +156,7 @@ export interface ActiveSortLookups {
   loadIndex: (item: WsGroup) => number
   name: (item: WsGroup) => string
   updatedAt: (workshopId: string) => number
+  addedAt: (workshopId: string) => number
 }
 
 /** 'config' is the WorkshopItems= order the list arrives in. */
@@ -163,5 +171,6 @@ export function sortActiveItems(items: readonly WsGroup[], sort: ActiveSort, loo
   }
   if (sort === 'name') return list.sort((a, b) => compareNames(lookups.name(a), lookups.name(b)))
   if (sort === 'updated') return list.sort((a, b) => lookups.updatedAt(b.wsId) - lookups.updatedAt(a.wsId))
+  if (sort === 'added') return list.sort((a, b) => lookups.addedAt(b.wsId) - lookups.addedAt(a.wsId))
   return list
 }

@@ -353,6 +353,8 @@
     "update": "Оновити",
     "copiedTitle": "Скопійовано",
     "copiedWorkshopId": "ID Workshop {{id}}",
+    "updatedOn": "Оновлено в Steam {{date}}",
+    "addedOn": "Додано {{date}}",
     "checkedOn": "Перевірено {{date}}",
     "unchecked": "Не перевірено",
     "openWorkshopPageHint": "Відкрити сторінку Workshop",
@@ -1008,6 +1010,7 @@
     "status": "Сортування: стан оновлення",
     "name": "Сортування: назва",
     "updated": "Сортування: нещодавно оновлені",
+    "added": "Сортувати: нещодавно додані",
     "config": "Сортування: порядок у конфігурації",
     "loadOrder": "Сортування: порядок завантаження"
   },

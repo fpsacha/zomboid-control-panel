@@ -259,6 +259,8 @@
     "update": "更新",
     "copiedTitle": "已複製",
     "copiedWorkshopId": "Workshop ID {{id}}",
+    "updatedOn": "Steam 更新於 {{date}}",
+    "addedOn": "新增於 {{date}}",
     "checkedOn": "檢查於 {{date}}",
     "unchecked": "未檢查",
     "openWorkshopPageHint": "開啟創意工坊頁面",
@@ -839,6 +841,7 @@
     "status": "排序：更新狀態",
     "name": "排序：名稱",
     "updated": "排序：最近更新",
+    "added": "排序：最近新增",
     "config": "排序：設定順序",
     "loadOrder": "排序：載入順序"
   },
