@@ -63,6 +63,7 @@ describe("Scheduler.runTaskNow command dispatch", () => {
     expect(scheduler.performRestart).toHaveBeenCalledWith(null, {
       rconService,
       serverManager: expect.any(Object),
+      expectedServerId: null,
     });
     expect(rconService.execute).not.toHaveBeenCalledWith("restart", expect.anything());
   });

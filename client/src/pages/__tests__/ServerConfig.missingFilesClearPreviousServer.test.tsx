@@ -28,8 +28,10 @@ vi.mock('@/components/ui/use-toast', () => ({
 }))
 
 const socketHandlers = vi.hoisted(() => new Map<string, Set<() => void>>())
-vi.mock('@/contexts/SocketContext', () => ({
-  useSocket: () => ({
+vi.mock('@/contexts/SocketContext', () => {
+  // One object for every render, like the real context: a new one per render
+  // restarts every effect that depends on the socket.
+  const socket = {
     on: (event: string, handler: () => void) => {
       if (!socketHandlers.has(event)) socketHandlers.set(event, new Set())
       socketHandlers.get(event)!.add(handler)
@@ -37,8 +39,9 @@ vi.mock('@/contexts/SocketContext', () => ({
     off: (event: string, handler: () => void) => {
       socketHandlers.get(event)?.delete(handler)
     },
-  }),
-}))
+  }
+  return { useSocket: () => socket }
+})
 function emitActiveServerChanged() {
   socketHandlers.get('activeServerChanged')?.forEach((h) => h())
 }

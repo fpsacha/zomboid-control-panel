@@ -650,6 +650,10 @@
           }
         },
         "sandboxVars": {
+          "skip": {
+            "label": "تعذّر فحص SandboxVars",
+            "message": "تعذّر على اللوحة قراءة SandboxVars.lua. تحقّق من الملف وأذوناته."
+          },
           "ok": {
             "label": "SandboxVars موجود",
             "message": "الملف {{serverName}}_SandboxVars.lua موجود في مكانه."

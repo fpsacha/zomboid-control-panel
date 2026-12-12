@@ -233,6 +233,8 @@ describe("the Server Files routes", () => {
         spawnregions: "servertest_spawnregions.lua",
       },
       exists: { ini: true, sandbox: false, spawnpoints: false, spawnregions: false },
+      // The profile the editor pins its reads and writes to.
+      serverId: paths.serverId,
     });
 
     const ini = await getJson("/api/server-files/ini");
