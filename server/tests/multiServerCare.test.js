@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createServer,
   deleteServer,
+  getActiveServer,
   getSetting,
   logScheduleExecution,
   getLatestScheduleExecutionByCommand,
@@ -156,7 +157,8 @@ describe("the scheduled backup of each chosen server", () => {
       createBackup.mockClear();
       await scheduler._runScheduledBackup({ includeDb: false, serverIds: null });
       expect(createBackup).toHaveBeenCalledTimes(1);
-      expect(createBackup.mock.calls[0][0].server).toBeUndefined();
+      // No choice made: the active server alone, pinned so a switch mid-run cannot redirect it.
+      expect(createBackup.mock.calls[0][0].server?.id).toBe((await getActiveServer())?.id);
     } finally {
       await deleteServer(one.id).catch(() => {});
       await deleteServer(two.id).catch(() => {});

@@ -360,6 +360,8 @@ describe("PT1: a Saves or Multiplayer folder counts only when it holds a world s
     expect(fs.readdirSync(backupsDir).some((name) => name.endsWith(".zip"))).toBe(true);
 
     currentRole = "admin";
+    // A template needs at least one setting to save.
+    write(path.join(realData, "Server", "Victim.ini"), "PVP=true");
     const saved = await call("POST", "/api/server-files/templates", { name: "Kept", type: "ini" });
     expect(saved.status).toBeLessThan(300);
     expect(fs.existsSync(path.join(realData, "Server", "templates"))).toBe(true);

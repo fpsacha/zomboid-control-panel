@@ -10,6 +10,9 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 ### Added
 - **Mods show when they were added and last updated:** a "recently added" sort on both mod lists, and the added and Steam update dates on each installed mod (#332).
 
+### Fixed
+- The Diagnostics "SandboxVars could not be checked" result is translated in every language.
+
 ## [2026.12.1] - 2026-12-06
 
 ### Fixed

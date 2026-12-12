@@ -42,14 +42,16 @@ describe("startup scripts are owner-only after every Start", () => {
 
   it("writes the .bat with mode 0600 and the .sh with 0750", () => {
     const { files } = setup();
-    const writeSpy = vi.spyOn(fs, "writeFileSync");
+    // The scripts are written atomically: a temp file opened with the final
+    // mode, then renamed over the script.
+    const openSpy = vi.spyOn(fs, "openSync");
 
     regenerateStartupScriptsWithBackup(tmpRoot, files);
 
-    const optionsFor = (suffix) =>
-      writeSpy.mock.calls.find(([target]) => String(target).includes(suffix))?.[2];
-    expect(optionsFor("StartServer_Test.bat")).toMatchObject({ encoding: "utf8", mode: 0o600 });
-    expect(optionsFor("start-server_Test.sh")).toMatchObject({ encoding: "utf8", mode: 0o750 });
+    const modeFor = (name) =>
+      openSpy.mock.calls.find(([target]) => path.basename(String(target)).startsWith(`.${name}.`))?.[2];
+    expect(modeFor("StartServer_Test.bat")).toBe(0o600);
+    expect(modeFor("start-server_Test.sh")).toBe(0o750);
   });
 
   it.skipIf(!posix)("tightens a world-readable .bat and makes its backup owner-only", () => {
