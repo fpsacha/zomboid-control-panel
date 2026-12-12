@@ -84,6 +84,9 @@
     },
     "nodemon": {
       "minimatch": "^11.0.8"
+    },
+    "@yao-pkg/pkg": {
+      "tar": "^8.0.5"
     }
   }
 }
