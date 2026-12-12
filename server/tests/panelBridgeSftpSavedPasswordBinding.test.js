@@ -24,7 +24,13 @@ const MASK = "••••••••";
 let ssh;
 const offered = [];
 beforeAll(async () => {
-  const hostKey = utils.generateKeyPairSync("ed25519").private;
+  // A generated key now and then (about 1 in 200) fails ssh2's own parser:
+  // retry, as the other ssh2 test servers do.
+  let hostKey;
+  for (let i = 0; !hostKey && i < 20; i++) {
+    const candidate = utils.generateKeyPairSync("ed25519").private;
+    if (!(utils.parseKey(candidate) instanceof Error)) hostKey = candidate;
+  }
   ssh = new Server({ hostKeys: [hostKey] }, (client) => {
     client.on("authentication", (ctx) => {
       if (ctx.method === "password") offered.push({ user: ctx.username, password: ctx.password });
@@ -35,7 +41,7 @@ beforeAll(async () => {
   await new Promise((resolve) => ssh.listen(0, "127.0.0.1", resolve));
 });
 afterAll(async () => {
-  await new Promise((resolve) => ssh.close(() => resolve()));
+  if (ssh) await new Promise((resolve) => ssh.close(() => resolve()));
 });
 
 const port = () => ssh.address().port;

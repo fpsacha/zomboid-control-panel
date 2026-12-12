@@ -1,0 +1,52 @@
+name: Docker image watchdog
+
+# Every release must have a Docker image: the in-panel updater tells Docker
+# users to pull it. If the newest GitHub release has no matching tag on ghcr.io
+# (a failed tag build, as with v2026.12.1), rebuild it from the tag and fail
+# this run so the gap is visible.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+  packages: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check the newest release has an image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          version="${tag#v}"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/zomboid-panel"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
+          missing=""
+          for t in "$version" latest "aio-$version"; do
+            docker buildx imagetools inspect "$image:$t" >/dev/null 2>&1 || missing="$missing $t"
+          done
+          if [ -z "$missing" ]; then
+            echo "Image tags for $tag present."
+            exit 0
+          fi
+          # A release minutes old is still being built.
+          age=$(( $(date +%s) - $(date -d "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json createdAt --jq .createdAt)" +%s) ))
+          if [ "$age" -lt 1800 ]; then echo "Release is $age s old; missing:$missing"; exit 0; fi
+          # A build for this tag still running is not a gap yet.
+          running="$(gh run list --repo "$GITHUB_REPOSITORY" --branch "$tag" --json status --jq '[.[]|select(.status!="completed")]|length')"
+          if [ "$running" != "0" ]; then
+            echo "Build for $tag is still running; missing:$missing"
+            exit 0
+          fi
+          echo "::error::Release $tag has no Docker image tag(s):$missing. Rebuilding."
+          gh workflow run docker-publish.yml --repo "$GITHUB_REPOSITORY" --ref "$tag"
+          gh workflow run docker-aio-build.yml --repo "$GITHUB_REPOSITORY" --ref "$tag"
+          exit 1
