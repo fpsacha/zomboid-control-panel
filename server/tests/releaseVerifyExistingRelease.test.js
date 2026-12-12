@@ -78,17 +78,27 @@ describe.skipIf(!posix)("release-artifacts: verify an existing release before re
     const result = runStep({ release: null, sha: "unused" });
     expect(result.stderr).not.toContain("::error::");
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toContain("No existing release for v9.9.9");
+    expect(result.stdout).toContain("No release for v9.9.9 pins a commit");
+  });
+
+  // gh release create without --target records the default branch, and main
+  // moves on after the release: a re-run of v2026.12.1's build compared main's
+  // newer head with the tag commit and failed. The tag itself pins the build.
+  it("goes on when the release names a branch instead of a commit", () => {
+    const result = runStep({ release: "main", sha: "2222222222222222222222222222222222222222" });
+    expect(result.stderr).not.toContain("::error::");
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("No release for v9.9.9 pins a commit");
   });
 
   it("goes on when the release targets the commit being built", () => {
-    const result = runStep({ release: "main", sha: "1111111111111111111111111111111111111111" });
+    const result = runStep({ release: "1111111111111111111111111111111111111111", sha: "unused" });
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("Existing release v9.9.9 targets the current tag commit.");
   });
 
   it("refuses when the release targets another commit", () => {
-    const result = runStep({ release: "main", sha: "2222222222222222222222222222222222222222" });
+    const result = runStep({ release: "2222222222222222222222222222222222222222", sha: "unused" });
     expect(result.status).not.toBe(0);
     expect(result.stdout).toContain("::error::Existing release v9.9.9 targets 2222222222222222222222222222222222222222");
   });
