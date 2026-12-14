@@ -7,6 +7,9 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 
 ## [Unreleased]
 
+### Fixed
+PanelBridge installed as a mod (Workshop) works again on Project Zomboid 42.23: the panel follows its files to the new mod storage folder.
+
 ## [2026.12.2] - 2026-12-12
 
 ### Added

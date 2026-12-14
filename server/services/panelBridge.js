@@ -19,6 +19,7 @@ import {
 } from '../database/init.js';
 import { createLogger } from '../utils/logger.js';
 import { bridgeFolderName } from '../utils/bridgeFolderName.js';
+import { liveBridgePath, modStorageBridgePath } from '../utils/modStoragePath.js';
 import { bridgeArgsRefusal, bridgeArgsRefusalMessage, boundedSoundArgs } from '../utils/bridgeCommandArgs.js';
 import {
   BRIDGE_FILE_TOO_LARGE,
@@ -228,7 +229,9 @@ class PanelBridge extends EventEmitter {
 
     // The mod creates files in: {Lua}/panelbridge/{serverName}/
     // If isDirectPath, the path already points to the panelbridge folder
-    const nextPath = isDirectPath ? bridgeFolderPath : path.join(bridgeFolderPath, 'panelbridge');
+    const nextPath = liveBridgePath(
+      isDirectPath ? bridgeFolderPath : path.join(bridgeFolderPath, 'panelbridge'),
+    );
     if (this.bridgePath !== nextPath) this.connectionGeneration++;
     this.bridgePath = nextPath;
 
@@ -325,8 +328,10 @@ class PanelBridge extends EventEmitter {
       // the server name with whitespace replaced (utils/bridgeFolderName.js)
       const bridgePath = path.join(base, 'Lua', 'panelbridge', bridgeFolderName(serverName));
       // codeql[js/path-injection] bridgePath here is built from serverName, validated immediately above against /^[a-zA-Z0-9_\- ]{1,64}$/ -- no path-traversal characters are possible in a name matching that pattern.
-      if (fs.existsSync(bridgePath)) {
-        return this.configure(bridgePath, true); // direct path — already the panelbridge folder
+      // 42.23+: the mod's own storage, which may be the only one of the two.
+      const found = [bridgePath, modStorageBridgePath(bridgePath)].find((p) => fs.existsSync(p));
+      if (found) {
+        return this.configure(found, true); // direct path — already the panelbridge folder
       }
     }
 
@@ -1662,7 +1667,23 @@ class PanelBridge extends EventEmitter {
   /**
    * Check mod status
    */
+  /**
+   * Moves to the other bridge folder when the game starts writing there
+   * (updated to 42.23, or rolled back). True when it moved.
+   */
+  followModStorage() {
+    if (!this.isRunning || this.sftpTransport || !this.bridgePath) return false;
+    const livePath = liveBridgePath(this.bridgePath);
+    if (livePath === this.bridgePath) return false;
+    log.info(`PanelBridge now writes to ${livePath}`);
+    this.stop();
+    this.configure(livePath, true);
+    this.start();
+    return true;
+  }
+
   checkModStatus() {
+    if (this.followModStorage()) return;
     const statusFile = this.getStatusFile();
 
     // Check if file exists
