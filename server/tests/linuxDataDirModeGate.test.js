@@ -127,7 +127,7 @@ describe("getDataPaths(): dataDir permission mode", () => {
   );
 
   it.skipIf(process.platform === "win32")(
-    "does not touch logsDir's mode (not a secret-bearing directory, out of this fix's scope)",
+    "makes logsDir owner-only too (console logs can hold the first-run setup token)",
     async () => {
       const tempRoot = fs.mkdtempSync(
         path.join(os.tmpdir(), "zcp-datadir-mode-logs-"),
@@ -139,7 +139,7 @@ describe("getDataPaths(): dataDir permission mode", () => {
       const { getDataPaths } = await freshPathsModule(dataDir, logsDir);
       getDataPaths();
       expect(modeBits(dataDir)).toBe(0o700);
-      expect(modeBits(logsDir)).toBe(0o755);
+      expect(modeBits(logsDir)).toBe(0o700);
     },
   );
 });
