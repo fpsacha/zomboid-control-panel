@@ -760,24 +760,18 @@ try {
             Write-Ok "Linux binary built: $linuxSize MB"
             Write-Ok "Checksums and manifest generated"
 
-            # Package Windows release archive (full folder with client/dist, pz-mod, scripts etc.)
-            # Belt-and-braces: explicitly exclude data/db.json and data/backups so a stray
-            # runtime database from local testing can never end up in a public release
-            # (issue #5: clobbering users' admin/server config on extract).
+            # Local builds stage both platforms together. Keep the Linux
+            # executable and tarball out of the Windows package.
             $zipPath = Join-Path $RepoDir $WinZipPath
-            if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
             $releaseFolder = Join-Path $RepoDir $ReleaseDir
-            $strayDb = Join-Path $releaseFolder "data\db.json"
-            if (Test-Path $strayDb) {
-                Write-Warn "Removing stray data\db.json from release\ before archiving"
-                Remove-Item $strayDb -Force
-            }
-            $strayBackups = Join-Path $releaseFolder "data\backups"
-            if (Test-Path $strayBackups) {
-                Write-Warn "Removing stray data\backups\ from release\ before archiving"
-                Remove-Item $strayBackups -Recurse -Force
-            }
-            Compress-Archive -Path "$releaseFolder\*" -DestinationPath $zipPath
+            # Recheck the staging folder before compressing. Preserve any
+            # runtime data created after the build instead of deleting it.
+            node --input-type=module -e "import { assertReleaseStaging } from './build.js'; assertReleaseStaging('./release')"
+            if ($LASTEXITCODE -ne 0) { throw "Release folder contains local files or could not be verified" }
+            $windowsInputs = @(Get-ChildItem -LiteralPath $releaseFolder |
+                Where-Object { $_.Name -notin @("ZomboidControlPanel", "ZomboidControlPanel-linux.tar.gz", "ZomboidControlPanel-windows.zip") } |
+                Select-Object -ExpandProperty FullName)
+            Compress-Archive -LiteralPath $windowsInputs -DestinationPath $zipPath -Force
             $zipSize = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)
             Write-Ok "Windows archive created: ZomboidControlPanel-windows.zip ($zipSize MB)"
 

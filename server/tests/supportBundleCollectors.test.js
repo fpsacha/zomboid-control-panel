@@ -147,6 +147,16 @@ describe("support bundle: db write health", () => {
 });
 
 describe("support bundle: backups summary", () => {
+  it("omits a subtree beyond the redaction limit without changing the source", async () => {
+    let settings = { password: "synthetic-value" };
+    for (let i = 0; i < 10; i++) settings = { next: settings };
+    const req = fakeReq({ backupService: { getSettings: async () => settings } });
+    const result = await buildBackupsSummary(req);
+    expect(JSON.stringify(result.settings)).toContain("[TRUNCATED]");
+    expect(JSON.stringify(result.settings)).not.toContain("synthetic-value");
+    expect(JSON.stringify(settings)).toContain("synthetic-value");
+  });
+
   it("combines backup settings and recent run history, masking a credential-shaped field if one were ever present", async () => {
     const req = fakeReq({
       backupService: {
@@ -341,6 +351,8 @@ describe("support bundle: system info reports whether the server process was run
   it("reports checked:false rather than throwing when no serverManager is available", async () => {
     const result = await buildSystemInfo(null, null);
     expect(result.serverProcess).toEqual({ checked: false });
+    expect(result.panel).not.toHaveProperty("argv");
+    expect(result.panel.argumentCount).toBeGreaterThanOrEqual(0);
   });
 
   it("defaults uiLanguage to 'not reported' when the caller doesn't supply one", async () => {
@@ -621,6 +633,18 @@ describe("support bundle: sandbox-options diagnostics identify the failure and c
 });
 
 describe("support bundle assembly: one collector throwing never breaks the rest", () => {
+  it("masks known secret text in a collector's own error result", async () => {
+    mockExecFile.mockImplementation((cmd, args, opts, cb) => cb(null, "curl 8.4.0", ""));
+    const req = fakeReq({});
+    req.app.get = (key) => {
+      if (key === "backupService") throw new Error("Unavailable account fixture-sensitive-value");
+      return null;
+    };
+    const files = await buildBundleDiagnostics(null, req, ["fixture-sensitive-value"]);
+    const summary = JSON.parse(files.find((file) => file.name === "backups-summary.json").content);
+    expect(summary._error).toContain("Unavailable account [REDACTED]");
+  });
+
   it("degrades exactly the failing file to _error and leaves every other file intact", async () => {
     mockExecFile.mockImplementation((cmd, args, opts, cb) => cb(null, "curl 8.4.0", ""));
     const req = fakeReq({});

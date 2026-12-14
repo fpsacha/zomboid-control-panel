@@ -250,6 +250,43 @@ describe("AUTHN-5 / A2: the manual reset token has to be unguessable", () => {
     expect(replaced).toMatch(/^[0-9a-f]{48}$/);
   });
 
+  it("allows only one of two simultaneous resets with the same token", async () => {
+    const token = strongToken();
+    writeToken(token);
+    const results = await Promise.all([resetAsLocalCaller(token), resetAsLocalCaller(token)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 403]);
+    expect(db.data.users[0].tokenGen).toBe(1);
+    expect(fs.existsSync(tokenPath())).toBe(false);
+  });
+
+  it("restores the original token if the reset fails", async () => {
+    const token = strongToken();
+    writeToken(token);
+    const fail = vi.spyOn(authService, "resetPassword").mockRejectedValueOnce(new Error("reset failed"));
+    try {
+      expect((await resetAsLocalCaller(token)).status).toBe(400);
+      expect(fs.readFileSync(tokenPath(), "utf8").trim()).toBe(token);
+    } finally {
+      fail.mockRestore();
+    }
+  });
+
+  it("preserves a replacement token provided by the host during reset", async () => {
+    const token = strongToken();
+    const next = strongToken();
+    writeToken(token);
+    const resetSpy = vi.spyOn(authService, "resetPassword").mockImplementationOnce(async () => {
+      writeToken(next);
+      return { username: "admin" };
+    });
+    try {
+      expect((await resetAsLocalCaller(token)).status).toBe(200);
+      expect(fs.readFileSync(tokenPath(), "utf8").trim()).toBe(next);
+    } finally {
+      resetSpy.mockRestore();
+    }
+  });
+
   it("still resets with a strong token, once", async () => {
     const token = strongToken();
     expect(token.length).toBeGreaterThanOrEqual(RESET_TOKEN_MIN_LENGTH);

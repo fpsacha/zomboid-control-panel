@@ -133,6 +133,18 @@ describe("POST /debug/paths: extraBlockedPaths wiring", () => {
     expect(setDataPaths).toHaveBeenCalledWith(expect.any(Object), false, { extraBlockedPaths: [], secretPaths: [] });
   });
 
+  it("includes the effective launch folder for managed and custom servers", async () => {
+    getServers.mockResolvedValue([
+      { serverPath: "/srv/managed" },
+      { installPath: "/srv/install", serverPath: "/srv/custom/start.sh" },
+    ]);
+    await postPaths({ logsDir: "/new/logs" });
+    expect(setDataPaths).toHaveBeenCalledWith(expect.any(Object), false, {
+      extraBlockedPaths: ["/srv/managed", "/srv/install", "/srv/custom"],
+      secretPaths: [],
+    });
+  });
+
   // Security audit 2026-10-20: the logs folder is served file by file, so it
   // must not hold the HTTPS key or certificate (setDataPaths() refuses it).
   it("passes the HTTPS key and certificate paths as secret paths", async () => {

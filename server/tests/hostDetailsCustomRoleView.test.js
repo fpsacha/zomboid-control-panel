@@ -224,6 +224,7 @@ describe("the Server Files routes", () => {
     currentRole = "h4c-files";
     const paths = await getJson("/api/server-files/paths");
     expect(paths).toEqual({
+      serverId: (await init.getActiveServer()).id,
       configPath: HIDDEN_HOST_PATH,
       serverName: "servertest",
       files: {

@@ -1115,6 +1115,14 @@ app.use(
 );
 app.use(permissionsPolicy());
 
+// API replies can include account data, server configuration and downloads.
+// Set the default before any early refusals. Public tiles and thumbnails
+// supply their own cache policy when they serve an image.
+app.use("/api", (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
+
 // Rate limiting — applied before auth to protect against unauthenticated floods.
 // Also before cors() and the body parsers (auth audit #18): a refused
 // Origin or a body that doesn't parse skips every middleware after the
@@ -4559,16 +4567,8 @@ export async function autoStartOtherServers(
   return results;
 }
 
-// Every /api/* route (except /api/auth/*, /api/health, and the two <img>-tag
-// proxy allowlists) is unauthenticated while first-run setup is pending —
-// see authService.middleware(). That's necessary so the setup wizard can run
-// before any password exists, and on a LAN it closes in the seconds it takes
-// to open the setup page. Exposed to the internet, it's a race: whoever
-// reaches the panel first can complete setup and claim the admin account —
-// or use any other route — before the real operator does. This can't be
-// fixed by code alone (the panel can't know its own reachability), so it's
-// surfaced as loudly as possible instead, at the exact moment an operator
-// would otherwise assume "it's running, so it's protected".
+// Setup requires the console token and protected routes wait for an admin.
+// Disabling logins after setup gives callers an administrative identity.
 // Exported for testing; authServiceInstance and loggerInstance are injected
 // so tests don't need a real database or to reach into the shared Winston
 // singleton (createLogger() returns a fresh child logger per call, so a test
@@ -4588,10 +4588,9 @@ export async function logExposureWarningIfNeeded({
 
   if (needsSetup) {
     loggerInstance.warn(
-      "SECURITY: no admin account exists yet. Every API route is open to " +
-        `anyone who can reach ${reachableUrl} until first-run setup completes. ` +
-        "If this port reaches the internet, complete setup immediately or " +
-        "block the port at your firewall/router until you have.",
+      "SECURITY: no admin account exists yet. Keep the setup token private. " +
+        `Restrict access to ${reachableUrl} until you finish setup. ` +
+        "Use a trusted connection to create the first admin account.",
     );
     return;
   }
@@ -4599,8 +4598,8 @@ export async function logExposureWarningIfNeeded({
   const authEnabled = await authServiceInstance.isAuthEnabled();
   if (!authEnabled) {
     loggerInstance.warn(
-      "SECURITY: authentication is disabled. Every API route is open to " +
-        `anyone who can reach ${reachableUrl}. Re-enable authentication ` +
+      "SECURITY: authentication is disabled. Anyone who can reach " +
+        `${reachableUrl} can perform administrative actions. Re-enable authentication ` +
         "before exposing this port beyond a trusted LAN.",
     );
   }

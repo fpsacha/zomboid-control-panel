@@ -4932,7 +4932,12 @@ export default function Mods() {
             const inspectedGroup = groups.find(g => g.wsId === selectedActiveWsId) || displayGroups[0] || null
             const inspectedLocked = !!inspectedGroup && isBridgeGroup(inspectedGroup)
             const inspectedLockReason = !canManageMods ? t('permissions.noModsManage') : inspectedLocked ? bridgeLockReason : null
-            const copyWs = (wsId: string) => copyText(wsId).then(() => toast({ title: t('installedTab.copiedTitle'), description: t('installedTab.copiedWorkshopId', { id: wsId }) })).catch(() => {})
+            const copyWs = async (wsId: string) => {
+              const copied = await copyText(wsId)
+              toast(copied
+                ? { title: t('installedTab.copiedTitle'), description: t('installedTab.copiedWorkshopId', { id: wsId }) }
+                : { title: t('debug:common.copyFailed'), variant: 'destructive' })
+            }
             // Enabled IDs that are not on disk: shown unfiltered and under "Needs
             // attention" (they never load), hidden by every other filter.
             const showOrphans = !multiIdFilterOn && !filterNotEnabled && activeChips.every((chip) => chip.key === 'attention')

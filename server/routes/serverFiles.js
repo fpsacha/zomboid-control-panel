@@ -3403,7 +3403,7 @@ router.get("/image-preview", async (req, res) => {
     const contentType = mimeMap[ext] || "application/octet-stream";
 
     res.setHeader("Content-Type", contentType);
-    res.setHeader("Cache-Control", "private, max-age=60");
+    res.setHeader("Cache-Control", "no-store");
     const previewStream = fs.createReadStream(resolved);
     previewStream.on("error", (err) => {
       log.error(`Image preview stream error: ${err.message}`);

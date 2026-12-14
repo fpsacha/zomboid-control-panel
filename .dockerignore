@@ -1,11 +1,46 @@
-node_modules/
-client/node_modules/
+# Install from the lockfiles in the image. Keep local dependencies and
+# generated tool state out of recursive client and server copies.
+**/node_modules/
+**/.vite/
+**/.vite-temp/
+**/.eslintcache
+**/*.tsbuildinfo
+**/coverage/
+**/test-results/
+**/playwright-report/
 client/dist/
 dist-exe/
+dist-workshop/
 release/
-data/db.json
-data/backups/
-logs/*.log
+ZomboidControlPanel-linux.tar.gz
+ZomboidControlPanel-windows.zip
+.ui-tour/
+_artifacts/
+.agents/
+.claude/
+.vscode/
+*.code-workspace
+skills-lock.json
+# Local panel state is supplied by runtime volumes. Keep these root paths
+# out of the build context while retaining the bundled server/data/templates.
+data/
+backups/
+logs/
+paths.config.json
+
+# The client and server source trees are copied recursively. Local settings,
+# registry credentials and private keys must stay outside those copies too.
+**/.env
+**/.env.*
+**/.npmrc
+**/.ssh/
+**/*.secret
+**/*.token
+**/reset-token.txt
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
 *.exe
 .git/
 .github/
@@ -21,4 +56,3 @@ docker-compose.yml
 Dockerfile
 .dockerignore
 LICENSE
-dist-workshop/

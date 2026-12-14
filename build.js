@@ -37,6 +37,8 @@ function createLinuxReleaseArchive(sourceDir, archivePath) {
     archive.pipe(output);
 
     archive.directory(sourceDir, false, (entry) => {
+      // A local --all build stages both platforms together.
+      if (entry.name === "ZomboidControlPanel.exe") return false;
       if (entry.stats.isDirectory()) {
         entry.mode = 0o755;
       } else {
@@ -157,6 +159,31 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// A packaged panel started from release/ can leave live state beside the
+// generated files. Never clean or package that state on the next build.
+export function assertReleaseStaging(dir) {
+  const root = fs.lstatSync(dir, { throwIfNoEntry: false });
+  if (!root) return;
+  if (!root.isDirectory()) throw new Error(`Expected a local release directory at ${dir}`);
+  for (const name of ["paths.config.json", ".env", "backups"]) {
+    if (fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false })) {
+      throw new Error(`Preserve the local panel files in ${dir} before building again.`);
+    }
+  }
+  for (const [folder, generated] of [
+    ["data", ["db.example.json", "README.txt", ".gitkeep"]],
+    ["logs", [".gitkeep"]],
+  ]) {
+    const location = path.join(dir, folder);
+    const stat = fs.lstatSync(location, { throwIfNoEntry: false });
+    if (!stat) continue;
+    if (!stat.isDirectory() || fs.readdirSync(location, { withFileTypes: true })
+      .some((entry) => !entry.isFile() || !generated.includes(entry.name))) {
+      throw new Error(`Preserve the local panel files in ${location} before building again.`);
+    }
+  }
+}
+
 async function cleanDir(dir, maxRetries = 3) {
   for (let i = 0; i < maxRetries; i++) {
     try {
@@ -168,18 +195,15 @@ async function cleanDir(dir, maxRetries = 3) {
           retryDelay: 1000,
         });
       }
-      return true;
+      return;
     } catch (error) {
       if (i === maxRetries - 1) {
-        console.warn(`Could not fully clean ${dir}: ${error.message}`);
-        console.warn("Attempting to continue anyway...");
-        return false;
+        throw new Error(`Could not fully clean ${dir}: ${error.message}`, { cause: error });
       }
       console.log(`Retry ${i + 1}/${maxRetries} for ${dir}...`);
       await delay(2000);
     }
   }
-  return false;
 }
 
 function resolveTargets(args) {
@@ -1699,6 +1723,7 @@ async function main() {
     process.exit(1);
   }
 
+  assertReleaseStaging(releaseDir);
   await cleanDir(distDir);
   if (!fs.existsSync(distDir)) {
     fs.mkdirSync(distDir, { recursive: true });
@@ -1850,7 +1875,15 @@ async function main() {
       process.exit(1);
     }
 
-    fs.copyFileSync(sourceBinary, targetBinary);
+    // Only the release copy is consumed after packaging. Leave server.cjs
+    // in dist-exe for the embedded SQL.js verification step.
+    try {
+      fs.renameSync(sourceBinary, targetBinary);
+    } catch (error) {
+      if (error.code !== "EXDEV") throw error;
+      fs.copyFileSync(sourceBinary, targetBinary, fs.constants.COPYFILE_EXCL);
+      fs.unlinkSync(sourceBinary);
+    }
     if (target === "linux") {
       fs.chmodSync(targetBinary, 0o755);
     }
@@ -1879,8 +1912,7 @@ async function main() {
   // README.txt's own "Where To Go Next" section names these paths -- on a
   // LAN-only box with no outbound internet, a github.com link is dead
   // weight, so the files themselves have to be sitting right here for that
-  // section to be true. release.ps1 zips release/* as-is, so anything
-  // copied into release/ ships automatically with no workflow change.
+  // section to be true. Both platform archives include release/docs/.
   const installDocsSrc = "./docs/install";
   const installDocsDest = "./release/docs/install";
   if (fs.existsSync(installDocsSrc)) {
@@ -2100,6 +2132,7 @@ Recommended safe-upgrade commands:
 
   if (targets.includes("linux")) {
     console.log("Packaging Linux release archive...");
+    assertReleaseStaging(releaseDir);
     // The archive must be created outside sourceDir: placing it inside the
     // tree being archived makes tar include its own output indefinitely.
     await createLinuxReleaseArchive(releaseDir, linuxArchiveStagingPath);

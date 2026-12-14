@@ -123,7 +123,9 @@ describe("Dependabot", () => {
     }
     expect(jobIf).not.toContain("||");
     // The head branch is read only by that job condition, never by a script.
-    expect(commands.replace(jobIf, "")).not.toMatch(/github\.event\.pull_request\.(head|title|body)|github\.head_ref/);
+    // The merge is pinned to the reviewed commit; a SHA cannot carry text.
+    expect(commands).toContain('--match-head-commit "$PR_HEAD_SHA"');
+    expect(commands.replace(jobIf, "")).not.toMatch(/github\.event\.pull_request\.(head(?!\.sha\b)|title|body)|github\.head_ref/);
     // Write access only for the one job, and only what the merge needs.
     expect(commands).toMatch(/\npermissions: \{\}\n/);
     expect(commands.match(/: write\b/g) || []).toHaveLength(2);

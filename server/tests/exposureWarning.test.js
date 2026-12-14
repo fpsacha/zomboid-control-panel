@@ -1,15 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { logExposureWarningIfNeeded } from "../index.js";
 
-// Regression coverage for the startup exposure warning (server/index.js,
-// called right after the "Ready" banner in start()). authService.middleware()
-// deliberately leaves every /api/* route open while first-run setup is
-// pending, or while authentication is explicitly disabled -- both are correct
-// behavior for a LAN-only install, but become a real race/exposure risk the
-// moment the panel is reachable from the internet. This can't be prevented in
-// code (the panel has no way to know its own reachability), so the fix is to
-// make it loud rather than silent at the one moment an operator would
-// otherwise assume "it's running, so it's protected".
+// First-run setup needs the console token. Disabled logins instead grant
+// administrative access, so the two startup warnings need distinct advice.
 //
 // The load-bearing case is the negative one: a normal, fully-set-up,
 // auth-enabled panel must NOT warn on every restart -- a warning nobody ever
@@ -35,6 +28,8 @@ describe("logExposureWarningIfNeeded", () => {
     expect(loggerInstance.warn.mock.calls[0][0]).toContain(
       "no admin account exists",
     );
+    expect(loggerInstance.warn.mock.calls[0][0]).toContain("setup token");
+    expect(loggerInstance.warn.mock.calls[0][0]).not.toContain("Every API route is open");
     expect(loggerInstance.warn.mock.calls[0][0]).toContain(
       "192.168.1.50:3001",
     );
@@ -55,6 +50,7 @@ describe("logExposureWarningIfNeeded", () => {
     expect(loggerInstance.warn.mock.calls[0][0]).toContain(
       "authentication is disabled",
     );
+    expect(loggerInstance.warn.mock.calls[0][0]).toContain("administrative actions");
   });
 
   it("does NOT warn for a normal, fully set up, auth-enabled panel -- the common case must stay quiet", async () => {

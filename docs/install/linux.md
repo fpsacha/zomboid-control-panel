@@ -394,33 +394,35 @@ is the first thing to check even if you didn't see that warning.
 
 ## Phase 9: Open the firewall
 
-Only needed if you're accessing the panel from another machine (see
-[Remote Access](../../README.md#remote-access) in the README for the
-matching `CORS_ORIGINS` step) — skip this if you're only ever opening
-`http://localhost:3001` on the same machine the panel runs on.
+For local access or a reverse proxy on this host, keep port 3001 closed to
+other machines. For public access, expose the HTTPS proxy only. See
+[Remote Access](../../README.md#remote-access) for the proxy configuration
+and the matching `CORS_ORIGINS` setting.
+
+For a proxy on a separate host or direct access over a trusted private
+network, allow just that proxy or client. Replace `192.0.2.10` below with
+its actual IPv4 address. Check for existing broad allow rules first, since
+adding a narrower rule leaves those in effect.
 
 ```bash
 # ufw (Debian / Ubuntu)
-sudo ufw allow 3001/tcp
+sudo ufw allow from 192.0.2.10 to any port 3001 proto tcp
 sudo ufw reload
 
 # firewalld (RHEL / CentOS / Rocky)
-sudo firewall-cmd --permanent --add-port=3001/tcp
+sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="192.0.2.10" port port="3001" protocol="tcp" accept'
 sudo firewall-cmd --reload
 ```
 
-This opens the **panel's** port only. Your PZ server has its own game and
-RCON ports (RCON defaults to `27015`, set in the server's own `.ini`) — those
-are separate and only need opening if the game server and the panel are on
-different machines or players connect over the internet.
+Players only need the game's ports. Keep RCON (default TCP `27015`) private.
+If the panel runs on another machine, limit RCON to that host over a
+trusted network.
 
-**You know it worked when:** the panel loads at `http://your-server-ip:3001`
-from the other machine.
+Open the panel through its HTTPS URL, or use `http://your-server-ip:3001`
+from the allowed private client for direct access.
 
-**If this goes wrong:** a connection that hangs and times out (rather than
-being actively refused) almost always means the firewall step above, not the
-panel itself — check `sudo ufw status` or `sudo firewall-cmd --list-ports`
-shows `3001` before looking anywhere else.
+For a timeout, check the allowed source address with `sudo ufw status` or
+`sudo firewall-cmd --list-rich-rules` in the relevant firewall zone.
 
 ---
 
@@ -480,5 +482,5 @@ saved somewhere safe.
 - [ ] `zomboid-panel.service` installed and `active (running)` (Phase 6)
 - [ ] `/opt/zomboid-panel/data/pzserver` created before the install wizard (Phase 7)
 - [ ] 32-bit libraries installed so SteamCMD runs (Phase 8)
-- [ ] Firewall open on 3001, only if accessed remotely (Phase 9)
+- [ ] Port 3001 limited to local access or the intended private client or proxy (Phase 9)
 - [ ] Recovery codes generated before going behind a reverse proxy (Phase 10)

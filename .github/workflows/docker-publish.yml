@@ -51,14 +51,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  contents: read
-  packages: write
+  contents: read # Check out the source without granting pull requests package access.
 
 jobs:
   docker:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    steps:
+    steps: &dockerSteps
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -227,3 +227,12 @@ jobs:
           # it drops that phantom entry; we don't consume SLSA provenance
           # data anywhere, so there's nothing lost.
           provenance: false
+
+  publish:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read # Check the release tag and read the source.
+      packages: write # Publish the built images to GHCR.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps: *dockerSteps

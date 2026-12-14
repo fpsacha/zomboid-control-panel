@@ -233,3 +233,29 @@ A second import targeting the same player, including a case variant, receives a 
 ### 2026-12-06 Character import section selection (verification pending)
 
 Imports with only display metadata or with every supplied restore section disabled now fail before creating or rotating a snapshot. When the game resolves a case-insensitive username, the recovery copy uses the actual character name so the Saved Exports list can find it. Added a deferred case for both no-op inputs.
+
+### 2026-12-11 Release CI follow-up (runtime verification pending)
+
+Completed the unreadable SandboxVars diagnostic in the eight locales flagged by CI. Server Config, Server Setup and Mods now report clipboard write failures. Updated release regression checks for scoped backup operations and server file paths, and for startup script permissions at exclusive temp-file creation. The Server Config timeouts, JVM busy checks and data-folder template fixture remain under investigation.
+
+### 2026-12-11 Server Config search and data-folder fixture (verification pending)
+
+Editing settings while a search is active reuses the matching translated INI and Sandbox settings until the query, language or relevant schema changes. Unknown-key lookup reuses the static schema key sets. Updated the template creation fixture to capture a real INI setting, matching the current empty-template refusal. The existing CI logs do not establish whether search work caused the Server Config interaction timeouts.
+
+### 2026-12-12 Targeted release follow-up
+
+On `fix/bridge-export-316` at `4eab259d`, reproduced the raw editor discard timeout. Reusing a stable socket fixture across renders brought the isolated case down from a 60-second timeout to 426 ms. Applied the same fixture correction to 21 Server Config test files. The authorized client pass covered 45 files with 4,530 passing checks, including locale parity. Six related server files had 101 checks pass and one platform skip.
+
+The JVM busy fixture now holds a copied shell open on stdin until the second poll. This avoids relying on the name of a copied multicall executable. The startup guard preserves RCON preflight when the process scan failed but separate evidence confirms shutdown. The two targeted server files had 13 checks pass and seven platform skips on Windows. The Linux-specific busy executable checks remain pending. WSL2 could not start the VM and the Docker daemon was offline. These runs preceded the security changes.
+
+### 2026-12-12 Application security audit
+
+See the [audit findings, scan results and verification queue](security-audit-2026-12-12.md). This is a local working-tree pass on `4eab259d`. The separate `v2026.12.2` comparison had clean npm lockfiles already. Updated dependency pins, password recovery, diagnostic redaction, cache headers, data and log folder handling, file permissions, workflow privileges, packaging exclusions and deployment guidance. No deployment, push, release or application rebuild. Runtime checks for this pass await the maintainer's request. Start with the reset-token and Windows ACL cases, followed by support bundles, data moves and the workflow guards.
+
+### 2026-12-13 Project folder cleanup
+
+On `fix/bridge-export-316` at `4eab259d`, removed 180.03 MiB of duplicates and tool caches. The two intermediate executables and 81 obsolete client chunks all matched files in `release/` by SHA-256. Tracing literal asset references from the current client entry page reached all 91 remaining assets. Cleared three Vitest result files, one TypeScript build cache and the empty cache directories. Kept both installed dependency trees, SQL.js verification bundle, Workshop output, release packages, panel data, backups, Git history and pending edits.
+
+Future local builds move finished executables into `release/` and exclude the opposite platform's executable from each archive. The Windows ZIP also skips the Linux tarball. Together those Linux entries accounted for 141.85 MiB in the existing ZIP. Packaging now stops when local data or logs are present in the staging folder or cleanup fails. Updated Git and Docker exclusions, local editor watcher settings and three obsolete workspace tasks.
+
+Verified the checksums of both preserved binaries and archives. Checked JavaScript and PowerShell syntax, all 11 workspace task definitions, ESLint on the changed test file, Git whitespace and ignored tracked files. No build or runtime tests ran. When authorized, run `server/tests/buildMetadata.test.js` and inspect both archives from a disposable dual-platform build. Confirm each includes the matching executable, client assets and launchers, and neither nests the other archive.

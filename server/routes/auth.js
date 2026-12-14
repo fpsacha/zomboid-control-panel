@@ -14,6 +14,8 @@ import { createLogger } from "../utils/logger.js";
 import { escapeLogText } from "../utils/logText.js";
 import { sanitizeError, sanitizeErrorParams } from "../utils/sanitize.js";
 import { getDataPaths } from "../utils/paths.js";
+import { withFileLock } from "../utils/fileWriteQueue.js";
+import { createRecoveryTokenFile } from "../utils/secretFileAcl.js";
 import { setSetting } from "../database/init.js";
 import { verifySetupToken, clearSetupToken } from "../utils/setupToken.js";
 import { getRefreshCookieOptions } from "../utils/refreshCookie.js";
@@ -1253,7 +1255,7 @@ router.post("/recover-with-code", resetLimiter, async (req, res) => {
  * (loopback or one of the machine's own assigned IP addresses). The response never
  * includes the token value; the caller must still read data/reset-token.txt on disk.
  */
-router.post("/reset-token/local", localResetTokenLimiter, async (req, res) => {
+router.post("/reset-token/local", localResetTokenLimiter, (req, res) => withFileLock(getResetTokenPath(), async () => {
   try {
     if (!isLocalPanelRequest(req)) {
       if (isPanelBehindTrustProxy(req) || requestCameThroughProxy(req)) {
@@ -1279,32 +1281,19 @@ router.post("/reset-token/local", localResetTokenLimiter, async (req, res) => {
       );
     }
 
-    // A file that's there but unusable, for any reason getResetTokenState()
-    // gives: removed first so the new one is created with mode 0600
-    // (writeFileSync keeps an existing file's mode). This listed the reasons
-    // one by one, and a new one would have been left out.
+    // Replace an unusable file with an exclusively created private file.
     if (tokenState.reason !== "missing") {
-      try {
-        fs.unlinkSync(tokenState.tokenPath);
-      } catch (error) {
-        log.warn(
-          `Could not remove ${tokenState.reason} reset token file: ${error.message}`,
-        );
-      }
+      fs.unlinkSync(tokenState.tokenPath);
     }
 
     // Random bytes read as text, by chance, about once in five million
     // tokens (utils/resetTokenStrength.js); the panel's own token mustn't be
     // one its checks then refuse.
-    await prepareResetTokenChecks();
     let token;
     do {
       token = crypto.randomBytes(24).toString("hex");
     } while (resetTokenWeakness(token));
-    fs.writeFileSync(tokenState.tokenPath, `${token}\n`, {
-      encoding: "utf-8",
-      mode: 0o600,
-    });
+    createRecoveryTokenFile(tokenState.tokenPath, token);
 
     log.info(
       "Local recovery token created from a request originating on the server",
@@ -1321,7 +1310,7 @@ router.post("/reset-token/local", localResetTokenLimiter, async (req, res) => {
       code: ErrorCode.LOCAL_RESET_TOKEN_CREATE_FAILED,
     });
   }
-});
+}));
 
 /**
  * POST /api/auth/reset-password
@@ -1342,7 +1331,7 @@ router.post("/reset-token/local", localResetTokenLimiter, async (req, res) => {
  * learn whether a token file exists. The log says which; a caller on the
  * host still gets the specific reason.
  */
-router.post("/reset-password", resetLimiter, async (req, res) => {
+router.post("/reset-password", resetLimiter, (req, res) => withFileLock(getResetTokenPath(), async () => {
   try {
     const { token, newPassword } = req.body || {};
     if (
@@ -1399,13 +1388,42 @@ router.post("/reset-password", resetLimiter, async (req, res) => {
       return res.status(403).json(RESET_TOKEN_NOT_ACCEPTED);
     }
 
-    const result = await authService.resetPassword(newPassword);
-
-    // Delete the token file after successful reset
+    // Claim the exact file before the asynchronous password change. A failed
+    // cleanup cannot leave it active, and a new token supplied while bcrypt
+    // runs must survive the cleanup of the previous one.
+    const claimed = path.join(path.dirname(tokenState.tokenPath), `.panel-reset-${crypto.randomUUID()}.token`);
     try {
-      fs.unlinkSync(tokenState.tokenPath);
-    } catch (unlinkErr) {
-      log.warn(`Could not delete reset-token.txt: ${unlinkErr.message}`);
+      fs.renameSync(tokenState.tokenPath, claimed);
+    } catch (error) {
+      log.warn(`Could not claim reset-token.txt: ${error.message}`);
+      return res.status(403).json(RESET_TOKEN_NOT_ACCEPTED);
+    }
+    let result;
+    let removeClaim = true;
+    try {
+      const stat = fs.lstatSync(claimed);
+      if (!stat.isFile() || stat.dev !== tokenState.stat.dev || stat.ino !== tokenState.stat.ino ||
+          stat.size !== tokenState.stat.size || stat.mtimeMs !== tokenState.stat.mtimeMs) {
+        throw new Error("Recovery token file changed. Check the file on the panel host.");
+      }
+      result = await authService.resetPassword(newPassword);
+    } catch (error) {
+      // Restore the original file without overwriting an operator's replacement.
+      try {
+        fs.linkSync(claimed, tokenState.tokenPath);
+      } catch (restoreError) {
+        if (restoreError.code !== "EEXIST") {
+          removeClaim = false;
+          log.warn(`Previous token remains inactive at ${claimed}: ${restoreError.message}`);
+        }
+      }
+      throw error;
+    } finally {
+      try {
+        if (removeClaim) fs.unlinkSync(claimed);
+      } catch (unlinkErr) {
+        log.warn(`Could not delete the inactive recovery file: ${unlinkErr.message}`);
+      }
     }
 
     log.info(`Password reset successful for user: ${result.username}`);
@@ -1422,6 +1440,6 @@ router.post("/reset-password", resetLimiter, async (req, res) => {
     if (error.code) body.code = error.code;
     res.status(400).json(body);
   }
-});
+}));
 
 export default router;

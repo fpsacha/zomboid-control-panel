@@ -337,7 +337,9 @@ jobs:
 
       - name: Tests
         working-directory: client
-        run: npx vitest run --shard=${{ matrix.shard }}/4
+        env:
+          SHARD: ${{ matrix.shard }}/4
+        run: npx vitest run --shard="$SHARD"
 
   client:
     name: Client (lint + types + tests)

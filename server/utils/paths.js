@@ -1,9 +1,11 @@
 import fs from 'fs';
 import path from 'path';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'url';
 import { ErrorCode } from './errorCodes.js';
 import { restrictExistingSecretFiles } from './secretFileAcl.js';
-import { untrustedFolderReason } from './untrustedFolder.js';
+import { isWindowsNetworkPath, realpathOrNearest, untrustedFolderReason } from './untrustedFolder.js';
+import { withFileLock, writeFileAtomic } from './fileWriteQueue.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -87,7 +89,7 @@ export function getDataPaths() {
   for (const dir of [dataDir, logsDir]) {
     if (fs.existsSync(dir)) continue;
     try {
-      fs.mkdirSync(dir, { recursive: true, ...(dir === dataDir ? { mode: 0o700 } : {}) });
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     } catch (err) {
       if (process.platform === 'win32' && (err.code === 'EPERM' || err.code === 'EACCES')) {
         console.error(
@@ -141,17 +143,26 @@ function copyDirSync(src, dest) {
   if (!fs.existsSync(src)) return false;
   
   // codeql[js/path-injection] src/dest here are current.dataDir/newPaths.dataDir, both already validated (absolute, not a blocked system prefix, no overlap with a configured server's install/data dir) earlier in setDataPaths() before copyDirSync() is called.
-  fs.mkdirSync(dest, { recursive: true });
+  fs.mkdirSync(dest, { recursive: true, mode: 0o700 });
   
   const entries = fs.readdirSync(src, { withFileTypes: true });
   
   for (const entry of entries) {
+    // A recovery file claimed by a pending or interrupted reset is inactive.
+    if (entry.isFile() && /^\.panel-reset-[0-9a-f-]{36}\.token$/i.test(entry.name)) continue;
     const srcPath = path.join(src, entry.name);
     const destPath = path.join(dest, entry.name);
     
+    const existing = fs.lstatSync(destPath, { throwIfNoEntry: false });
+    if (existing?.isSymbolicLink() || (existing?.isFile() && existing.nlink > 1)) {
+      throw new Error('Choose a destination without linked files or folders.');
+    }
     if (entry.isDirectory()) {
       copyDirSync(srcPath, destPath);
     } else {
+      if (!entry.isFile() || (existing && !existing.isFile())) {
+        throw new Error('Panel folders can only copy regular files and directories.');
+      }
       // codeql[js/path-injection] src/dest here are current.dataDir/newPaths.dataDir, both already validated (absolute, not a blocked system prefix, no overlap with a configured server's install/data dir) earlier in setDataPaths() before copyDirSync() is called.
       fs.copyFileSync(srcPath, destPath);
     }
@@ -170,47 +181,31 @@ function normalizeForCompare(p) {
 // path (e.g. pointing dataDir at "D:\SteamLibrary") is just as dangerous as
 // one that's inside it.
 function pathsOverlap(a, b) {
-  const na = normalizeForCompare(a);
-  const nb = normalizeForCompare(b);
-  if (na === nb) return true;
-  const relAB = path.relative(na, nb);
-  const relBA = path.relative(nb, na);
-  const aContainsB = relAB !== '' && !relAB.startsWith('..') && !path.isAbsolute(relAB);
-  const bContainsA = relBA !== '' && !relBA.startsWith('..') && !path.isAbsolute(relBA);
-  return aContainsB || bContainsA;
+  return isWithinDir(a, b) || isWithinDir(b, a);
 }
 
 // True when `child` is `parent` or inside it.
 function isWithinDir(parent, child) {
   const rel = path.relative(normalizeForCompare(parent), normalizeForCompare(child));
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
 }
 
 // The real path of `p`, or of its nearest existing ancestor with the rest
 // appended: a folder that does not exist yet still resolves through a link
 // (a junction or symlink) higher up.
 function realishPath(p) {
-  let current = path.resolve(p);
-  const rest = [];
-  for (;;) {
-    try {
-      return path.join(fs.realpathSync.native(current), ...rest);
-    } catch {
-      const parent = path.dirname(current);
-      if (parent === current) return path.resolve(p);
-      rest.unshift(path.basename(current));
-      current = parent;
-    }
-  }
+  if (process.platform === 'win32' && isWindowsNetworkPath(p)) return path.resolve(p);
+  return realpathOrNearest(p);
 }
 
-// Secret files named by *_FILE environment variables (Docker secrets), as
-// fileManagerProtectedAreas.js counts them.
-function envSecretFiles() {
-  return Object.entries(process.env)
-    .filter(([name, value]) => name.endsWith('_FILE') && typeof value === 'string' && path.isAbsolute(value))
-    .slice(0, 8)
-    .map(([, value]) => value);
+// Both log downloads and Server Files must protect every configured secret,
+// independent of the order in which the host supplied the environment.
+export function envSecretFiles() {
+  const files = new Set();
+  for (const [name, value] of Object.entries(process.env)) {
+    if (name.endsWith('_FILE') && typeof value === 'string' && path.isAbsolute(value)) files.add(value);
+  }
+  return [...files];
 }
 
 /**
@@ -304,7 +299,11 @@ export function dataDirRefusal(dataDir, { currentDataDir } = {}) {
  * or around a live PZ install or save location. Checked in ADDITION to the
  * built-in system-directory blocklist below.
  */
-export async function setDataPaths(newPaths, moveFiles = false, options = {}) {
+export function setDataPaths(newPaths, moveFiles = false, options = {}) {
+  return withFileLock(configPath, () => updateDataPaths(newPaths, moveFiles, options));
+}
+
+async function updateDataPaths(newPaths, moveFiles, options) {
   const current = getDataPaths();
   const filesMoved = { data: false, logs: false };
   const extraBlockedPaths = Array.isArray(options.extraBlockedPaths)
@@ -351,11 +350,14 @@ export async function setDataPaths(newPaths, moveFiles = false, options = {}) {
     // The blocklist is matched as typed and through links (a junction into
     // C:\Windows is still C:\Windows).
     const lower = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
-    const resolvedForms = [lower(path.resolve(dir)), lower(realishPath(dir))];
+    const realDir = realishPath(dir);
+    const resolvedForms = [lower(path.resolve(dir)), lower(realDir)];
     if (resolvedForms.some((resolved) => BLOCKED_PREFIXES.some((p) => resolved.startsWith(p)))) {
       return { success: false, error: 'Path targets a protected system directory' };
     }
-    const overlappingBlocked = extraBlockedPaths.find((blocked) => pathsOverlap(dir, blocked));
+    const overlappingBlocked = extraBlockedPaths.find((blocked) =>
+      pathsOverlap(dir, blocked) || pathsOverlap(realDir, realishPath(blocked)),
+    );
     if (overlappingBlocked) {
       return {
         success: false,
@@ -375,6 +377,18 @@ export async function setDataPaths(newPaths, moveFiles = false, options = {}) {
     dataDir: newPaths.dataDir || current.dataDir,
     logsDir: newPaths.logsDir || current.logsDir
   };
+  // Validate both copies before creating either destination. A destination
+  // below its own source would become part of the recursive walk.
+  if (moveFiles) {
+    for (const key of ['dataDir', 'logsDir']) {
+      const source = current[key];
+      const target = updatedConfig[key];
+      if (normalizeForCompare(source) === normalizeForCompare(target)) continue;
+      if (pathsOverlap(source, target) || pathsOverlap(realishPath(source), realishPath(target))) {
+        return { success: false, error: 'Choose separate source and destination folders when moving panel files.' };
+      }
+    }
+  }
 
   // The logs folder is served file by file (see logsDirRefusal()). A new
   // logs folder is checked against the data folder it will sit beside (and
@@ -390,34 +404,29 @@ export async function setDataPaths(newPaths, moveFiles = false, options = {}) {
     if (refusal) {
       return { success: false, error: refusal };
     }
+    // A logger can retain its original folder until restart. Moving both
+    // folders in one request must keep the old log tree free of new data too.
+    if (newPaths.dataDir && newPaths.logsDir &&
+        (pathsOverlap(current.logsDir, updatedConfig.dataDir) ||
+         pathsOverlap(realishPath(current.logsDir), realishPath(updatedConfig.dataDir)))) {
+      return { success: false, error: "The data folder can't overlap the current logs folder" };
+    }
   }
 
-  // Validate paths — can they actually be created and written to. This is
-  // the one check that can't be done without a real side effect (a
-  // read-only stat can't prove a directory is writable, especially on
-  // Windows) -- it creates the directory and writes/deletes a probe file.
-  // Deliberately still a no-op with respect to the DECISION to move or
-  // switch paths: nothing here commits anything, so a failure here aborts
-  // cleanly before either the move or the config write below.
+  // Only remove a probe this call successfully created. An existing file
+  // in the operator's directory may already be named ".test".
   try {
-    if (newPaths.dataDir) {
-      const testPath = path.join(newPaths.dataDir, '.test');
-      // codeql[js/path-injection] newPaths.dataDir/logsDir passed setDataPaths()'s own guard chain above -- string+length check, isAbsolute(), BLOCKED_PREFIXES system-directory check, and pathsOverlap() against every configured PZ server's install/data dir -- before this line runs.
-      fs.mkdirSync(newPaths.dataDir, { recursive: true });
-      // codeql[js/path-injection] newPaths.dataDir/logsDir passed setDataPaths()'s own guard chain above -- string+length check, isAbsolute(), BLOCKED_PREFIXES system-directory check, and pathsOverlap() against every configured PZ server's install/data dir -- before this line runs.
-      fs.writeFileSync(testPath, 'test');
-      // codeql[js/path-injection] newPaths.dataDir/logsDir passed setDataPaths()'s own guard chain above -- string+length check, isAbsolute(), BLOCKED_PREFIXES system-directory check, and pathsOverlap() against every configured PZ server's install/data dir -- before this line runs.
-      fs.unlinkSync(testPath);
-    }
-
-    if (newPaths.logsDir) {
-      const testPath = path.join(newPaths.logsDir, '.test');
-      // codeql[js/path-injection] newPaths.dataDir/logsDir passed setDataPaths()'s own guard chain above -- string+length check, isAbsolute(), BLOCKED_PREFIXES system-directory check, and pathsOverlap() against every configured PZ server's install/data dir -- before this line runs.
-      fs.mkdirSync(newPaths.logsDir, { recursive: true });
-      // codeql[js/path-injection] newPaths.dataDir/logsDir passed setDataPaths()'s own guard chain above -- string+length check, isAbsolute(), BLOCKED_PREFIXES system-directory check, and pathsOverlap() against every configured PZ server's install/data dir -- before this line runs.
-      fs.writeFileSync(testPath, 'test');
-      // codeql[js/path-injection] newPaths.dataDir/logsDir passed setDataPaths()'s own guard chain above -- string+length check, isAbsolute(), BLOCKED_PREFIXES system-directory check, and pathsOverlap() against every configured PZ server's install/data dir -- before this line runs.
-      fs.unlinkSync(testPath);
+    for (const dir of [newPaths.dataDir, newPaths.logsDir]) {
+      if (!dir) continue;
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      const probePath = path.join(dir, '.panel-write-' + randomUUID());
+      const fd = fs.openSync(probePath, 'wx', 0o600);
+      try {
+        fs.writeFileSync(fd, 'test');
+      } finally {
+        fs.closeSync(fd);
+        fs.unlinkSync(probePath);
+      }
     }
   } catch (e) {
     return { success: false, error: `Invalid path: ${e.message}` };
@@ -430,7 +439,7 @@ export async function setDataPaths(newPaths, moveFiles = false, options = {}) {
   if (moveFiles) {
     try {
       // Move data files
-      if (newPaths.dataDir && newPaths.dataDir !== current.dataDir) {
+      if (newPaths.dataDir && normalizeForCompare(newPaths.dataDir) !== normalizeForCompare(current.dataDir)) {
         if (fs.existsSync(current.dataDir)) {
           // Copy all files and folders from old data dir to new
           copyDirSync(current.dataDir, newPaths.dataDir);
@@ -461,7 +470,7 @@ export async function setDataPaths(newPaths, moveFiles = false, options = {}) {
       }
 
       // Move log files
-      if (newPaths.logsDir && newPaths.logsDir !== current.logsDir) {
+      if (newPaths.logsDir && normalizeForCompare(newPaths.logsDir) !== normalizeForCompare(current.logsDir)) {
         if (fs.existsSync(current.logsDir)) {
           // Copy all log files and folders to new location
           copyDirSync(current.logsDir, newPaths.logsDir);
@@ -476,7 +485,7 @@ export async function setDataPaths(newPaths, moveFiles = false, options = {}) {
   // Save config
   try {
     // codeql[js/http-to-file-access] the target is the panel's own fixed paths.config.json; the request only supplies the two folder paths, JSON-encoded, after the checks above refused a relative, network-share or device path, a system folder (as typed and through links), the program folder and the web client the panel serves, a configured server's folders, and a logs/data overlap.
-    fs.writeFileSync(configPath, JSON.stringify(updatedConfig, null, 2));
+    writeFileAtomic(configPath, JSON.stringify(updatedConfig, null, 2), { encoding: 'utf8', mode: 0o600 });
   } catch (e) {
     return { success: false, error: `Failed to save config: ${e.message}` };
   }

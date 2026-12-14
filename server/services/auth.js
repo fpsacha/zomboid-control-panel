@@ -2481,7 +2481,7 @@ class AuthService {
 
   /**
    * Express middleware — verifies JWT and attaches user to req
-   * Skips auth check if auth is disabled or setup is needed
+   * Protected routes wait for setup. Disabled logins use an explicit admin identity.
    */
   middleware() {
     return async (req, res, next) => {

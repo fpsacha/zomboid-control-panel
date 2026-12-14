@@ -63,14 +63,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  contents: read
-  packages: write
+  contents: read # Check out the source without granting pull requests package access.
 
 jobs:
   build:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    steps:
+    steps: &aioSteps
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -227,3 +227,12 @@ jobs:
           cache-from: type=gha,scope=aio-updater
           cache-to: type=gha,mode=max,scope=aio-updater
           provenance: false
+
+  publish:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read # Check the release tag and read the source.
+      packages: write # Publish the built images to GHCR.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps: *aioSteps

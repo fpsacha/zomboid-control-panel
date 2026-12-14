@@ -950,6 +950,9 @@ function categoryIcon(name?: string): LucideIcon {
   return (name && CATEGORY_ICONS[name]) || Settings
 }
 
+const iniSchemaKeys = new Set(INI_SCHEMA.map(setting => setting.key))
+const sandboxSchemaKeys = new Set(SANDBOX_SCHEMA.map(setting => `${setting.section || 'settings'}.${setting.key}`))
+
 const SERVER_CONFIG_TAB_IDS = ['ini', 'sandbox', 'spawnpoints', 'spawnregions', 'modsettings'] as const
 type ServerConfigTab = (typeof SERVER_CONFIG_TAB_IDS)[number]
 const SERVER_CONFIG_TABS = new Set<string>(SERVER_CONFIG_TAB_IDS)
@@ -1912,7 +1915,10 @@ export default function ServerConfig() {
   // Copy raw content to clipboard
   const handleCopyRaw = async () => {
     try {
-      await copyText(rawContent)
+      if (!await copyText(rawContent)) {
+        setCopied(false)
+        throw new Error(t('toasts.copyFailed'))
+      }
       setCopied(true)
       if (copiedTimeoutRef.current) {
         clearTimeout(copiedTimeoutRef.current)
@@ -2568,28 +2574,32 @@ export default function ServerConfig() {
   // Filter settings by search + filter mode. A legacy (Build 41-only) key is
   // listed only when the loaded file has it, so a Build 42 file never offers
   // one to fill in.
+  const searchTerm = deferredSearchQuery.toLocaleLowerCase(searchLocale)
+  const matchingIniSettings = useMemo(() => searchTerm
+    ? INI_SCHEMA.filter(setting => getIniSettingSearchText(setting).toLocaleLowerCase(searchLocale).includes(searchTerm))
+    : INI_SCHEMA, [searchTerm, searchLocale])
+  const matchingSandboxSettings = useMemo(() => searchTerm
+    ? effectiveSandboxSchema.filter(setting => getSandboxSettingSearchText(setting).toLocaleLowerCase(searchLocale).includes(searchTerm))
+    : effectiveSandboxSchema, [effectiveSandboxSchema, searchTerm, searchLocale])
+
   const filteredIniSettings = useMemo(() => {
-    const lower = deferredSearchQuery.toLocaleLowerCase(searchLocale)
-    const filtered = INI_SCHEMA.filter(s => {
+    const filtered = matchingIniSettings.filter(s => {
       if (s.legacy && !(s.key in originalIniSettings)) return false
-      if (deferredSearchQuery && !getIniSettingSearchText(s).toLocaleLowerCase(searchLocale).includes(lower)) return false
       if (filterMode === 'modified' && !isIniNonDefault(s)) return false
       if (filterMode === 'nondefault' && !isIniModified(s)) return false
       return true
     })
     return groupByCategory(filtered)
-  }, [deferredSearchQuery, filterMode, isIniModified, isIniNonDefault, searchLocale, originalIniSettings])
+  }, [matchingIniSettings, filterMode, isIniModified, isIniNonDefault, originalIniSettings])
 
   const filteredSandboxSettings = useMemo(() => {
-    const lower = deferredSearchQuery.toLocaleLowerCase(searchLocale)
-    const filtered = effectiveSandboxSchema.filter(s => {
-      if (deferredSearchQuery && !getSandboxSettingSearchText(s).toLocaleLowerCase(searchLocale).includes(lower)) return false
+    const filtered = matchingSandboxSettings.filter(s => {
       if (filterMode === 'modified' && !isSandboxNonDefault(s)) return false
       if (filterMode === 'nondefault' && !isSandboxModified(s)) return false
       return true
     })
     return groupByCategory(filtered)
-  }, [deferredSearchQuery, filterMode, isSandboxModified, isSandboxNonDefault, searchLocale, effectiveSandboxSchema])
+  }, [matchingSandboxSettings, filterMode, isSandboxModified, isSandboxNonDefault])
 
   // Modified-count per category for rail badges
   const iniModifiedByCategory = useMemo(() => {
@@ -2607,11 +2617,10 @@ export default function ServerConfig() {
   // Unknown INI keys — keys present in the loaded file but not in the schema.
   // Mirrors the sandbox `uncategorized` pattern so mod-injected / new-vanilla keys remain editable.
   const uncategorizedIniKeys = useMemo(() => {
-    const schemaKeys = new Set(INI_SCHEMA.map(s => s.key))
     const lower = deferredSearchQuery.toLowerCase()
     const out: { key: string; value: string }[] = []
     for (const [key, value] of Object.entries(iniSettings)) {
-      if (schemaKeys.has(key) || UNSUPPORTED_INI_KEYS.has(key)) continue
+      if (iniSchemaKeys.has(key) || UNSUPPORTED_INI_KEYS.has(key)) continue
       if (deferredSearchQuery && !(
         key.toLowerCase().includes(lower) ||
         String(value).toLowerCase().includes(lower)
@@ -2624,7 +2633,6 @@ export default function ServerConfig() {
   // Find sandbox settings not covered by the schema (mod settings, etc.)
   const uncategorizedSandboxKeys = useMemo(() => {
     if (!sandboxData) return []
-    const schemaKeys = new Set(SANDBOX_SCHEMA.map(s => `${s.section || 'settings'}.${s.key}`))
     const uncategorized: { section: string; key: string; value: string | number | boolean }[] = []
 
     for (const sectionName of Object.keys(sandboxData)) {
@@ -2633,7 +2641,7 @@ export default function ServerConfig() {
       if (typeof sectionData !== 'object' || sectionData === null) continue
       for (const [key, value] of Object.entries(sectionData as Record<string, string | number | boolean>)) {
         if (key === 'VERSION') continue // file-format marker, not an editable setting
-        if (!schemaKeys.has(`${sectionName}.${key}`)) {
+        if (!sandboxSchemaKeys.has(`${sectionName}.${key}`)) {
           const lower = deferredSearchQuery?.toLowerCase() || ''
           if (!deferredSearchQuery || key.toLowerCase().includes(lower) || String(value).toLowerCase().includes(lower)) {
             uncategorized.push({ section: sectionName, key, value })

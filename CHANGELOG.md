@@ -7,6 +7,12 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 
 ## [Unreleased]
 
+### Security
+A password reset token can be used only once, and the reset file gets owner-only access on Windows too.
+Support bundles mask nested credentials, process arguments and recognized secrets in logs.
+Private API responses are never cached, and data and log folder moves refuse unsafe targets.
+Docker pull-request builds no longer get package write access; Dependabot auto-merge is pinned to the checked commit.
+
 ## [2026.12.3] - 2026-12-14
 
 ### Fixed
