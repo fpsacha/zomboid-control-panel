@@ -14,6 +14,9 @@ PanelBridge installed as a mod (Workshop) works again on Project Zomboid 42.23: 
 The bridge delivery settings now warn when Project Zomboid 42.23 blocks the Local bridge, which needs Workshop delivery.
 The SFTP bridge also follows PanelBridge to the 42.23 mod storage folder, so remote servers need no path change.
 
+### Security
+Updated ws to 8.23.2 in the server and client (#345).
+
 ## [2026.12.2] - 2026-12-12
 
 ### Added
