@@ -18,6 +18,7 @@ function swap(bridgePath, from, to) {
 function statusTime(folder) {
   for (const name of ["status.json.txt", "status.json"]) {
     try {
+      // codeql[js/path-injection] folder is the configured bridge folder (validated by configure()'s callers) or its mod-storage twin, built from constants and its own last segment; name is a constant.
       return fs.statSync(path.join(folder, name)).mtimeMs;
     } catch {
       // Not there.

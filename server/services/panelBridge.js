@@ -329,6 +329,7 @@ class PanelBridge extends EventEmitter {
       const bridgePath = path.join(base, 'Lua', 'panelbridge', bridgeFolderName(serverName));
       // codeql[js/path-injection] bridgePath here is built from serverName, validated immediately above against /^[a-zA-Z0-9_\- ]{1,64}$/ -- no path-traversal characters are possible in a name matching that pattern.
       // 42.23+: the mod's own storage, which may be the only one of the two.
+      // codeql[js/path-injection] both candidates come from serverName, validated above against /^[a-zA-Z0-9_\- ]{1,64}$/, under a fixed layout.
       const found = [bridgePath, modStorageBridgePath(bridgePath)].find((p) => fs.existsSync(p));
       if (found) {
         return this.configure(found, true); // direct path — already the panelbridge folder
