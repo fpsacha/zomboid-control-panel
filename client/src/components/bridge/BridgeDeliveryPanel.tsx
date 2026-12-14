@@ -680,6 +680,13 @@ export function BridgeDeliveryPanel({ activeServerId, iniFileName, playerCount }
 
       {status && (
         <>
+          {status.looseRefused && (
+            <Alert className={WARNING_CALLOUT} data-testid="bridge-delivery-loose-refused">
+              <AlertTriangle className="h-4 w-4 text-warning" />
+              <AlertTitle className="text-warning">{t('looseRefused.title')}</AlertTitle>
+              <AlertDescription>{t('looseRefused.body')}</AlertDescription>
+            </Alert>
+          )}
           {renderStateCallout(status)}
           {renderBanners(status)}
           {renderChecksum(status)}

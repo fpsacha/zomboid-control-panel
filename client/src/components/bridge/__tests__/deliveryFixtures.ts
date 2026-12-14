@@ -47,6 +47,7 @@ export function makeLocalStatus(overrides: Partial<DeliveryStatus> = {}): Delive
     },
     lastStartFailure: null,
     steamReportsUnavailable: false,
+    looseRefused: false,
     steamModeOff: false,
     modAutoRestart: false,
     bundledVersion: '1.7.70',

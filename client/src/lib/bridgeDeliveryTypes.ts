@@ -84,6 +84,8 @@ export interface DeliveryStatus {
   // Workshop method, not confirmed: Steam's public details API doesn't list
   // the item right now (see getSteamListingNotice).
   steamReportsUnavailable: boolean
+  // Project Zomboid 42.23+ refused the Local (non-mod) copy its files.
+  looseRefused: boolean
   // Workshop method, not confirmed: the server runs the game without Steam
   // (its launch leaves -Dzomboid.steam=1 out, or its console says so).
   steamModeOff: boolean

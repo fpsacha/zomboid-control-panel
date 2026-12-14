@@ -1,4 +1,5 @@
 {
+  "looseRefused": { "title": "Esta versão do jogo bloqueia o bridge local", "body": "A partir do Project Zomboid 42.23, só mods podem usar arquivos. Mude este servidor para a entrega via Workshop e reinicie-o." },
   "sectionTitle": "Como o PanelBridge é instalado",
   "appliesTo": "Aplica-se a {{server}}. Para alterar outro servidor, ative-o na página Meus servidores.",
   "serverChangedTitle": "O servidor ativo mudou",
