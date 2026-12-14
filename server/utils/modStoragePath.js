@@ -32,6 +32,21 @@ export function modStorageBridgePath(bridgePath) {
 }
 
 /**
+ * The other place a remote (SFTP, POSIX) bridge folder of either shape can
+ * be, or null. Case is ignored: hosts show Lua as they please.
+ */
+export function remoteBridgeTwin(remotePath) {
+  const parts = remotePath.split("/");
+  for (const [from, to] of [[LEGACY, MOD_STORAGE], [MOD_STORAGE, LEGACY]]) {
+    const start = parts.length - from.length - 1;
+    if (start >= 0 && from.every((name, i) => parts[start + i].toLowerCase() === name.toLowerCase())) {
+      return [...parts.slice(0, start), ...to, parts[parts.length - 1]].join("/");
+    }
+  }
+  return null;
+}
+
+/**
  * Of the two places this server's bridge can write to, the one with the newer
  * status file (an update or a rollback of the game moves it). The given path
  * when neither has one, or it is not a bridge folder of either shape.

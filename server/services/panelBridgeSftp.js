@@ -6,6 +6,7 @@ import { createLogger } from '../utils/logger.js';
 import { getDataPaths } from '../utils/paths.js';
 import { ErrorCode } from '../utils/errorCodes.js';
 import { HOST_KEY_REFUSED_RE, hostKeyVerifier } from './sftpHostKeys.js';
+import { remoteBridgeTwin } from '../utils/modStoragePath.js';
 
 const log = createLogger('Bridge:SFTP');
 
@@ -407,6 +408,8 @@ export async function readSftpLogTail(rawConfig, fileName, requestedBytes) {
 export class PanelBridgeSftpTransport {
   constructor() {
     this.config = null;
+    // config.bridgePath, or its Project Zomboid 42.23 mod storage twin.
+    this.remoteRoot = null;
     this.cachePath = null;
     this.client = null;
     this.timer = null;
@@ -431,6 +434,7 @@ export class PanelBridgeSftpTransport {
 
   async start(config, cachePath) {
     this.config = validateSftpBridgeConfig(config);
+    this.remoteRoot = this.config.bridgePath;
     this.cachePath = cachePath;
     fs.mkdirSync(path.join(cachePath, 'inbox'), { recursive: true, mode: 0o700 });
     fs.mkdirSync(path.join(cachePath, 'outbox'), { recursive: true, mode: 0o700 });
@@ -491,10 +495,35 @@ export class PanelBridgeSftpTransport {
     }
   }
 
+  // Moves to whichever of the two bridge folders the mod wrote to last: a
+  // game update to 42.23 (or a rollback) moves it.
+  async followModStorage(client) {
+    const current = this.remoteRoot ?? this.config.bridgePath;
+    const other = remoteBridgeTwin(current);
+    if (!other) return;
+    const statusTime = async (folder) => {
+      for (const name of ['status.json.txt', 'status.json']) {
+        try {
+          const stats = await this.call(client, (c) => c.stat(`${folder}/${name}`));
+          return Number(stats?.modifyTime) || 0;
+        } catch (error) {
+          if (error?.code === 'ETIMEDOUT') throw error;
+        }
+      }
+      return -1;
+    };
+    const otherTime = await statusTime(other);
+    if (otherTime >= 0 && otherTime > await statusTime(current)) {
+      log.info(`PanelBridge now writes to ${other}; following it`);
+      this.remoteRoot = other;
+    }
+  }
+
   async ensureRemoteDirectories() {
     const client = await this.connect();
+    await this.followModStorage(client);
     try {
-      await this.call(client, (c) => c.mkdir(this.config.bridgePath, true));
+      await this.call(client, (c) => c.mkdir(this.remoteRoot ?? this.config.bridgePath, true));
       await this.call(client, (c) => c.mkdir(this.remote('inbox'), true));
       await this.call(client, (c) => c.mkdir(this.remote('outbox'), true));
     } catch (error) {
@@ -509,7 +538,7 @@ export class PanelBridgeSftpTransport {
 
   remote(relativeName) {
     if (!relativeName || relativeName.includes('..') || relativeName.includes('\\')) throw new Error('Invalid remote bridge file path');
-    return `${this.config.bridgePath}/${relativeName}`;
+    return `${this.remoteRoot ?? this.config.bridgePath}/${relativeName}`;
   }
 
   // Mirrors remote()'s validation rather than relying on copyRemote() having
@@ -830,8 +859,12 @@ export async function testSftpBridge(config) {
     await client.mkdir(validated.bridgePath, true);
     await client.mkdir(`${validated.bridgePath}/inbox`, true);
     await client.mkdir(`${validated.bridgePath}/outbox`, true);
-    const statusExists = isRemoteFile(await client.exists(`${validated.bridgePath}/status.json.txt`))
-      || isRemoteFile(await client.exists(`${validated.bridgePath}/status.json`));
+    let statusExists = false;
+    for (const folder of [validated.bridgePath, remoteBridgeTwin(validated.bridgePath)]) {
+      if (!folder || statusExists) continue;
+      statusExists = isRemoteFile(await client.exists(`${folder}/status.json.txt`))
+        || isRemoteFile(await client.exists(`${folder}/status.json`));
+    }
     return {
       success: true,
       statusExists,
