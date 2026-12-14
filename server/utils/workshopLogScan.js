@@ -264,6 +264,22 @@ export function scanBridgeStartFailure(zPath, workshopId, { notBefore = null } =
 }
 
 /**
+ * True when the latest start refused the loose PanelBridge.lua its files:
+ * from Project Zomboid 42.23 only Lua loaded from a mod may read or write
+ * them, so a bridge copied into the game folder can't work at all.
+ */
+export function scanLooseBridgeRefused(zPath) {
+  if (!zPath) return false;
+  const log = readConsoleHeadAndTailSync(zPath, MAX_HEAD_BYTES, MAX_TAIL_BYTES);
+  if (!log) return false;
+  const text = log.chunks.join("\n");
+  return (
+    text.includes("is only for mods, which get their own storage") &&
+    /\[PanelBridge\][^\n]*[Cc]ould not write/.test(text)
+  );
+}
+
+/**
  * The folder PZ reported installing `workshopId` into on its latest start,
  * or null (bridgeDisk then falls back to the SteamCMD candidate folders).
  * The line is "Workshop: <id> installed to <folder>", id first: 42.20's

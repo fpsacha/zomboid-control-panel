@@ -60,7 +60,7 @@ import {
 } from "./bridgeDisk.js";
 import { getWorkshopRelease } from "./bridgeWorkshopRelease.js";
 import { parseCustomStartCommand, resolveLaunchMode } from "./serverManager.js";
-import { scanBridgeStartFailure, scanSteamStartup } from "../utils/workshopLogScan.js";
+import { scanBridgeStartFailure, scanLooseBridgeRefused, scanSteamStartup } from "../utils/workshopLogScan.js";
 import { candidateIniPaths } from "../utils/zomboidPaths.js";
 import { serverConfigDirOf } from "../utils/serverConfigPath.js";
 import { withFileLock, writeFileAtomic } from "../utils/fileWriteQueue.js";
@@ -912,6 +912,9 @@ async function statusFromContext(ctx) {
     steamModeOff = steamStartup ? !steamStartup.steam : launchSkipsSteam(server);
   }
 
+  const looseRefused =
+    method === "local" && access === "automatic" && scanLooseBridgeRefused(server.zomboidDataPath);
+
   return {
     serverId: String(server.id),
     serverName: displayName(server),
@@ -940,6 +943,7 @@ async function statusFromContext(ctx) {
     lastStartFailure,
     steamReportsUnavailable,
     steamModeOff,
+    looseRefused,
     modAutoRestart: modChecker?.autoRestartEnabled === true,
     bundledVersion: getBundledBridgeVersion(),
     checksum: {
