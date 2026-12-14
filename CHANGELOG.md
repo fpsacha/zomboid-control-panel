@@ -7,6 +7,8 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 
 ## [Unreleased]
 
+## [2026.12.3] - 2026-12-14
+
 ### Fixed
 PanelBridge installed as a mod (Workshop) works again on Project Zomboid 42.23: the panel follows its files to the new mod storage folder.
 The bridge delivery settings now warn when Project Zomboid 42.23 blocks the Local bridge, which needs Workshop delivery.
