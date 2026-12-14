@@ -20,6 +20,7 @@
  */
 
 import { execFile, execFileSync } from "child_process";
+import fs from "fs";
 import path from "path";
 
 const SYSTEM_SID = "S-1-5-18";
@@ -112,15 +113,39 @@ export function restrictSecretFile(target) {
   });
 }
 
+// Local recovery is optional. If Windows can't restrict the new file, leave
+// it empty and let the host create a private file manually. Never truncate
+// a token another request or the administrator created in the meantime.
+export function createRecoveryTokenFile(target, token) {
+  const fd = fs.openSync(target, "wx", 0o600);
+  try {
+    if (secretFileAclsEnabled() && !restrictSecretFileSync(target)) {
+      throw new Error("Could not restrict access to the recovery token file");
+    }
+    fs.writeFileSync(fd, `${token}\n`, "utf8");
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 /**
  * Once at startup: the secret files an earlier version left with their
  * folder's ACL. Callers needn't wait; the promise never rejects.
  */
 export function restrictExistingSecretFiles(dataDir) {
   if (!secretFileAclsEnabled() || typeof dataDir !== "string" || !dataDir) return Promise.resolve();
+  const recovery = path.join(dataDir, "reset-token.txt");
+  let recoveryFiles = [];
+  try {
+    const stat = fs.lstatSync(recovery, { throwIfNoEntry: false });
+    if (stat?.isFile() && stat.nlink === 1) recoveryFiles = [recovery];
+  } catch {
+    // A missing or unreadable recovery file must not skip the other ACLs.
+  }
   return Promise.all(
     [
       path.join(dataDir, "db.json"),
+      ...recoveryFiles,
       path.join(dataDir, "*.secret"),
       path.join(dataDir, "server-secrets", "*.secret"),
       path.join(dataDir, "backups", "*.json"),

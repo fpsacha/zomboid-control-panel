@@ -2611,7 +2611,7 @@ export class ServerManager {
             throw serverStateUnknownError();
           }
         }
-        if (processDetails.running) {
+        if (processDetails?.running) {
           throw new Error("Server is already running");
         }
 

@@ -33,6 +33,58 @@ function freshDir(label) {
 }
 
 describe("setDataPaths: path validation", () => {
+  it("keeps existing files while checking both destinations for write access", async () => {
+    const dataDir = freshDir("data-probe");
+    const logsDir = freshDir("logs-probe");
+    for (const dir of [dataDir, logsDir]) fs.writeFileSync(path.join(dir, ".test"), "keep");
+    expect((await setDataPaths({ dataDir, logsDir })).success).toBe(true);
+    for (const dir of [dataDir, logsDir]) {
+      expect(fs.readFileSync(path.join(dir, ".test"), "utf8")).toBe("keep");
+      expect(fs.readdirSync(dir)).toEqual([".test"]);
+    }
+  });
+
+  it("rejects a nested move before creating its destination", async () => {
+    const before = getDataPaths();
+    const logsDir = path.join(before.logsDir, "archive");
+    expect((await setDataPaths({ logsDir }, true)).success).toBe(false);
+    expect(fs.existsSync(logsDir)).toBe(false);
+    expect(getDataPaths()).toEqual(before);
+  });
+
+  it("treats a trailing separator on an unchanged folder as a no-op move", async () => {
+    const logsDir = freshDir("same-logs");
+    expect((await setDataPaths({ logsDir })).success).toBe(true);
+    const result = await setDataPaths({ logsDir: logsDir + path.sep }, true);
+    expect(result.success).toBe(true);
+    expect(result.filesMoved.logs).toBe(false);
+  });
+
+  it("checks resolved server folders and treats names starting with two dots as children", async () => {
+    const install = freshDir("install");
+    const alias = path.join(freshDir("holder"), "alias");
+    fs.symlinkSync(install, alias, "junction");
+    for (const dir of [install, alias]) {
+      const logsDir = path.join(dir, "..archive");
+      const result = await setDataPaths({ logsDir }, false, { extraBlockedPaths: [install] });
+      expect(result.success).toBe(false);
+      expect(fs.existsSync(logsDir)).toBe(false);
+    }
+  });
+
+  it("refuses linked files at a move destination and keeps the previous configuration", async () => {
+    const current = freshDir("source");
+    fs.writeFileSync(path.join(current, "db.json"), "{}");
+    expect((await setDataPaths({ dataDir: current })).success).toBe(true);
+    const dataDir = freshDir("target");
+    const original = path.join(dataDir, "other.json");
+    fs.writeFileSync(original, "keep");
+    fs.linkSync(original, path.join(dataDir, "db.json"));
+    expect((await setDataPaths({ dataDir }, true)).success).toBe(false);
+    expect(fs.readFileSync(original, "utf8")).toBe("keep");
+    expect(getDataPaths().dataDir).toBe(current);
+  });
+
   it("rejects a relative path instead of silently resolving it against the process's working directory", async () => {
     const result = await setDataPaths({ dataDir: "relative/subdir" }, false);
     expect(result.success).toBe(false);
@@ -190,6 +242,25 @@ describe("setDataPaths: the logs folder stays clear of the panel's secrets", () 
     const dir = freshDir("same-request");
     const result = await setDataPaths({ dataDir: dir, logsDir: path.join(dir, "logs") }, false);
     expect(result.success).toBe(false);
+  });
+
+  it("keeps data away from the old log directory while changing both paths", async () => {
+    const logsDir = freshDir("old-logs");
+    expect((await setDataPaths({ logsDir })).success).toBe(true);
+    const dataDir = path.join(logsDir, "data");
+    const result = await setDataPaths({ dataDir, logsDir: freshDir("new-logs") }, true);
+    expect(result.success).toBe(false);
+    expect(fs.existsSync(dataDir)).toBe(false);
+  });
+
+  it("protects secret file paths even after eight other environment entries", () => {
+    const folder = freshDir("env-secrets");
+    try {
+      for (let i = 0; i < 9; i++) vi.stubEnv(`PANEL_TEST_${i}_FILE`, path.join(folder, String(i), "value"));
+      expect(logsDirRefusal(path.join(folder, "8"))).toMatch(/secret files/i);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("refuses a new data folder that would hold the current logs folder", async () => {

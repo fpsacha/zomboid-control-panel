@@ -4,12 +4,40 @@ import os from "os";
 import path from "path";
 import { createRequire } from "module";
 import {
+  assertReleaseStaging,
   createEmbeddedClientBundle,
   getClientDistFileHashes,
   readSqlWasmBase64,
   resolveApiContractVersion,
   resolveBuildSha,
 } from "../../build.js";
+
+describe("release folder cleanup", () => {
+  it("accepts generated placeholders and preserves local panel state", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "zcp-staging-"));
+    const dir = path.join(root, "release");
+    try {
+      expect(() => assertReleaseStaging(dir)).not.toThrow();
+      fs.mkdirSync(path.join(dir, "data"), { recursive: true });
+      fs.mkdirSync(path.join(dir, "logs"));
+      for (const name of ["data/db.example.json", "data/README.txt", "logs/.gitkeep"]) {
+        fs.writeFileSync(path.join(dir, name), "");
+      }
+      expect(() => assertReleaseStaging(dir)).not.toThrow();
+      for (const name of ["data/db.json", "data/jwt.secret", "logs/combined.log", "paths.config.json", ".env"]) {
+        const file = path.join(dir, name);
+        fs.writeFileSync(file, "keep");
+        expect(() => assertReleaseStaging(dir), name).toThrow(/Preserve/);
+        expect(fs.readFileSync(file, "utf8")).toBe("keep");
+        fs.unlinkSync(file);
+      }
+      fs.mkdirSync(path.join(dir, "data", "backups"));
+      expect(() => assertReleaseStaging(dir)).toThrow(/Preserve/);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("standalone build metadata", () => {
   it("uses the supplied build SHA so client and executable builds share provenance", () => {

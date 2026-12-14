@@ -17,10 +17,10 @@ KillMode=process
 StandardOutput=journal
 StandardError=journal
 
-# If nginx or another reverse proxy is in front, trust only its hop/address so
-# express-rate-limit can identify the real client IP. Leave commented when the
-# panel is accessed directly. Examples: TRUST_PROXY=1 or TRUST_PROXY=127.0.0.1
-# Environment=TRUST_PROXY=1
+# For an HTTPS reverse proxy on this host, restrict port 3001 to local
+# connections and trust only the proxy's loopback address. For a separate
+# proxy host, use its exact address. Leave commented for direct access.
+# Environment=TRUST_PROXY=loopback HTTPS=true
 
 # Resource limits (important for CentOS/RHEL)
 LimitNOFILE=65536
@@ -47,14 +47,12 @@ RestrictRealtime=true
 # If PZ server data is outside /opt, add its path here (uncomment and adjust):
 # ReadWritePaths=/opt/zomboid-panel /home/pzuser/Zomboid
 
-# SELinux (CentOS/RHEL): If SELinux blocks access, run:
-#   sudo semanage fcontext -a -t admin_home_t "/opt/zomboid-panel(/.*)?"
-#   sudo restorecon -Rv /opt/zomboid-panel
-# Or set the service to permissive for its domain:
-#   sudo semanage permissive -a init_t
+# SELinux (CentOS/RHEL): review recent denials with
+#   sudo ausearch -m AVC -ts recent
+# Keep enforcement enabled and scope any policy adjustments to this service.
 
-# Firewall: Open port 3001 if firewalld is active:
-#   sudo firewall-cmd --permanent --add-port=3001/tcp && sudo firewall-cmd --reload
+# Firewall: restrict direct access to trusted clients or the reverse proxy.
+# See docs/install/linux.md, Phase 9.
 
 [Install]
 WantedBy=multi-user.target

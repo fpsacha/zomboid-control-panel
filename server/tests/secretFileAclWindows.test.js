@@ -78,6 +78,15 @@ describe.skipIf(!isWindows)("Windows secret files keep only the panel's account,
     expect(fs.readFileSync(getJwtSecretPath(), "utf8")).toBe(secret); // still readable by the panel
   });
 
+  it("creates a private recovery token and never overwrites an existing one", async () => {
+    const { createRecoveryTokenFile } = await import("../utils/secretFileAcl.js");
+    const file = path.join(dataDir, "reset-token.txt");
+    createRecoveryTokenFile(file, "first");
+    expectOwnerOnly(file);
+    expect(() => createRecoveryTokenFile(file, "second")).toThrow();
+    expect(fs.readFileSync(file, "utf8")).toBe("first\n");
+  });
+
   it("a *.secret file, written directly and through the staged replace", async () => {
     const { writeUiSecretFile, replaceUiSecretFiles, readUiSecretFile } = await import("../utils/uiSecretFile.js");
     writeUiSecretFile("discordBotToken", "token-value");
@@ -120,6 +129,7 @@ describe.skipIf(!isWindows)("Windows secret files keep only the panel's account,
     fs.mkdirSync(path.join(legacy, "backups"));
     const files = [
       path.join(legacy, "db.json"),
+      path.join(legacy, "reset-token.txt"),
       path.join(legacy, "jwt.secret"),
       path.join(legacy, "steamLoginSecure.secret"),
       path.join(legacy, "server-secrets", "abc.secret"),
@@ -138,7 +148,7 @@ describe.skipIf(!isWindows)("Windows secret files keep only the panel's account,
     const target = path.join(scratch, "moved data");
     const result = await setDataPaths({ dataDir: target }, true);
     expect(result.success, result.error).toBe(true);
-    for (const name of ["db.json", "jwt.secret", "discordBotToken.secret"]) {
+    for (const name of ["db.json", "jwt.secret", "discordBotToken.secret", "reset-token.txt"]) {
       expectOwnerOnly(path.join(target, name));
     }
   });

@@ -8840,7 +8840,7 @@ router.get("/conflicts/stream", async (req, res) => {
   // SSE headers
   res.writeHead(200, {
     "Content-Type": "text/event-stream",
-    "Cache-Control": "no-cache",
+    "Cache-Control": "no-store",
     Connection: "keep-alive",
     "X-Accel-Buffering": "no", // disable nginx buffering if proxied
   });

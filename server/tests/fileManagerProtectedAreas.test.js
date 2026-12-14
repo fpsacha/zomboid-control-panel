@@ -218,6 +218,7 @@ describe("areas and levels", () => {
     // a root: the path anchors can't see it, only the inode can.
     const { dataDir } = getDataPaths();
     const secrets = [
+      write(path.join(dataDir, "reset-token.txt"), "RECOVERY-CODE"),
       write(path.join(dataDir, "discordBotToken.secret"), "DISCORD-TOKEN"),
       write(path.join(dataDir, "oidcClientSecret.secret"), "OIDC-SECRET"),
       write(path.join(dataDir, "server-secrets", "p1.secret"), "RCON-AND-ADMIN"),

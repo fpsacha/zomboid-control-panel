@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Readable } from "stream";
 import { createServer, setSetting } from "../database/init.js";
 import { writeUiSecretFile } from "../utils/uiSecretFile.js";
@@ -73,6 +73,25 @@ describe("redactRawLogText() -- known-secret-value exact match", () => {
 });
 
 describe("redactRawLogText() -- shape-based patterns for what a known-value scrub structurally can't catch", () => {
+  it("removes the setup token from captured console output and keeps the next line", () => {
+    const prefix = "SETUP TOKEN required to complete first-run setup:";
+    expect(redactRawLogText(prefix + " old setup value\r\nReady", [])).toBe(
+      prefix + " [REDACTED]\r\nReady",
+    );
+  });
+
+  it("matches a game log marker even when it includes a current password", () => {
+    const result = redactRawLogText("Command line admin password: retired-value", ["admin"]);
+    expect(result).toBe("Command line [REDACTED] password: [REDACTED]");
+  });
+
+  it("keeps credential header names and removes their values from pasted logs", () => {
+    const text = "Authorization: Bearer fixture\r\nCookie: a=1; b=2\nX-API-Key: example\nReady";
+    expect(redactRawLogText(text, [])).toBe(
+      "Authorization: [REDACTED]\r\nCookie: [REDACTED]\nX-API-Key: [REDACTED]\nReady",
+    );
+  });
+
   it("redacts the RCON adduser-with-password shape (a player's own whitelist password, never a stored 'known' secret)", () => {
     const line = 'executing: adduser "bob" "swordfish123"';
     const result = redactRawLogText(line, []);
@@ -133,6 +152,19 @@ describe("redactRawLogText() -- shape-based patterns for what a known-value scru
 });
 
 describe("collectBundleKnownSecrets() -- assembles the real secret superset for this bundle", () => {
+  it("scrubs the effective OIDC secret before a shorter stored credential", async () => {
+    vi.stubEnv("PANEL_OIDC_CLIENT_SECRET", "fixture-shared-longer-value");
+    try {
+      writeUiSecretFile("discordBotToken", "fixture-shared");
+      const values = await collectBundleKnownSecrets();
+      expect(values).toContain("fixture-shared");
+      expect(redactRawLogText("provider=fixture-shared-longer-value", values))
+        .toBe("provider=[REDACTED]");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("includes a per-server RCON password, a Discord bot token, and a Steam API key together", async () => {
     await createServer({
       name: "RedactionTestServer",

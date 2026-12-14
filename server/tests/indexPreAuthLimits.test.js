@@ -72,6 +72,24 @@ beforeEach(async () => {
   _resetSocketHandshakeLimiterForTests?.();
 });
 
+describe("API response privacy", () => {
+  it("prevents storage of account responses and early authentication errors", async () => {
+    const status = await request("GET", "/api/auth/status");
+    expect(status.status).toBe(200);
+    expect(status.headers["cache-control"]).toBe("no-store");
+
+    const denied = await request("GET", "/api/panel-info");
+    expect(denied.status).toBe(401);
+    expect(denied.headers["cache-control"]).toBe("no-store");
+
+    const signedIn = await request("GET", "/api/panel-info", {
+      headers: { authorization: `Bearer ${accessToken()}` },
+    });
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.headers["cache-control"]).toBe("no-store");
+  });
+});
+
 describe("PUT /api/files/profiles/:id/text: its 6 MB body parser runs after the login check", () => {
   it("answers a signed-out request 401 without parsing its body (a malformed body is not a 400)", async () => {
     const res = await request("PUT", TEXT_SAVE, {

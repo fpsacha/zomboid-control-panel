@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# Two runs for one tag must never upload release files at the same time.
+concurrency:
+  group: release-artifacts-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     strategy:
@@ -111,7 +116,10 @@ jobs:
         working-directory: client
 
       - name: Build
-        run: node build.js ${{ matrix.build_arg }}
+        shell: bash
+        env:
+          BUILD_ARG: ${{ matrix.build_arg }}
+        run: node build.js "$BUILD_ARG"
 
       - name: Verify sql.js wasm is embedded
         run: node scripts/verify-embedded-sqljs.mjs
@@ -149,7 +157,9 @@ jobs:
       - name: Package Windows archive
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive -Path release\* -DestinationPath ${{ matrix.archive_file }}
+        env:
+          ARCHIVE_FILE: ${{ matrix.archive_file }}
+        run: Compress-Archive -Path release\* -DestinationPath $env:ARCHIVE_FILE
 
       # Linux packaging is no longer a separate step: build.js itself writes
       # ZomboidControlPanel-linux.tar.gz with explicit per-entry mode bits as
@@ -180,7 +190,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     permissions:
-      contents: write
+      contents: write # Attach the verified binaries and archives to this tag's release.
 
     steps:
       - name: Checkout release files

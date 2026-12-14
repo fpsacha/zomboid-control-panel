@@ -270,7 +270,7 @@ building from source.
 
 ## Setup
 
-1. Open the panel and create your admin account.
+1. Open the panel over a trusted connection and enter the setup token from the startup console to create your admin account. For a service or container, check the journal or container logs. Keep the token private.
 2. In **Settings**, set your server install path and Zomboid data path.
 3. Configure RCON (host, port `27015`, password from your server `.ini`).
 4. Optionally install PanelBridge for advanced features.
@@ -385,7 +385,8 @@ If you instead terminate TLS at nginx *and* run the panel's own HTTPS listener b
 
 ## Security
 
-- JWT authentication on all API routes.
+- With logins enabled, protected API routes require a JWT. Public endpoints support setup, sign-in, account recovery, health checks, map tiles, mod thumbnails and client error reporting.
+- Disabling logins gives callers administrative access. Keep logins enabled for remote access.
 - Capability-based roles: three built-in roles plus custom ones, each granting only the specific actions it needs — a moderator account doesn't get server-wipe just because an admin's does.
 - Rate limiting on login, RCON, and destructive operations.
 - RCON parameter sanitization to prevent command injection.

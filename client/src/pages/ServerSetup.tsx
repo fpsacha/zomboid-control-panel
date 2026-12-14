@@ -1242,8 +1242,12 @@ export default function ServerSetup() {
 
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleCopyPassword = () => {
-    copyText(rconPassword);
+  const handleCopyPassword = async () => {
+    if (!await copyText(rconPassword)) {
+      setCopiedPassword(false);
+      toast({ title: t("debug:common.copyFailed"), variant: "destructive" });
+      return;
+    }
     setCopiedPassword(true);
     toast({
       title: t("toasts.passwordCopiedTitle"),

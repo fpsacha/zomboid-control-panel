@@ -492,7 +492,7 @@ async function openBundleEntry(entry) {
 // Shared with server/utils/sanitize.js (maskSensitiveObject) so every
 // secret-shaped field — settings, server records, and this bundle — is
 // masked by the same pattern instead of drifting out of sync.
-const SECRET_FIELD_RE = SENSITIVE_FIELD_RE;
+const CREDENTIAL_HEADER_RE = /^(?:proxy-authorization|authorization|(?:x-)?api-key)$/i;
 const ENV_VALUE_ALLOWLIST = [
   "NODE_ENV",
   "PORT",
@@ -525,29 +525,24 @@ const ENV_PRESENCE_ONLY = [
   "ADMIN_PASSWORD",
 ];
 
-function maskValue(v) {
-  return v == null ? v : "••••";
-}
-
-/** Deep-clone with any field whose key looks secret-like masked. */
-function sanitizeForBundle(value, depth = 0) {
-  if (value == null || depth > 8) return value;
+/** Mask credential fields before serializing. Optionally scrub log text too. */
+function sanitizeForBundle(value, knownSecrets, depth = 0) {
+  if (typeof value === "string" && knownSecrets) return redactRawLogText(value, knownSecrets);
+  if (value == null || typeof value !== "object") return value;
+  // Never pass an uninspected subtree through at the traversal limit.
+  if (depth > 8) return "[TRUNCATED]";
   if (Array.isArray(value))
-    return value.map((v) => sanitizeForBundle(v, depth + 1));
-  if (typeof value !== "object") return value;
+    return value.map((v) => sanitizeForBundle(v, knownSecrets, depth + 1));
 
-  const out = {};
+  const out = Object.create(null);
   for (const [k, v] of Object.entries(value)) {
-    if (SECRET_FIELD_RE.test(k) && typeof v === "string" && v.length > 0) {
-      out[k] = maskValue(v);
-    } else if (
-      k === "discordWebhookUrl" &&
-      typeof v === "string" &&
-      v.includes("/webhooks/")
-    ) {
-      out[k] = v.replace(/\/webhooks\/(\d+)\/[^/?#]+/i, "/webhooks/$1/••••");
+    const key = knownSecrets ? redactRawLogText(k, knownSecrets) : k;
+    // Keep presence flags, but never enumerate e.g. a list of recovery codes.
+    if ((SENSITIVE_FIELD_RE.test(k) || CREDENTIAL_HEADER_RE.test(k)) &&
+        v != null && v !== "" && typeof v !== "boolean") {
+      out[key] = "••••";
     } else {
-      out[k] = sanitizeForBundle(v, depth + 1);
+      out[key] = sanitizeForBundle(v, knownSecrets, depth + 1);
     }
   }
   return out;
@@ -556,8 +551,8 @@ function sanitizeForBundle(value, depth = 0) {
 // ───────────────────────────────────────────────────────────────────────
 // Raw-log redaction (support-bundle-2026-08-30 follow-up, operator ruling):
 // sanitizeForBundle() above only ever runs on structured data this route
-// itself builds, and is a no-op on free text -- it cannot touch a RAW log
-// file's content. The operator's ruling was to redact ALL raw logs in the
+// itself builds. Files and supervisor output need a separate text pass.
+// The operator's ruling was to redact ALL raw logs in the
 // bundle uniformly (the four pre-existing filesystem categories AND the
 // two container/service-log files added earlier tonight), biased toward
 // false positives, but never at the cost of destroying the exact kind of
@@ -580,19 +575,27 @@ const RAW_LOG_DISCORD_TOKEN_RE =
 // query-param shape, not a bare hex/alnum run, so it can't collide with an
 // unrelated identifier that merely happens to be 16-64 characters long.
 const RAW_LOG_STEAM_KEY_QUERY_RE = /([?&]key=)[0-9A-Za-z]{16,64}/g;
+// A supervisor may retain first-run console output after setup is complete.
+const RAW_LOG_SETUP_TOKEN_RE = /(SETUP TOKEN required to complete first-run setup:)[^\r\n]*/gi;
+const RAW_LOG_CREDENTIAL_HEADER_RE =
+  /(\b(?:authorization|proxy-authorization|(?:x-)?api-key|cookie|set-cookie):)[^\r\n]*/gi;
 
 /**
  * Support-bundle-specific superset of discordMessageRedaction.js's own
  * known-secret list: everything that list already covers (RCON/join/admin
  * passwords across every server profile, the Discord bot token, the
- * PanelBridge SFTP password, Steam session cookies) plus the Steam Web API
- * key, which that module has no reason to know about (a Discord message
- * could never echo it) but which serverFinder.js does put directly into a
- * request URL -- see RAW_LOG_STEAM_KEY_QUERY_RE above for why that value is
- * ALSO covered by shape, in case it's ever rotated out of settings.
+ * PanelBridge SFTP password, Steam session cookies) plus the effective
+ * OIDC client secret and Steam Web API key. The Steam query rule above
+ * also covers an old API key after rotation.
  */
 async function collectBundleKnownSecrets() {
   const values = new Set(await collectKnownSecretValues().catch(() => []));
+  try {
+    const { clientSecret } = await getOidcSettings();
+    if (clientSecret) values.add(clientSecret);
+  } catch {
+    /* An unavailable provider setting must not drop other credentials. */
+  }
   try {
     const apiKey = await getSteamApiKey();
     if (apiKey) values.add(String(apiKey));
@@ -600,26 +603,14 @@ async function collectBundleKnownSecrets() {
     /* best-effort, matches collectKnownSecretValues' own precedent */
   }
   values.delete("");
-  return [...values];
+  // A shorter credential can also be a prefix of another profile's value.
+  return [...values].sort((a, b) => b.length - a.length);
 }
 
 /**
- * Applied to every RAW log this bundle includes. Two independent layers,
- * cheapest/safest first:
- *
- *   1. Exact known-secret-value replacement (redactKnownSecrets). Zero
- *      false positives by construction -- it only ever matches a string
- *      this panel currently holds as a real credential -- but structurally
- *      blind to a secret that was never "known" to the panel (a player's
- *      own whitelist password, chosen through the RCON console and never
- *      persisted anywhere) or one that's since been rotated out.
- *   2. A short list of shape-based patterns for exactly the gaps (1) can't
- *      cover, each verified against real code in THIS repo rather than a
- *      generic guess: the `adduser "user" "pass"` RCON command shape
- *      (already precedented -- see rconCommandRedaction.js's own header
- *      for why a whitelist password can never be a "known" value), a
- *      Discord bot token's three-segment shape (covers a rotated token),
- *      and the Steam Web API key query-param shape serverFinder.js builds.
+ * Match known log formats before replacing configured values. A short
+ * password such as "admin" can itself be part of a format marker. Replacing
+ * it first would hide the marker from the rule for an old password.
  *
  * MUST NOT touch ordinary diagnostic text -- proven by the regression test
  * built from the exact "Text file busy" .NET stack trace that motivated
@@ -629,7 +620,8 @@ async function collectBundleKnownSecrets() {
  */
 function redactRawLogText(text, knownSecrets) {
   if (typeof text !== "string" || !text) return text;
-  let out = redactKnownSecrets(text, knownSecrets);
+  let out = text.replace(RAW_LOG_SETUP_TOKEN_RE, "$1 [REDACTED]");
+  out = out.replace(RAW_LOG_CREDENTIAL_HEADER_RE, "$1 [REDACTED]");
   // The game's own lines that carry a secret (utils/gameLogSecrets.js): the
   // "Command line admin password:" line, the admin log's passwords and the
   // -debug RCON packet trace. First, so a packet body is redacted inside
@@ -638,12 +630,12 @@ function redactRawLogText(text, knownSecrets) {
   out = redactRconCommandSecrets(out);
   out = out.replace(RAW_LOG_DISCORD_TOKEN_RE, "[REDACTED-DISCORD-TOKEN]");
   out = out.replace(RAW_LOG_STEAM_KEY_QUERY_RE, "$1[REDACTED]");
-  return out;
+  return redactKnownSecrets(out, knownSecrets);
 }
 
 // One in-memory log buffer entry (addLogToBuffer) with every string field
-// redacted like a raw log line; a non-string message is turned into its JSON
-// text first, so nothing reaches the bundle unscrubbed.
+// redacted like a raw log line. Scrub structured messages before converting
+// them to JSON so field names and quoted command arguments are still intact.
 function redactLogBufferEntry(entry, knownSecrets) {
   if (!entry || typeof entry !== "object") return entry;
   const out = {};
@@ -651,7 +643,7 @@ function redactLogBufferEntry(entry, knownSecrets) {
     if (typeof value === "string") {
       out[key] = redactRawLogText(value, knownSecrets);
     } else if (value !== null && typeof value === "object") {
-      out[key] = redactRawLogText(JSON.stringify(value), knownSecrets);
+      out[key] = JSON.stringify(sanitizeForBundle(value, knownSecrets));
     } else {
       out[key] = value;
     }
@@ -799,9 +791,8 @@ async function buildSystemInfo(activeServer, serverManager, uiLanguage = "not re
       isPkg,
       execPath: process.execPath,
       cwd: process.cwd(),
-      argv: process.argv
-        .slice(1)
-        .map((a) => (a.length > 200 ? a.slice(0, 200) + "…" : a)),
+      // Arguments from a wrapper or service manager may include credentials.
+      argumentCount: Math.max(0, process.argv.length - 1),
       uptimeSeconds: Math.round(process.uptime()),
       pid: process.pid,
       memoryUsage: process.memoryUsage(),
@@ -899,10 +890,10 @@ async function buildPanelConfig(activeServer) {
   return {
     activeServerId: activeServer?.id || null,
     activeServerName: activeServer?.name || activeServer?.serverName || null,
-    settings: sanitizeForBundle(settings),
-    servers: sanitizeForBundle(servers),
-    scheduledTasks: sanitizeForBundle(scheduledTasks),
-    trackedMods: sanitizeForBundle(trackedMods),
+    settings,
+    servers,
+    scheduledTasks,
+    trackedMods,
   };
 }
 
@@ -1442,11 +1433,11 @@ async function buildRecentEvents() {
   }
 
   return {
-    serverEvents: sanitizeForBundle(serverEvents),
-    commandHistory: sanitizeForBundle(commandHistory),
-    playerLogs: sanitizeForBundle(playerLogs),
-    scheduleHistory: sanitizeForBundle(scheduleHistory),
-    bridgeLogs: sanitizeForBundle(bridgeLogs),
+    serverEvents,
+    commandHistory,
+    playerLogs,
+    scheduleHistory,
+    bridgeLogs,
   };
 }
 
@@ -1894,9 +1885,9 @@ function buildBundleReadme() {
     "- `docker-container-logs.txt` — last 500 lines of the mapped Docker container's own stdout/stderr (only if the active server is Docker-managed and Docker control is on). This is the ONLY place an early startup crash from a container's own entrypoint script, or a JVM that died before writing its own log file, ever shows up -- none of the filesystem-scanning logs above can see it. Says why it's missing when it is (not mapped, Docker control off, socket unavailable, fetch failed).",
     "- `managed-service-logs.txt` — last 500 lines from `journalctl --user` for a systemd-managed server (same reasoning as the Docker file, for a systemd `--user` unit instead of a container). OpenRC-managed servers are a known, reported gap here -- supervise-daemon's log destination is not currently tracked by this panel.",
     "",
-    "**Every raw log above is now scanned for known credential shapes before it's zipped**, uniformly -- `admin-panel/`, `zomboid-server/`, `zomboid-install/`, `crash-logs/`, `docker-container-logs.txt`, and `managed-service-logs.txt` all go through the same scrub, not a subset of them. It catches: RCON/join passwords and the PanelBridge SFTP password (exact match against this panel's own current values), the Discord bot token (exact match, plus a shape check that also catches a token that's since been rotated), and the Steam Web API key (exact match, plus the one query-string shape this panel's own code ever puts it in).",
+    "Every raw log is scanned for configured credentials and recognizable formats, including first-run setup output, authorization headers, cookies, game password commands, Discord tokens and Steam API keys. Structured results also mask fields such as passwords, tokens and recovery codes. The process report includes only the argument count.",
     "",
-    "**REDACTION IS NOT A PROMISE OF SAFETY.** These are still real, mostly-unstructured logs written by the panel, the game server, or (for the two files above) a container/service supervisor this panel doesn't control the output of. The scrub above only catches secrets that are exact-known-current-values or match one of a short, verified list of shapes -- it cannot catch every way a credential, a player's real name, an IP address, or anything else sensitive might show up in free text. **Review this bundle yourself before forwarding it to anyone outside your team.** Only the JSON files (`panel-config.json`, `sftp-diagnostics.json`, `environment.txt`, etc.) go through the separate field-based redaction described above, which is a stricter, schema-aware guarantee that the raw-log scrub can't offer.",
+    "**Review this bundle before sharing it.** Logs, filenames and diagnostics can contain player names, IP addresses, paths, chat text and credentials that the panel cannot recognize. Remove sensitive entries and share the smallest set of files needed for support.",
     "",
     "## What is NOT in this bundle",
     "",
@@ -1916,14 +1907,16 @@ function buildBundleReadme() {
   ].join("\n");
 }
 
-async function buildBundleDiagnostics(activeServer, req, knownSecrets) {
+async function buildBundleDiagnostics(activeServer, req, knownSecrets = []) {
   // Run all collectors in parallel — each one is wrapped so a single failure
   // doesn't kill the whole bundle.
-  const wrap = async (name, fn) => {
+  const wrap = async (name, fn, sanitize = sanitizeForBundle) => {
     try {
-      return [name, await fn()];
+      // Apply the same final pass to every collector, including a partial
+      // result with its own _error field or a user-supplied display name.
+      return [name, sanitize(await fn(), knownSecrets)];
     } catch (e) {
-      return [name, { _error: e?.message || String(e) }];
+      return [name, { _error: redactRawLogText(e?.message || String(e), knownSecrets) }];
     }
   };
 
@@ -1956,9 +1949,11 @@ async function buildBundleDiagnostics(activeServer, req, knownSecrets) {
     // SECURITY (2026-10-20): these are combined.log's newest lines, so they
     // get the redaction combined.log gets in this bundle
     // (createRedactingLogStream). They used to go in as they were logged.
-    wrap("in-memory-log-buffer.json", async () => ({
-      total: logBuffer.length,
-      entries: logBuffer.slice(-MAX_BUFFER_SIZE).map((entry) => redactLogBufferEntry(entry, knownSecrets)),
+    // Structured messages are serialized after redaction. Do not run the
+    // command patterns again on the resulting JSON with escaped quotes.
+    wrap("in-memory-log-buffer.json", () => logBuffer.slice(-MAX_BUFFER_SIZE), (entries, secrets) => ({
+      total: entries.length,
+      entries: entries.map((entry) => redactLogBufferEntry(entry, secrets)),
     })),
   ]);
 
@@ -1966,8 +1961,9 @@ async function buildBundleDiagnostics(activeServer, req, knownSecrets) {
     { name: "README.md", content: buildBundleReadme() },
     {
       name: "environment.txt",
-      content: await buildEnvironmentReport().catch(
-        (e) => `# error: ${e.message}\n`,
+      content: redactRawLogText(
+        await buildEnvironmentReport().catch((e) => `# error: ${e.message}\n`),
+        knownSecrets,
       ),
     },
     {
@@ -2266,7 +2262,7 @@ router.get("/logs/download-zip", requirePermission("diagnostics.manage"), async 
         ),
     ].join("\n");
 
-    archive.append(manifest, { name: "support-bundle-info.txt" });
+    archive.append(redactRawLogText(manifest, knownSecrets), { name: "support-bundle-info.txt" });
 
     for (const entry of entries) {
       // The scan listed regular files only; a link, FIFO or hard link
@@ -2300,7 +2296,7 @@ router.get("/logs/download-zip", requirePermission("diagnostics.manage"), async 
     } catch (diagErr) {
       log.warn(`Support bundle diagnostics failed: ${diagErr.message}`);
       archive.append(
-        `Diagnostic collection failed: ${diagErr.message}\nStack:\n${diagErr.stack || "(no stack)"}\n`,
+        redactRawLogText(`Diagnostic collection failed: ${diagErr.message}\n`, knownSecrets),
         { name: "diagnostics-error.txt" },
       );
     }
@@ -2392,7 +2388,11 @@ router.post("/paths", requirePermission("diagnostics.manage"), async (req, res) 
     // just unwritable" target that passes a plain writability check.
     const configuredServers = await getServers();
     const extraBlockedPaths = configuredServers
-      .flatMap((server) => [server.installPath, server.zomboidDataPath])
+      .flatMap((server) => {
+        const { launcherPath } = resolveLaunchMode(server);
+        const launchDir = launcherPath ? path.dirname(launcherPath) : server.serverPath;
+        return [server.installPath, launchDir, server.zomboidDataPath];
+      })
       .filter((p) => typeof p === "string" && p.trim());
     // The HTTPS key and certificate: the logs folder (served file by file
     // below) must not hold them.

@@ -17,6 +17,26 @@ Include the affected version, a concise reproduction, impact, and any safe
 mitigation. Please do not include live RCON passwords, JWT secrets, Steam
 credentials, Discord tokens, or support bundles containing them.
 
+## Account and session safety
+
+The first admin needs the setup token from the panel console. Restrict access
+to service journals and container logs, which can retain this output. Protected
+API routes and socket connections wait for setup to finish.
+
+Keep panel logins enabled. Turning them off grants administrative access to
+anyone who can reach the panel, with separate restrictions on file management
+and account changes. Use HTTPS for remote access.
+
+Signing out removes the current refresh session and disconnects the user's
+panel sockets. Issued access tokens can remain valid for up to 15 minutes.
+To end access across devices immediately, revoke all sessions for the account.
+
+Treat `data/reset-token.txt` like the admin password. Keep it in a private,
+writable data directory. The panel reserves the file during a reset and
+removes it on success. If recovery is interrupted, generate a fresh token
+on the host. On Windows, automatic creation requires a filesystem that
+allows the panel to restrict access to the file.
+
 ## PanelBridge Steam Workshop Item
 
 A server can get PanelBridge from the Steam Workshop item "Zomboid Control
@@ -98,10 +118,11 @@ remote server over its PanelBridge SFTP login.
 - **Audit.** Every change, download and refusal is recorded (who, from
   where, which files, never their content) in the panel database and in the
   panel's log folder, which the file manager itself can't touch.
-- **Known limit (backup restore expansion).** A holder of `backups.manage`
-  can upload an archive that expands to more data than it compresses to;
-  restore extraction is bounded by free disk space only. Keep the backup
-  store and that capability trusted.
+- **Backup restore limits.** Restore checks extracted sizes against recorded
+  sizes and reserves space and inodes when the filesystem reports them.
+  The limits depend on archive metadata and the available disk measurements.
+  A large archive can still consume substantial space. Keep the backup store
+  and the `backups.manage` capability trusted.
 
 ## Panel update (all-in-one Docker)
 

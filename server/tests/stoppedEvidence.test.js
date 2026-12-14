@@ -158,6 +158,12 @@ describe("startServer() when process detection fails", () => {
     await expect(manager.startServer({ ignoreUnknownState: true })).rejects.toThrow(/already running/);
     expect(manager.checkStoppedEvidence).not.toHaveBeenCalled();
   });
+
+  it("still checks the RCON port when the scan returned no result and shutdown is confirmed", async () => {
+    const manager = await makeManager({ details: null, evidence: { stopped: true, reason: "test" } });
+    await expect(manager.startServer()).rejects.toThrow(/RCON port .* already in use/);
+    expect(manager.checkStoppedEvidence).toHaveBeenCalledOnce();
+  });
 });
 
 describe("Problems found: a Windows process scan that keeps failing", () => {

@@ -13,7 +13,7 @@
 // CASE_FOLD below is only for absolute-path containment, which must follow
 // the host filesystem exactly.
 import path from "path";
-import { getDataPaths, getPanelProgramDir } from "../utils/paths.js";
+import { envSecretFiles, getDataPaths, getPanelProgramDir } from "../utils/paths.js";
 import { listLooseBridgeFiles } from "./bridgeDisk.js";
 import { getWorkshopRelease } from "./bridgeWorkshopRelease.js";
 import { resolveLaunchMode, managedStartupScriptName } from "./serverManager.js";
@@ -24,12 +24,11 @@ export const CASE_FOLD = process.platform === "win32" || process.platform === "d
 
 const LEVEL_RANK = { readOnly: 1, listOnly: 2, sealed: 3 };
 const CREDENTIAL_DIRS = new Set([".ssh", ".gnupg", ".steam"]);
-const MAX_ENV_SECRET_FILES = 8;
 // The panel's per-feature secret files (<dataDir>/*.secret, one per server
 // in server-secrets/) and its database backup ring (full db.json copies in
 // backups/): looked up by inode too, a bounded number of each.
 const DATA_SECRET_DIRS = Object.freeze([
-  { sub: "", only: (name) => name.endsWith(".secret"), max: 64 },
+  { sub: "", only: (name) => name.endsWith(".secret") || name.endsWith(".token"), max: 64 },
   { sub: "server-secrets", only: () => true, max: 256 },
   { sub: "backups", only: () => true, max: 128 },
 ]);
@@ -111,7 +110,9 @@ function buildSecretSet(settings) {
     settings?.httpsKeyPath,
     settings?.httpsCertPath,
     path.join(dataDir, "jwt.secret"),
+    path.join(dataDir, "reset-token.txt"),
     path.join(dataDir, "db.json"),
+    ...envSecretFiles(),
   ];
   // Matched by inode only: they already sit inside the sealed data folder,
   // so no path anchor is needed for them.
@@ -125,13 +126,6 @@ function buildSecretSet(settings) {
       continue;
     }
     for (const name of names) if (only(name)) inodeOnly.push(path.join(dir, name));
-  }
-  let envCount = 0;
-  for (const [name, value] of Object.entries(process.env)) {
-    if (envCount >= MAX_ENV_SECRET_FILES) break;
-    if (!name.endsWith("_FILE") || typeof value !== "string" || !path.isAbsolute(value)) continue;
-    candidates.push(value);
-    envCount++;
   }
   const inodes = new Set();
   const reals = [];

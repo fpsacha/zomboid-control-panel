@@ -1,17 +1,35 @@
 # Dependencies
 node_modules/
-client/node_modules/
+
+# Local build, lint and test state
+.vite/
+.vite-temp/
+.eslintcache
+*.tsbuildinfo
+coverage/
+test-results/
+playwright-report/
 
 # Environment & Secrets (NEVER COMMIT)
 .env
+.env.*
+!.env.example
+.npmrc
+*.secret
+*.token
+reset-token.txt
+*.key
+*.pem
+*.p12
+*.pfx
 
-# Database (user data)
-data/db.json
-data/backups/
+# Keep runtime state private, including temp files and new secret stores.
+# Only the empty folder marker and example database ship with the panel.
+/data/*
+!/data/.gitkeep
+!/data/db.example.json
+/backups/
 *.db
-
-# Persistent map tile cache (grows large, regenerable from upstream)
-data/map-tiles-cache/
 
 # Build outputs
 client/dist/
@@ -21,7 +39,6 @@ server.cjs
 # Build & deploy scripts (internal tooling)
 bundle-server.js
 deploy*.ps1
-release.ps1
 nodemon.json
 
 # Logs
@@ -61,18 +78,6 @@ _artifacts/
 # Per-machine data/log root override (absolute paths, never committed).
 # Also written by server/tests/vitest.globalSetup.mjs for the duration of a test run.
 paths.config.json
-data/*.lock
-
-# Secrets relocated out of db.json (jwt.secret, *.secret, per-server RCON store)
-data/jwt.secret
-# Single-use admin password-reset token. The Settings recovery flow tells the
-# operator to paste it from here, so it exists on real installs and is a live
-# credential while unused. The secret list above enumerated members and missed
-# this one; *.token covers the class rather than just the instance.
-data/reset-token.txt
-data/*.token
-data/*.secret
-data/server-secrets/
 
 # Impeccable design-skill tooling (agent harness, not product code)
 .agents/
@@ -84,5 +89,5 @@ skills-lock.json
 .ui-tour/
 
 # Generated PanelBridge Steam Workshop item (npm run workshop:build). Never
-# under release/: release.ps1 zips release/* into the panel archive as-is.
+# under release/: the panel archives include folders staged there.
 dist-workshop/
