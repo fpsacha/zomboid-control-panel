@@ -3,8 +3,8 @@
   "modId": "ZCPB",
   "workshopId": "3809901056",
   "visibility": "unlisted",
-  "publishedVersion": "1.7.80",
-  "serverLuaSha256": "1d696da57c0adfcd8a1c8644be0b2898bfd722ae6a2145d0712ffa308eb0b3b9",
-  "publishedAt": "2026-11-15T14:33:06.901Z",
+  "publishedVersion": "1.7.81",
+  "serverLuaSha256": "e209ca2fb5f9dfdfdb403df89f191ff003cd45419db522928a1ad00654ef1bef",
+  "publishedAt": "2026-12-14T22:32:09.434Z",
   "liveVerified": { "windowsServer": null, "linuxServer": null }
 }
