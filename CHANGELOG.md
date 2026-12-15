@@ -7,6 +7,9 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 
 ## [Unreleased]
 
+### Added
+When Project Zomboid 42.23 blocks the Local bridge, the panel now asks to switch the server to Workshop delivery and restart it.
+
 ### Fixed
 PanelBridge Auto-configure and startup pick the folder the mod wrote to last, not a leftover one from an old setup.
 Support bundles hold the last 7 days of logs and stay small enough for Discord; they used to fill up with the oldest logs and leave out recent ones.

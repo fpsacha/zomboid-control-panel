@@ -1,5 +1,5 @@
 {
-  "looseRefused": { "title": "This game version blocks the Local bridge", "body": "Project Zomboid 42.23 and later only let mods use files. Switch this server to Workshop delivery, then restart it." },
+  "looseRefused": { "title": "This game version blocks the Local bridge", "body": "Project Zomboid 42.23 and later only let mods use files. Switch this server to Workshop delivery, then restart it.", "note": "PanelBridge stays offline until you switch. Players get it from the Workshop when they join. You will see every change before it is made.", "notNow": "Not now" },
   "sectionTitle": "How PanelBridge is installed",
   "appliesTo": "Applies to {{server}}. To change another server, make it active on the Servers page.",
   "serverChangedTitle": "Active server changed",

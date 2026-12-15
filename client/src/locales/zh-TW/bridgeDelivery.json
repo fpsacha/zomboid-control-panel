@@ -1,5 +1,5 @@
 {
-  "looseRefused": { "title": "此遊戲版本阻擋本機橋接", "body": "自 Project Zomboid 42.23 起，只有模組可以使用檔案。請將此伺服器改為透過工作坊發佈，然後重新啟動。" },
+  "looseRefused": { "title": "此遊戲版本阻擋本機橋接", "body": "自 Project Zomboid 42.23 起，只有模組可以使用檔案。請將此伺服器改為透過工作坊發佈，然後重新啟動。", "note": "切換之前，PanelBridge 會一直處於離線狀態。玩家加入時會從工作坊取得它。每項變更在執行前都會先顯示給你。", "notNow": "暫時不要" },
   "sectionTitle": "PanelBridge 安裝方式",
   "appliesTo": "適用於 {{server}}。要變更其他伺服器，請先在「我的伺服器」頁面將其設為使用中的伺服器。",
   "serverChangedTitle": "使用中的伺服器已變更",

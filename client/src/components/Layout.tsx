@@ -30,6 +30,7 @@ import { CommandPalette } from './CommandPalette'
 import { ConnectionStatus, ConnectionAnnouncer } from './ConnectionStatus'
 import { SystemHealthBanner } from './SystemHealthBanner'
 import { PlainHttpBanner } from './PlainHttpBanner'
+import { BridgeBlockedPrompt } from './bridge/BridgeBlockedPrompt'
 import { serversApi, ServerInstance, updateApi, UpdateStatus, serverApi, modsApi, panelUpdateApi } from '@/lib/api'
 import { isStatusEventForServer, resolveClientProvider } from '@/lib/serverStatus'
 import { getResultErrorMessage } from '@/lib/errorMessage'
@@ -208,6 +209,8 @@ export default function Layout({ children }: LayoutProps) {
   // re-shows the banner. Was sessionStorage which got cleared on browser restart.
   const [updateDismissed, setUpdateDismissed] = useState(false)
   const [playerCount, setPlayerCount] = useState<number>(0)
+  // Until the first roster arrives, 0 means "not known", not "empty".
+  const [playerCountKnown, setPlayerCountKnown] = useState(false)
   const [serverRunState, setServerRunState] = useState<'unknown' | 'running' | 'stopped' | 'transitioning' | 'unresponsive'>('unknown')
   const [modUpdatesAvailable, setModUpdatesAvailable] = useState<number>(0)
   const [panelUpdateAvailable, setPanelUpdateAvailable] = useState<{ version: string | null } | null>(null)
@@ -245,6 +248,7 @@ export default function Layout({ children }: LayoutProps) {
 
     const handlePlayersUpdate = (players: unknown) => {
       setPlayerCount(Array.isArray(players) ? players.length : 0)
+      setPlayerCountKnown(Array.isArray(players))
     }
 
     socket.on('players:update', handlePlayersUpdate)
@@ -582,6 +586,7 @@ export default function Layout({ children }: LayoutProps) {
     const handleActiveServerChanged = async () => {
       // The count is the previous server's until its roster arrives.
       setPlayerCount(0)
+      setPlayerCountKnown(false)
       try {
         const data = await serversApi.getAll()
         setServers(data.servers || [])
@@ -1305,6 +1310,11 @@ export default function Layout({ children }: LayoutProps) {
         <div className={cn('mx-auto p-4 lg:p-8', mainWidth)}>
           <SystemHealthBanner />
           <PlainHttpBanner />
+          <BridgeBlockedPrompt
+            activeServerId={activeServer?.id ?? null}
+            iniFileName={activeServer?.serverName ? `${activeServer.serverName}.ini` : null}
+            playerCount={playerCountKnown ? playerCount : null}
+          />
           {/* Server Update Banner: a warning strip with the build delta (data, in mono). */}
           {updateInfo && updateInfo.updateAvailable && !updateDismissed && (
             <div
