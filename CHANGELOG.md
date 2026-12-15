@@ -7,6 +7,8 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 
 ## [Unreleased]
 
+## [2026.12.4] - 2026-12-15
+
 ### Added
 When Project Zomboid 42.23 blocks the Local bridge, the panel now asks to switch the server to Workshop delivery and restart it.
 
