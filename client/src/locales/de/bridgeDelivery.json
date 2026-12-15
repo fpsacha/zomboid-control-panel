@@ -1,5 +1,5 @@
 {
-  "looseRefused": { "title": "Diese Spielversion blockiert die lokale Bridge", "body": "Ab Project Zomboid 42.23 dürfen nur noch Mods Dateien verwenden. Stelle diesen Server auf Workshop-Bereitstellung um und starte ihn neu." },
+  "looseRefused": { "title": "Diese Spielversion blockiert die lokale Bridge", "body": "Ab Project Zomboid 42.23 dürfen nur noch Mods Dateien verwenden. Stelle diesen Server auf Workshop-Bereitstellung um und starte ihn neu.", "note": "PanelBridge bleibt bis zur Umstellung offline. Spieler erhalten die Mod beim Beitreten aus dem Workshop. Du siehst jede Änderung, bevor sie vorgenommen wird.", "notNow": "Nicht jetzt" },
   "sectionTitle": "Wie PanelBridge installiert wird",
   "appliesTo": "Gilt für {{server}}. Um einen anderen Server zu ändern, mache ihn auf der Seite „Meine Server“ aktiv.",
   "serverChangedTitle": "Aktiver Server gewechselt",

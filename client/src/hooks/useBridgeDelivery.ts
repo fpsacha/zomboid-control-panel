@@ -25,6 +25,9 @@ export interface UseBridgeDeliveryOptions {
   // (bridge.setup, bridge.diagnostics, serverfiles.manage, mods.manage):
   // no request, no polling into a guaranteed 403.
   enabled?: boolean
+  // False where the state may be minutes old (the app-wide prompt): it then
+  // refetches on server status changes only, not all day on heartbeats.
+  followHeartbeat?: boolean
 }
 
 export interface UseBridgeDeliveryResult {
@@ -34,7 +37,7 @@ export interface UseBridgeDeliveryResult {
   refetch: () => Promise<DeliveryStatus | null>
 }
 
-export function useBridgeDelivery({ activeServerId = null, enabled = true }: UseBridgeDeliveryOptions = {}): UseBridgeDeliveryResult {
+export function useBridgeDelivery({ activeServerId = null, enabled = true, followHeartbeat = true }: UseBridgeDeliveryOptions = {}): UseBridgeDeliveryResult {
   const [status, setStatus] = useState<DeliveryStatus | null>(null)
   const [loading, setLoading] = useState(enabled)
   const [error, setError] = useState<unknown>(null)
@@ -138,14 +141,14 @@ export function useBridgeDelivery({ activeServerId = null, enabled = true }: Use
       void refetchRef.current()
     }
 
-    socket.on('panelBridge:modStatus', onModStatus)
+    if (followHeartbeat) socket.on('panelBridge:modStatus', onModStatus)
     socket.on('server:status', onServerStatus)
     return () => {
       socket.off('panelBridge:modStatus', onModStatus)
       socket.off('server:status', onServerStatus)
       if (trailing) clearTimeout(trailing)
     }
-  }, [socket, enabled])
+  }, [socket, enabled, followHeartbeat])
 
   const waiting = status?.state === 'workshop-waiting'
   useEffect(() => {

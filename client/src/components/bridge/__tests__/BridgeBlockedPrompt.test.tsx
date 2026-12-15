@@ -1,0 +1,106 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { panelBridgeApi, serverApi } from '@/lib/api'
+import en from '@/locales/en/bridgeDelivery.json'
+import { BridgeBlockedPrompt } from '../BridgeBlockedPrompt'
+import { makeLocalStatus, makePlan, makeWorkshopStatus } from './deliveryFixtures'
+
+let mockCan: (capability: string) => boolean = () => true
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ can: (capability: string) => mockCan(capability) }) }))
+
+const handlers = new Map<string, () => void>()
+vi.mock('@/contexts/SocketContext', () => {
+  const socket = {
+    on: (event: string, handler: () => void) => { handlers.set(event, handler) },
+    off: (event: string) => { handlers.delete(event) },
+  }
+  return { useSocket: () => socket }
+})
+
+vi.mock('@/lib/api', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
+  return {
+    ...actual,
+    panelBridgeApi: { ...actual.panelBridgeApi, getDelivery: vi.fn(), planDelivery: vi.fn(), applyDelivery: vi.fn() },
+    serverApi: { ...actual.serverApi, restart: vi.fn() },
+  }
+})
+const getDelivery = vi.mocked(panelBridgeApi.getDelivery)
+
+// The bridge is down: that is what the prompt is about.
+const blocked = makeLocalStatus({ looseRefused: true, live: null })
+
+function renderPrompt(playerCount: number | null = 0) {
+  return render(
+    <MemoryRouter>
+      <TooltipProvider>
+        <BridgeBlockedPrompt activeServerId="srv-1" iniFileName="servertest.ini" playerCount={playerCount} />
+      </TooltipProvider>
+    </MemoryRouter>,
+  )
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  localStorage.clear()
+  mockCan = () => true
+  vi.mocked(panelBridgeApi.planDelivery).mockResolvedValue(makePlan())
+})
+afterEach(cleanup)
+
+describe('BridgeBlockedPrompt', () => {
+  it.each([3, null])('asks, then switches and restarts with a warning for players (count: %s)', async (playerCount) => {
+    getDelivery.mockResolvedValue(blocked)
+    vi.mocked(panelBridgeApi.applyDelivery).mockResolvedValue(makePlan({ applied: true }))
+    renderPrompt(playerCount)
+
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent(en.looseRefused.title)
+    fireEvent.click(screen.getByRole('button', { name: en.action.switchToWorkshop }))
+    const restart = await screen.findByRole('button', { name: en.dialog.applyRestartPlayers })
+    await waitFor(() => expect(restart).toBeEnabled())
+    getDelivery.mockResolvedValue(makeWorkshopStatus())
+    fireEvent.click(restart)
+
+    await waitFor(() => expect(serverApi.restart).toHaveBeenCalledWith(5))
+    await waitFor(() => expect(screen.queryByTestId('bridge-blocked-strip')).toBeNull())
+  })
+
+  it('asks once, then leaves only the strip', async () => {
+    getDelivery.mockResolvedValue(blocked)
+    const first = renderPrompt()
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getByText(en.looseRefused.notNow, { selector: 'button' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    first.unmount()
+
+    renderPrompt()
+    expect(await screen.findByTestId('bridge-blocked-strip')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('stays away when nothing is blocked, the switch is not possible, or the role cannot make it', async () => {
+    const unavailable = { toWorkshop: { available: false, reason: 'noSteam' as const, warnings: [] }, toLocal: blocked.switchAvailability.toLocal }
+    for (const status of [makeLocalStatus(), { ...blocked, switchAvailability: unavailable }]) {
+      getDelivery.mockClear().mockResolvedValue(status)
+      const view = renderPrompt()
+      await waitFor(() => expect(getDelivery).toHaveBeenCalled())
+      await Promise.resolve()
+      expect(view.container).toBeEmptyDOMElement()
+      view.unmount()
+    }
+    getDelivery.mockClear()
+    mockCan = (capability) => capability !== 'bridge.setup'
+    renderPrompt()
+    expect(getDelivery).not.toHaveBeenCalled()
+  })
+
+  it('does not refetch on every heartbeat', async () => {
+    getDelivery.mockResolvedValue(makeLocalStatus())
+    renderPrompt()
+    await waitFor(() => expect(handlers.has('server:status')).toBe(true))
+    expect(handlers.has('panelBridge:modStatus')).toBe(false)
+  })
+})

@@ -44,8 +44,8 @@ interface BridgeDeliverySwitchDialogProps {
   onOpenChange: (open: boolean) => void
   status: DeliveryStatus
   to: DeliveryMethod
-  // From GET /panel-bridge/status modStatus -- DeliveryStatus.live carries
-  // no player count. null when the bridge isn't reporting.
+  // DeliveryStatus carries no player count. null when the caller has none
+  // (Settings reads it from the bridge, which may not be reporting).
   playerCount: number | null
   iniFileName: string | null
   onChanged: () => unknown
@@ -129,11 +129,11 @@ export function BridgeDeliverySwitchDialog({
     void loadPlan()
   }, [open, loadPlan, guard])
 
-  // §4.6's rule, kept literally here: the warning only when the heartbeat
-  // reports players, and the button label says which restart it is. The
+  // §4.6's rule, kept literally here: the warning only when players are
+  // known to be online, and the button label says which restart it is. The
   // block's own "Restart now" treats an unknown count as players online
   // instead (getRestartWarning), since that button has no preview around it.
-  const playersOnline = status.live?.alive === true && (playerCount ?? 0) > 0
+  const playersOnline = (playerCount ?? 0) > 0
   const noBridgeSetupReason = !canSetupBridge ? t('permissions.noBridgeSetup', { ns: 'settings' }) : null
   const blockedReason = plan?.blocked
     ? t(
