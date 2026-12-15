@@ -113,6 +113,7 @@ import { sanitizeError, sanitizeErrorParams } from "./utils/sanitize.js";
 import { escapeLogText } from "./utils/logText.js";
 import { isExtensionOrigin, normalizeExtensionOrigin } from "./utils/extensionOrigin.js";
 import { ErrorCode } from "./utils/errorCodes.js";
+import { bridgeStatusTime } from "./utils/modStoragePath.js";
 import { getSftpCachePath } from "./services/panelBridgeSftp.js";
 import { reconcileBridge } from "./services/bridgeDelivery.js";
 import { prepareResetTokenChecks } from "./utils/resetTokenStrength.js";
@@ -1525,15 +1526,7 @@ async function findPanelBridgePath() {
   // and whitespace replaced (utils/bridgeFolderName.js), not after the name as typed.
   const bridgeFolder = bridgeFolderName(serverName);
 
-  // Check if db.json has a saved bridgePath that exists and has files
-  const settings = await getAllSettings();
-  if (settings?.panelBridge?.bridgePath) {
-    const savedPath = settings.panelBridge.bridgePath;
-    const statusFile = path.join(savedPath, "status.json");
-    if (fs.existsSync(statusFile)) {
-      return { path: savedPath, source: "db.json (saved)", serverName };
-    }
-  }
+  const savedPath = (await getAllSettings())?.panelBridge?.bridgePath;
 
   // Build list of possible paths - PZ Lua mod writes to Lua/panelbridge/
   const possiblePaths = [];
@@ -1587,13 +1580,18 @@ async function findPanelBridgePath() {
     });
   }
 
-  // Find first path with existing status.json (bridge is active)
-  for (const { p, source } of possiblePaths) {
-    const statusFile = path.join(p, "status.json");
-    if (fs.existsSync(statusFile)) {
-      return { path: p, source, serverName };
-    }
+  // The folder the mod wrote its status file to last, the saved one first on a
+  // tie. A saved or leftover folder can still hold a status file from an old
+  // setup, so finding one isn't enough.
+  let live = null;
+  for (const { p, source } of [
+    ...(savedPath ? [{ p: savedPath, source: "db.json (saved)" }] : []),
+    ...possiblePaths,
+  ]) {
+    const time = bridgeStatusTime(p);
+    if (time >= 0 && (!live || time > live.time)) live = { path: p, source, time };
   }
+  if (live) return { path: live.path, source: live.source, serverName };
 
   // Check for .init file (bridge initialized but not yet active)
   for (const { p, source } of possiblePaths) {

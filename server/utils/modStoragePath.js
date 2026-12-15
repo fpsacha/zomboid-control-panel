@@ -32,6 +32,16 @@ export function modStorageBridgePath(bridgePath) {
 }
 
 /**
+ * When this server's bridge last wrote its status file, in this folder or its
+ * twin; -1 when neither has one. A leftover folder from an old setup keeps
+ * its status file, so the newest one, not the first found, is in use.
+ */
+export function bridgeStatusTime(bridgePath) {
+  const other = modStorageBridgePath(bridgePath) || swap(bridgePath, MOD_STORAGE, LEGACY);
+  return Math.max(statusTime(bridgePath), other ? statusTime(other) : -1);
+}
+
+/**
  * The other place a remote (SFTP, POSIX) bridge folder of either shape can
  * be, or null. Case is ignored: hosts show Lua as they please.
  */

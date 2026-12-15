@@ -24,6 +24,7 @@ const {
   buildDockerContainerLogsText,
   buildManagedServiceLogsText,
   collectBundleFilesFromDir,
+  createTrimmingLogStream,
 } = await import("../routes/debug.js");
 const { setDockerClient } = await import("../services/managedContainer.js");
 const { default: panelBridgeService } = await import("../services/panelBridge.js");
@@ -65,6 +66,50 @@ describe("support bundle: recursive log discovery", () => {
       ]),
     );
     expect(entries.some((entry) => entry.archivePath.includes("ignored.log"))).toBe(false);
+  });
+
+  it("takes the newest files first, within the file and size limits", async () => {
+    const dir = path.join(root, "many");
+    fs.mkdirSync(dir);
+    for (let day = 1; day <= 5; day++) {
+      const file = path.join(dir, `day${day}.log`);
+      fs.writeFileSync(file, "x".repeat(100));
+      const modified = new Date(Date.now() - (6 - day) * 3600 * 1000);
+      fs.utimesSync(file, modified, modified);
+    }
+    const collect = async (options) => {
+      const entries = [];
+      const result = await collectBundleFilesFromDir(dir, () => true, "logs", entries, new Set(), options);
+      return { names: entries.map((entry) => path.basename(entry.archivePath)), result };
+    };
+
+    const byCount = await collect({ maxFiles: 2 });
+    expect(byCount.names).toEqual(["day5.log", "day4.log"]);
+    expect(byCount.result.skippedFiles).toBe(3);
+    expect((await collect({ maxBytes: 250 })).names).toEqual(["day5.log", "day4.log"]);
+    // The newest one goes in even when it is over the limit by itself.
+    expect((await collect({ maxBytes: 50 })).names).toEqual(["day5.log"]);
+    expect((await collect({ maxAgeMs: 2.5 * 3600 * 1000 })).names).toEqual(["day5.log", "day4.log"]);
+    // Nor does its age keep it out.
+    expect((await collect({ maxAgeMs: 1 })).names).toEqual(["day5.log"]);
+  });
+
+  it("keeps the start and end of a long log, in whole lines", async () => {
+    const trim = async (lines, head, tail) => {
+      const stream = createTrimmingLogStream(head, tail);
+      const chunks = [];
+      stream.on("data", (chunk) => chunks.push(chunk));
+      const done = new Promise((resolve) => stream.on("end", resolve));
+      for (const line of lines) stream.write(line);
+      stream.end();
+      await done;
+      return Buffer.concat(chunks).toString();
+    };
+    const lines = Array.from({ length: 100 }, (_, i) => `line ${String(i).padStart(3, "0")}\n`);
+    const text = await trim(lines, 18, 30);
+    expect(text).toMatch(/^line 000\nline 001\n\n\[\.\.\. .* left out .*\]\n\nline 097\nline 098\nline 099\n$/);
+    expect(await trim(lines, 18, 5000)).toBe(lines.join(""));
+    expect(await trim(lines.slice(0, 2), 5000, 30)).toBe("line 000\nline 001\n");
   });
 });
 

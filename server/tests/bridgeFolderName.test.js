@@ -9,7 +9,7 @@ import path from "node:path";
 // for the name as typed, so a server called "AU-NZ AucklandApocalypse B42 -
 // PvE" never auto-connected. Every lookup now goes through bridgeFolderName().
 
-const state = vi.hoisted(() => ({ dataPath: null, installPath: null, serverName: "" }));
+const state = vi.hoisted(() => ({ dataPath: null, installPath: null, savedPath: null, serverName: "" }));
 
 vi.mock("../database/init.js", async (importOriginal) => {
   const actual = await importOriginal();
@@ -25,7 +25,7 @@ vi.mock("../database/init.js", async (importOriginal) => {
     ...actual,
     getActiveServer: vi.fn(async () => server()),
     getServer: vi.fn(async () => server()),
-    getAllSettings: vi.fn(async () => ({})),
+    getAllSettings: vi.fn(async () => (state.savedPath ? { panelBridge: { bridgePath: state.savedPath } } : {})),
   };
 });
 
@@ -157,6 +157,33 @@ describe("the panel finds a bridge folder whose name was made safe by the mod", 
     vi.spyOn(panelBridge, "start").mockImplementation(() => {});
     await expect(tryStartPanelBridge("startup")).resolves.toBe(true);
     expect(configure).toHaveBeenCalledWith(viaInstall, true);
+  });
+
+  it("takes the folder written to last, not a leftover one with an old status.json", async () => {
+    const live = path.join(state.dataPath, "Lua", "panelbridge", SAFE);
+    fs.rmSync(path.join(live, "status.json"));
+    const leftover = path.join(state.installPath, "Lua", "panelbridge", SAFE);
+    fs.mkdirSync(leftover, { recursive: true });
+    fs.writeFileSync(path.join(leftover, "status.json"), "{}");
+    fs.utimesSync(path.join(leftover, "status.json"), 1000, 1000);
+    const configure = vi.spyOn(panelBridge, "configure").mockImplementation((p) => p);
+    vi.spyOn(panelBridge, "start").mockImplementation(() => {});
+
+    await runHandler("/auto-configure", "post", { body: {} });
+    expect(configure).toHaveBeenLastCalledWith(live, true);
+
+    const scan = await runHandler("/scan-server/:serverId", "get", { params: { serverId: "7" } });
+    expect(scan.json.mock.calls[0][0].recommendedPath).toBe(live);
+
+    // Saved by an earlier Auto-configure
+    state.savedPath = leftover;
+    try {
+      configure.mockClear();
+      await tryStartPanelBridge("test");
+      expect(configure).toHaveBeenLastCalledWith(live, true);
+    } finally {
+      state.savedPath = null;
+    }
   });
 
   it("POST /auto-configure picks that folder, with its status.json", async () => {
