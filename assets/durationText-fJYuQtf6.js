@@ -1,0 +1,1 @@
+import{J as e}from"./errorMessage-BjdLfqCq.js";import{r as t}from"./utils-LFWIroeh.js";function n(n){let r=Number.isFinite(n)?Math.max(0,Math.floor(n)):0,i=r<60?r:r-r%60;return t(i).map(({unit:t,count:n})=>e.t(`units.${t}`,{ns:`serverUptime`,count:n})).join(` `)}export{n as t};
