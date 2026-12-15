@@ -377,6 +377,17 @@ async function resolveSearchRoot(candidate) {
   }
 }
 
+// People post the support bundle on Discord, which takes 10 MB: the last week
+// of logs only, limits on raw text per folder (it zips to roughly a tenth) and
+// the start and end of a long file (createTrimmingLogStream).
+const BUNDLE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const BUNDLE_FOLDER_MAX_BYTES = 5 * 1024 * 1024;
+const BUNDLE_MAIN_LOG_MAX_BYTES = 15 * 1024 * 1024;
+const BUNDLE_FILE_HEAD_BYTES = 512 * 1024;
+const BUNDLE_FILE_TAIL_BYTES = 4 * 1024 * 1024;
+
+// Newest files first, until maxFiles, maxBytes or maxAgeMs. The newest file
+// always goes in: a server that has been down for a month still has a log.
 async function collectBundleFilesFromDir(
   dir,
   matcher,
@@ -387,10 +398,12 @@ async function collectBundleFilesFromDir(
     maxDepth = 0,
     skipDirectories = [],
     maxFiles = 500,
+    maxBytes = BUNDLE_FOLDER_MAX_BYTES,
+    maxAgeMs = BUNDLE_MAX_AGE_MS,
     within = null,
   } = {},
 ) {
-  if (!dir) return { addedFiles: 0, visitedDirectories: 0 };
+  if (!dir) return { addedFiles: 0, skippedFiles: 0, visitedDirectories: 0 };
 
   // The folder is scanned at its real path. With `within` (a logs folder
   // below the install, server or SteamCMD folder, which another OS account
@@ -404,19 +417,18 @@ async function collectBundleFilesFromDir(
     realRoot = await fs.promises.realpath(dir);
     realBase = within ? await fs.promises.realpath(within) : realRoot;
   } catch {
-    return { addedFiles: 0, visitedDirectories: 0 };
+    return { addedFiles: 0, skippedFiles: 0, visitedDirectories: 0 };
   }
   if (!isWithinRealDir(realBase, realRoot)) {
     log.warn(`Support bundle: not scanning ${dir}, a link to a folder outside ${within}`);
-    return { addedFiles: 0, visitedDirectories: 0 };
+    return { addedFiles: 0, skippedFiles: 0, visitedDirectories: 0 };
   }
 
   const skipped = new Set(skipDirectories.map((name) => name.toLowerCase()));
-  let addedFiles = 0;
+  const found = [];
   let visitedDirectories = 0;
 
   const visit = async (currentDir, relativeParts, depth) => {
-    if (addedFiles >= maxFiles) return;
     let dirEntries;
     try {
       dirEntries = await fs.promises.readdir(currentDir, { withFileTypes: true });
@@ -426,7 +438,6 @@ async function collectBundleFilesFromDir(
     visitedDirectories += 1;
 
     for (const entry of dirEntries) {
-      if (addedFiles >= maxFiles) break;
       const filePath = path.join(currentDir, entry.name);
       if (entry.isDirectory()) {
         if (depth < maxDepth && !skipped.has(entry.name.toLowerCase())) {
@@ -448,20 +459,36 @@ async function collectBundleFilesFromDir(
       }
       if (!isSingleLinkFile(stats)) continue;
 
-      seenFiles.add(dedupeKey);
-      entries.push({
-        filePath,
-        archivePath: `${archivePrefix}/${[...relativeParts, entry.name].join("/")}`,
-        realBase,
-        dev: stats.dev,
-        ino: stats.ino,
+      found.push({
+        dedupeKey,
+        size: Math.min(stats.size, BUNDLE_FILE_HEAD_BYTES + BUNDLE_FILE_TAIL_BYTES),
+        mtimeMs: stats.mtimeMs,
+        entry: {
+          filePath,
+          archivePath: `${archivePrefix}/${[...relativeParts, entry.name].join("/")}`,
+          realBase,
+          dev: stats.dev,
+          ino: stats.ino,
+        },
       });
-      addedFiles += 1;
     }
   };
 
   await visit(realRoot, [], 0);
-  return { addedFiles, visitedDirectories };
+  found.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  let addedFiles = 0;
+  let addedBytes = 0;
+  const oldest = Date.now() - maxAgeMs;
+  for (const file of found) {
+    if (addedFiles >= maxFiles) break;
+    if (addedFiles > 0 && file.mtimeMs < oldest) break;
+    if (addedFiles > 0 && addedBytes + file.size > maxBytes) continue;
+    seenFiles.add(file.dedupeKey);
+    entries.push(file.entry);
+    addedFiles += 1;
+    addedBytes += file.size;
+  }
+  return { addedFiles, skippedFiles: found.length - addedFiles, visitedDirectories };
 }
 
 // Opens a file collectBundleFilesFromDir listed, or returns null: still a
@@ -660,6 +687,53 @@ function redactLogBufferEntry(entry, knownSecrets) {
  * line across chunk boundaries; every secret shape redactRawLogText
  * matches is expected to appear on a single line.
  */
+// Passes the first headBytes and the last tailBytes of a log, in whole lines,
+// with a note between them. It goes after createRedactingLogStream, so a cut
+// can never split a secret the redaction would have recognized.
+function createTrimmingLogStream(
+  headBytes = BUNDLE_FILE_HEAD_BYTES,
+  tailBytes = BUNDLE_FILE_TAIL_BYTES,
+) {
+  let headLeft = headBytes;
+  let tail = [];
+  let tailSize = 0;
+  let dropped = 0;
+  const shrinkTail = () => {
+    let joined = Buffer.concat(tail);
+    if (joined.length > tailBytes) {
+      const cut = joined.length - tailBytes;
+      const lineEnd = joined.indexOf(10, cut - 1);
+      const start = lineEnd === -1 ? cut : lineEnd + 1;
+      dropped += start;
+      joined = joined.subarray(start);
+    }
+    tail = [joined];
+    tailSize = joined.length;
+  };
+  return new Transform({
+    // The redacting stream pushes one whole line at a time.
+    transform(chunk, _enc, callback) {
+      if (headLeft > 0) {
+        headLeft -= chunk.length;
+        this.push(chunk);
+      } else {
+        tail.push(chunk);
+        tailSize += chunk.length;
+        if (tailSize > tailBytes * 2) shrinkTail();
+      }
+      callback();
+    },
+    flush(callback) {
+      shrinkTail();
+      if (dropped > 0) {
+        this.push(`\n[... ${(dropped / (1024 * 1024)).toFixed(1)} MB left out of this support bundle ...]\n\n`);
+      }
+      if (tailSize > 0) this.push(tail[0]);
+      callback();
+    },
+  });
+}
+
 function createRedactingLogStream(knownSecrets) {
   let carry = "";
   // One decoder for the whole stream: a character whose UTF-8 bytes straddle
@@ -1876,6 +1950,8 @@ function buildBundleReadme() {
     "",
     "## Then the raw logs",
     "",
+    "Each folder holds its newest logs from the last 7 days, within a size limit, and a long file keeps only its start and end. `support-bundle-info.txt` counts the files left out.",
+    "",
     "- `admin-panel/` — `combined.log`, `error.log` from the panel itself.",
     "  Grep for `ERROR`, `rejection`, `ECONN`, `EACCES`, `Failed to`.",
     "- `zomboid-server/` — `server-console.txt` and runtime logs from PZ.",
@@ -2028,7 +2104,7 @@ async function getSupportBundleEntries() {
     paths.logsDir,
     (name) => SUPPORT_LOG_FILE_RE.test(name) && !name.startsWith("."),
     "admin-panel",
-    { maxDepth: 2, maxFiles: 200 },
+    { maxDepth: 2, maxFiles: 200, maxBytes: BUNDLE_MAIN_LOG_MAX_BYTES },
   );
 
   await scan(
@@ -2038,6 +2114,7 @@ async function getSupportBundleEntries() {
     {
       maxDepth: 1,
       maxFiles: 500,
+      maxBytes: BUNDLE_MAIN_LOG_MAX_BYTES,
       skipDirectories: [
         "backups",
         "lua",
@@ -2054,7 +2131,7 @@ async function getSupportBundleEntries() {
     zomboidDataRoot ? path.join(zomboidDataRoot, "Logs") : null,
     (name) => SUPPORT_LOG_FILE_RE.test(name),
     "zomboid-server/Logs",
-    { maxDepth: 3, maxFiles: 1000, within: zomboidDataRoot },
+    { maxDepth: 3, maxFiles: 1000, maxBytes: BUNDLE_MAIN_LOG_MAX_BYTES, within: zomboidDataRoot },
   );
 
   await scan(
@@ -2258,7 +2335,7 @@ router.get("/logs/download-zip", requirePermission("diagnostics.manage"), async 
         .filter((report) => report.root)
         .map(
           (report) =>
-            `- ${report.archivePrefix}: ${report.addedFiles} file(s), ${report.visitedDirectories} directorie(s) visited, depth ${report.maxDepth}`,
+            `- ${report.archivePrefix}: ${report.addedFiles} file(s), ${report.skippedFiles} older or larger left out, ${report.visitedDirectories} directorie(s) visited, depth ${report.maxDepth}`,
         ),
     ].join("\n");
 
@@ -2279,7 +2356,7 @@ router.get("/logs/download-zip", requirePermission("diagnostics.manage"), async 
       // (same convention as backupService.js's restore-extraction path).
       const entryStream = handle.createReadStream();
       entryStream.on("error", handleArchiveFailure);
-      archive.append(entryStream.pipe(createRedactingLogStream(knownSecrets)), {
+      archive.append(entryStream.pipe(createRedactingLogStream(knownSecrets)).pipe(createTrimmingLogStream()), {
         name: entry.archivePath,
       });
     }
@@ -7512,6 +7589,7 @@ export {
   redactRawLogText,
   collectBundleKnownSecrets,
   createRedactingLogStream,
+  createTrimmingLogStream,
   collectBundleFilesFromDir,
 };
 // Exported for direct unit testing of the GET /diagnostics thumbnail-

@@ -10,6 +10,7 @@ import path from "path";
 import os from "os";
 import { fileURLToPath } from "url";
 import bridge from "../services/panelBridge.js";
+import { bridgeStatusTime } from "../utils/modStoragePath.js";
 import { readModFileCapped } from "../utils/bridgeModFile.js";
 import {
   getActiveServer,
@@ -750,15 +751,16 @@ router.post("/auto-configure", requirePermission("bridge.setup"), async (req, re
       // Avoid duplicates
       if (possiblePaths.some((pp) => pp.path === p)) return;
 
-      const statusFile = path.join(p, "status.json");
       const initFile = path.join(p, ".init");
-      const hasStatus = fs.existsSync(statusFile);
+      const statusTime = bridgeStatusTime(p);
+      const hasStatus = statusTime >= 0;
       const hasInit = fs.existsSync(initFile);
 
       possiblePaths.push({
         path: p,
         source,
         hasStatus,
+        statusTime,
         hasInit,
         exists: hasStatus || hasInit || fs.existsSync(p),
         priority,
@@ -834,11 +836,10 @@ router.post("/auto-configure", requirePermission("bridge.setup"), async (req, re
       );
     }
 
-    // Sort by priority, then by whether it has status.json
+    // The folder with the newest status file first: a leftover folder from an
+    // old setup still has one.
     possiblePaths.sort((a, b) => {
-      // Status.json paths are highest priority
-      if (a.hasStatus && !b.hasStatus) return -1;
-      if (!a.hasStatus && b.hasStatus) return 1;
+      if (a.statusTime !== b.statusTime) return b.statusTime - a.statusTime;
       // Then .init files
       if (a.hasInit && !b.hasInit) return -1;
       if (!a.hasInit && b.hasInit) return 1;
@@ -961,15 +962,16 @@ router.get("/scan-server/:serverId", requirePermission("bridge.setup"), async (r
     const addPath = (p, source, priority = 10) => {
       if (possiblePaths.some((pp) => pp.path === p)) return;
 
-      const statusFile = path.join(p, "status.json");
       const initFile = path.join(p, ".init");
-      const hasStatus = fs.existsSync(statusFile);
+      const statusTime = bridgeStatusTime(p);
+      const hasStatus = statusTime >= 0;
       const hasInit = fs.existsSync(initFile);
 
       possiblePaths.push({
         path: p,
         source,
         hasStatus,
+        statusTime,
         hasInit,
         exists: hasStatus || hasInit || fs.existsSync(p),
         priority,
@@ -1047,10 +1049,9 @@ router.get("/scan-server/:serverId", requirePermission("bridge.setup"), async (r
       );
     }
 
-    // Sort by priority
+    // Newest status file first, as POST /auto-configure picks it
     possiblePaths.sort((a, b) => {
-      if (a.hasStatus && !b.hasStatus) return -1;
-      if (!a.hasStatus && b.hasStatus) return 1;
+      if (a.statusTime !== b.statusTime) return b.statusTime - a.statusTime;
       if (a.hasInit && !b.hasInit) return -1;
       if (!a.hasInit && b.hasInit) return 1;
       return a.priority - b.priority;
@@ -1066,7 +1067,7 @@ router.get("/scan-server/:serverId", requirePermission("bridge.setup"), async (r
       success: true,
       serverName,
       serverId: targetServer.id,
-      paths: possiblePaths,
+      paths: possiblePaths.map(({ statusTime: _statusTime, ...rest }) => rest),
       recommendedPath: recommendedPath?.path || null,
       recommendedSource: recommendedPath?.source || null,
     });
@@ -1409,9 +1410,11 @@ router.get("/scan-paths", requirePermission("bridge.setup"), async (req, res) =>
                 if (!sf.isDirectory()) continue;
 
                 const serverPath = path.join(itemPath, sf.name);
-                const statusFile = path.join(serverPath, "status.json");
+                const statusFile = ["status.json.txt", "status.json"]
+                  .map((name) => path.join(serverPath, name))
+                  .find((file) => fs.existsSync(file));
                 const initFile = path.join(serverPath, ".init");
-                const hasStatus = fs.existsSync(statusFile);
+                const hasStatus = Boolean(statusFile);
                 const hasInit = fs.existsSync(initFile);
 
                 let statusAge = null;

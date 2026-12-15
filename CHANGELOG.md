@@ -7,6 +7,10 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 
 ## [Unreleased]
 
+### Fixed
+PanelBridge Auto-configure and startup pick the folder the mod wrote to last, not a leftover one from an old setup.
+Support bundles hold the last 7 days of logs and stay small enough for Discord; they used to fill up with the oldest logs and leave out recent ones.
+
 ### Security
 A password reset token can be used only once, and the reset file gets owner-only access on Windows too.
 Support bundles mask nested credentials, process arguments and recognized secrets in logs.
