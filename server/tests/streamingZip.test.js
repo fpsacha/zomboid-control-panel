@@ -195,6 +195,54 @@ describe("StreamingZipWriter", () => {
   // that this writer is zip64-safe end-to-end; only that ordinary,
   // realistic file sizes now round-trip correctly through both unzipper
   // APIs backupService actually depends on.
+  // #346: directories were recorded at offset 0, so any directory that wasn't
+  // the first entry shared the first entry's local header. unzipper never reads
+  // a directory's offset, but 7-Zip and unzip refuse the whole archive.
+  it("points every central entry, directories included, at its own local header", async () => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "zcp-streaming-zip-offsets-"));
+    const zipPath = path.join(tempDir, "offsets.zip");
+    const writer = new StreamingZipWriter(zipPath);
+    await writer.addDirectory("save/map");
+    await writer.addBuffer(Buffer.from("worldgen"), "save/map_worldgen.bin");
+    await writer.addDirectory("save/map/1");
+    await writer.addBuffer(Buffer.from("chunk"), "save/map/1/2.bin");
+    await writer.addDirectory("save/empty");
+    await writer.finalize();
+
+    const zip = fs.readFileSync(zipPath);
+    const archive = await Open.file(zipPath);
+    expect(archive.files).toHaveLength(5);
+    const offsets = archive.files.map((file) => file.offsetToLocalFileHeader);
+    expect(new Set(offsets).size).toBe(offsets.length);
+    for (const file of archive.files) {
+      const at = file.offsetToLocalFileHeader;
+      expect(zip.readUInt32LE(at)).toBe(0x04034b50);
+      const nameLength = zip.readUInt16LE(at + 26);
+      expect(zip.toString("utf8", at + 30, at + 30 + nameLength)).toBe(file.path);
+    }
+  });
+
+  it("records a directory past 4 GB with a ZIP64 offset", async () => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "zcp-streaming-zip-far-"));
+    const writer = new StreamingZipWriter(path.join(tempDir, "far.zip"));
+    await writer.open();
+    const headers = [];
+    writer.writeCentral = async (chunk) => headers.push(chunk);
+    const far = 5 * 1024 ** 3;
+    writer.offset = far;
+    await writer.addDirectory("late");
+    await writer.abort();
+
+    const [header] = headers;
+    const extraAt = 46 + header.readUInt16LE(28);
+    expect(header.readUInt16LE(6)).toBe(45);
+    expect(header.readUInt32LE(42)).toBe(0xffffffff);
+    expect(header.readUInt16LE(30)).toBe(12);
+    expect(header.readUInt16LE(extraAt)).toBe(1);
+    expect(header.readUInt16LE(extraAt + 2)).toBe(8);
+    expect(Number(header.readBigUInt64LE(extraAt + 4))).toBe(far);
+  });
+
   it("round-trips real content through unzipper's streaming Parse() -- the API backupService.restoreBackup() actually uses", async () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "zcp-streaming-zip-parse-"));
     const zipPath = path.join(tempDir, "mixed.zip");
