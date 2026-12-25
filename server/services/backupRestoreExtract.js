@@ -171,6 +171,51 @@ export function normalizeZipEntryPath(entryPath) {
   return String(entryPath).replace(/\\/g, "/");
 }
 
+// The most a 32-bit data descriptor records (see dataDescriptor() in
+// streamingZip.js); a bigger entry has 8-byte sizes in it.
+const MAX_CLASSIC_DESCRIPTOR_SIZE = 0xfffffffe;
+
+/**
+ * Gives unzipper's streaming parser the exact compressed size of an entry
+ * written with a data descriptor (every entry of a panel backup).
+ *
+ * Left alone, the parser finds the end of such an entry by searching its
+ * compressed bytes for the descriptor's signature (50 4B 07 08). Those four
+ * bytes also turn up by chance inside compressed data, about once in every
+ * 4 GB, and an archive holding them could then never be restored. It also
+ * always reads a 16-byte descriptor, so one entry over 4 GB derailed it.
+ *
+ * Returns the function to call from the 'entry' event, which the parser emits
+ * right before it asks for that entry's data.
+ */
+function useRecordedSizes(parser, entrySizes) {
+  const originalStream = parser.stream;
+  const originalDescriptor = parser._processDataDescriptor;
+  let current = null;
+  let dataPending = false;
+  parser.stream = function (eof, ...rest) {
+    // The first read after the 'entry' event is that entry's data, by length
+    // or by signature. The archive's end record is looked up by signature too.
+    const isEntryData = dataPending && Buffer.isBuffer(eof);
+    dataPending = false;
+    return originalStream.call(this, isEntryData ? current.compressedSize : eof, ...rest);
+  };
+  parser._processDataDescriptor = function (entry) {
+    const zip64 =
+      current && Math.max(current.compressedSize, current.uncompressedSize) > MAX_CLASSIC_DESCRIPTOR_SIZE;
+    if (!zip64) return originalDescriptor.call(this, entry);
+    const { uncompressedSize } = current;
+    return this.pull(24).then(() => {
+      entry.size = uncompressedSize;
+      return true;
+    });
+  };
+  return (entryName) => {
+    current = entrySizes?.get(entryName) ?? null;
+    dataPending = current !== null && current.compressedSize > 0;
+  };
+}
+
 /**
  * Stream-extract a backup archive into `stagingPath` with zip-slip protection.
  *
@@ -201,9 +246,10 @@ export function normalizeZipEntryPath(entryPath) {
  * files are open at once.
  *
  * @param {object} unzip the `unzipper` module
- * @param {{ declaredSizes?: Map<string, number>|null, declaredTotal?: number|null, declaredEntries?: number|null, freeBytes?: number|null, freeInodes?: number|null }} [limits]
+ * @param {{ declaredSizes?: Map<string, number>|null, entrySizes?: Map<string, { compressedSize: number, uncompressedSize: number }|null>|null, declaredTotal?: number|null, declaredEntries?: number|null, freeBytes?: number|null, freeInodes?: number|null }} [limits]
  *   declaredSizes: the central directory's uncompressed size per entry
- *   (keyed by normalizeZipEntryPath()), declaredTotal its sum over files,
+ *   (keyed by normalizeZipEntryPath()), entrySizes both sizes of each entry
+ *   (see useRecordedSizes()), declaredTotal the sum over files,
  *   declaredEntries its entry count, freeBytes the free space and freeInodes
  *   the free inodes on the staging volume; null/absent = unknown.
  */
@@ -296,6 +342,7 @@ export function extractArchiveToStaging(unzip, backupPath, stagingPath, limits =
 
     const readStream = createReadStream(backupPath);
     const parser = unzip.Parse();
+    const expectEntry = useRecordedSizes(parser, limits.entrySizes instanceof Map ? limits.entrySizes : null);
 
     const abort = (err) => {
       if (failure) return;
@@ -322,6 +369,7 @@ export function extractArchiveToStaging(unzip, backupPath, stagingPath, limits =
     readStream
       .pipe(parser)
       .on("entry", (entry) => {
+        expectEntry(normalizeZipEntryPath(entry.path));
         // Entries the parser had already buffered when it was stopped.
         if (failure) {
           drain(entry);

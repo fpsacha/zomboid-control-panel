@@ -2570,12 +2570,14 @@ export class BackupService {
   // the saves volume. Unknown parts are null and only lift that one cap.
   async _restoreExtractionLimits(unzip, backupPath, savesParentPath) {
     let declaredSizes = null;
+    let entrySizes = null;
     let declaredTotal = null;
     let declaredEntries = null;
     try {
       const archive = await unzip.Open.file(backupPath);
       declaredEntries = archive.files.length;
       const sizes = new Map();
+      const exactSizes = new Map();
       let total = 0;
       let totalKnown = true;
       for (const file of archive.files) {
@@ -2587,10 +2589,18 @@ export class BackupService {
           continue;
         }
         const key = normalizeZipEntryPath(file.path);
+        // Two entries of one name: which is which can't be told from the name.
+        exactSizes.set(
+          key,
+          exactSizes.has(key) || !Number.isFinite(file.compressedSize)
+            ? null
+            : { compressedSize: file.compressedSize, uncompressedSize: file.uncompressedSize },
+        );
         sizes.set(key, Math.max(sizes.get(key) ?? 0, file.uncompressedSize));
         total += file.uncompressedSize;
       }
       declaredSizes = sizes;
+      entrySizes = exactSizes;
       declaredTotal = totalKnown ? total : null;
     } catch (error) {
       // An unreadable directory is reported by the extraction itself.
@@ -2602,7 +2612,7 @@ export class BackupService {
     } catch (error) {
       log.debug(`Restore size limits: could not read free space: ${error.message}`);
     }
-    return { declaredSizes, declaredTotal, declaredEntries, freeBytes, freeInodes: freeInodesAt(savesParentPath) };
+    return { declaredSizes, entrySizes, declaredTotal, declaredEntries, freeBytes, freeInodes: freeInodesAt(savesParentPath) };
   }
 
   // Recomputes each extracted file's CRC32 and compares it against the value
