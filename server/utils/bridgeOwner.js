@@ -1,11 +1,11 @@
 import path from "path";
 import { bridgeFolderName } from "./bridgeFolderName.js";
 
-// The panel has one saved bridge folder and one saved SFTP bridge, but can
-// have several servers. Both are saved with the id of the server they were set
-// up for. Without it, switching servers sent the new server's commands to the
-// old one. Values saved before the id existed are used only for the server they
-// clearly belong to.
+// The panel has one saved bridge folder, but can have several servers. It is
+// saved with the id of the server it was set up for. Without it, switching
+// servers sent the new server's commands to the old one. A folder saved before
+// the id existed is used only for the server it clearly belongs to. (The SFTP
+// connection is stored per server: utils/sftpConnections.js.)
 
 const fold = (value) => (process.platform === "win32" ? value.toLowerCase() : value);
 const sameId = (a, b) => a !== undefined && a !== null && String(a) === String(b);
@@ -41,25 +41,4 @@ export function savedBridgePathFor(saved, server, servers) {
   if ((servers || []).length === 1 && others(server, servers).length === 0) return folder;
   if (fold(path.basename(folder)) !== fold(folderOf(server))) return null;
   return inOtherServersData(folder, server, servers) ? null : folder;
-}
-
-/** Whether the saved SFTP bridge is this server's. */
-export function sftpBridgeBelongsTo(settings, server, servers) {
-  if (!server) return false;
-  const owner = settings?.panelBridgeSftpServerId;
-  if (owner !== undefined && owner !== null) return sameId(owner, server.id);
-  if (!server.isRemote) return false;
-
-  // By the folder's name, then by host. Still more than one: not clear.
-  let candidates = [server, ...others(server, servers).filter((other) => other.isRemote)];
-  const folder = String(settings?.panelBridgeSftpBridgePath || "").split("/").filter(Boolean).pop();
-  const byFolder = candidates.filter((candidate) => folder && folderOf(candidate) === folder);
-  if (byFolder.length > 0) candidates = byFolder;
-  if (candidates.length > 1) {
-    const host = String(settings?.panelBridgeSftpHost || "").trim().toLowerCase();
-    candidates = candidates.filter(
-      (candidate) => host && String(candidate.rconHost || "").trim().toLowerCase() === host,
-    );
-  }
-  return candidates.length === 1 && candidates[0] === server;
 }

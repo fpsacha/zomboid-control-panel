@@ -11,9 +11,10 @@ import { configApi, serversApi } from '@/lib/api'
 // (Panel Port, HTTPS, CORS, security fields) lost that typing the instant
 // anyone switched the active server anywhere in the app. Unlike
 // ServerConfig's fix, this doesn't need a block-and-warn banner:
-// PUT /app-settings (server/routes/config.js) is a flat GLOBAL key/value
-// store with no server-id resolution, so there is no "wrong target" risk --
-// skipping the reload while dirty is simply safe. The adjacent bug this
+// these settings are the panel's, not a server's, so there is no "wrong
+// target" risk. The exception is the SFTP connection, which is the active
+// server's own: only that is replaced (Settings.sftpPerServer.test.tsx). The
+// adjacent bug this
 // masked: the thing that DOES go stale on a switch (activeServer's
 // rconHost/rconPort/name, from a separate fetchServers() call) was never
 // refreshed by this listener at all.
@@ -98,7 +99,7 @@ describe('Settings.tsx: activeServerChanged respects unsaved edits, refreshes th
     await waitFor(() => expect(getAppSettings).toHaveBeenCalledTimes(2), { timeout: 2000 })
   })
 
-  it('dirty (unsaved edit in progress): fetchServers runs again, fetchSettings does NOT -- the typed value survives', async () => {
+  it('dirty (unsaved edit in progress): fetchServers runs again and the typed value survives the reload', async () => {
     getAppSettings.mockResolvedValue({ settings: { panelPort: '3001' } })
     getAllServers.mockResolvedValue({ servers: [] })
 
@@ -113,10 +114,9 @@ describe('Settings.tsx: activeServerChanged respects unsaved edits, refreshes th
     emitActiveServerChanged()
 
     await waitFor(() => expect(getAllServers).toHaveBeenCalledTimes(2), { timeout: 2000 })
-    // Give fetchSettings a fair chance to have fired if the guard were
-    // missing, then assert it never did.
+    await waitFor(() => expect(getAppSettings).toHaveBeenCalledTimes(2), { timeout: 2000 })
     await new Promise((r) => setTimeout(r, 50))
-    expect(getAppSettings).toHaveBeenCalledTimes(1)
+    expect(portInput.isConnected).toBe(true)
     expect(portInput.value).toBe('9999')
   })
 })

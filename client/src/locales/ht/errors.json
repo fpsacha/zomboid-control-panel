@@ -464,6 +464,8 @@
   "SFTP_PATH_OCCUPIED": "{{detail}} Ranje: Retire oswa chanje non dosye k ap okipe chemen fichye pon sa a, epi kouri “Verifye epi prepare SFTP” ankò.",
   "SFTP_HOST_KEY_MISMATCH": "{{detail}} Solisyon: Kle lame SSH sèvè sa a pa menm ak sa panèl la te sove premye fwa li te konekte. Si ou te rebati oswa reenstale sèvè a, konfime nouvo kle a ak ebèjè ou, epi itilize « Fè nouvo kle lame a konfyans » nan Paramèt › PanelBridge › SFTP. Si anyen pa t chanje sou sèvè a, pa fè l konfyans: yon moun ka ap entèsepte koneksyon an.",
   "SFTP_HOST_KEY_NOT_PRESENTED": "Sèvè sa a pa bay kle lame sa a ankò, kidonk okenn kle pa t resevwa konfyans. Konekte ankò, epi konpare kle panèl la montre a anvan ou fè l konfyans.",
+  "SFTP_SERVER_CHANGED": "Sèvè aktif la oswa konfigirasyon SFTP li te chanje pandan tan sa a, kidonk anyen pa anrejistre. Verifye ki sèvè ki aktif, rechaje paj la epi eseye ankò.",
+  "SFTP_CONNECTION_NOT_ASSIGNED": "Anyen pa chanje: sèvè sa a deja gen pwòp koneksyon SFTP li, oswa sa ki te anrejistre a pa la ankò.",
   "SFTP_PASSWORD_REQUIRED": "Antre modpas SFTP pou lame sa a. Modpas ki anrejistre a sèvi sèlman ak lame, pò ak non itilizatè ki anrejistre yo.",
   "SFTP_UNREACHABLE": "{{detail}} Ranje: Tcheke lame SFTP la, pò a, firewall la, epi konfime founisè èbèjman an pèmèt SFTP soti nan òdinatè panèl sa a.",
   "SFTP_UNKNOWN": "{{detail}} Ranje: Kouri “Verifye epi prepare SFTP” ankò. Si li kontinye echwe, telechaje yon pakè sipò epi enkli sftp-diagnostics.json.",

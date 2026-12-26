@@ -464,6 +464,8 @@
   "SFTP_PATH_OCCUPIED": "{{detail}} Solução: Remova ou renomeie o diretório que ocupa esse caminho de arquivo da ponte e execute Verificar e preparar SFTP novamente.",
   "SFTP_HOST_KEY_MISMATCH": "{{detail}} Correção: a chave de host SSH deste servidor não é a que o painel salvou na primeira conexão. Se você reconstruiu ou reinstalou o servidor, confirme a nova chave com seu provedor e use “Confiar na nova chave de host” em Configurações › PanelBridge › SFTP. Se nada mudou no servidor, não confie nela: alguém pode estar interceptando a conexão.",
   "SFTP_HOST_KEY_NOT_PRESENTED": "Este servidor não apresenta mais essa chave de host, então nenhuma chave foi aprovada. Conecte-se de novo e compare a chave que o painel mostra antes de confiar nela.",
+  "SFTP_SERVER_CHANGED": "O servidor ativo ou a configuração SFTP dele mudou nesse meio-tempo, então nada foi salvo. Verifique qual servidor está ativo, recarregue a página e tente de novo.",
+  "SFTP_CONNECTION_NOT_ASSIGNED": "Nada foi alterado: este servidor já tem sua própria conexão SFTP, ou a que estava salva não existe mais.",
   "SFTP_PASSWORD_REQUIRED": "Informe a senha SFTP deste host. A senha salva só é usada com o host, a porta e o nome de usuário salvos.",
   "SFTP_UNREACHABLE": "{{detail}} Solução: Verifique o host SFTP, a porta e o firewall, e se a hospedagem permite SFTP a partir do computador deste painel.",
   "SFTP_UNKNOWN": "{{detail}} Solução: Execute Verificar e preparar SFTP novamente. Se ainda falhar, baixe um pacote de suporte e inclua sftp-diagnostics.json.",

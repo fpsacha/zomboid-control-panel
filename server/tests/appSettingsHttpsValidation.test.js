@@ -21,6 +21,10 @@ vi.mock("../database/init.js", () => ({
   setSetting: vi.fn(async (key, value) => {
     settingsStore[key] = value;
   }),
+  saveServerSftpConnection: vi.fn(async (_serverId, patch) => {
+    Object.assign(settingsStore, patch);
+    return true;
+  }),
   // This file bypasses requirePermission("panel.settings") entirely (see
   // getRouteHandler below -- it invokes only the last handler in the
   // route's stack, on purpose, since gate coverage lives in

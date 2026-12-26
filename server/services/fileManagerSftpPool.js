@@ -2,17 +2,16 @@
 // PanelBridgeSftpTransport so a slow download or a big listing can never
 // stall the bridge's poll loop.
 //
-// One pool per SFTP login, keyed by sha256(host|port|user|password): a
-// credentials change gets a new pool and closes the old one. A pool holds at
+// One pool per server: a changed login gets a new pool and closes the old one.
+// When another server becomes active, the previous one's pool closes as soon as
+// what it is doing is done. A pool holds at
 // most three ssh2-sftp-client connections, opened on first use and closed
 // after a minute idle: one for metadata calls (list, stat, rename, small
 // reads and writes) and two for streamed transfers. The password is read from
 // settings here and never leaves this module: the backend only ever sees a
 // pool handle.
 //
-// There is no host-key verification, the same as the two SFTP clients that
-// already send this password on every poll (spec F10; pinning is a follow-up
-// for all three at once).
+// Every connection checks the host's pinned key (sftpHostKeys.js).
 import crypto from "crypto";
 import SftpClient from "ssh2-sftp-client";
 import { ErrorCode } from "../utils/errorCodes.js";
@@ -45,6 +44,9 @@ const META_MAX_IN_FLIGHT = 6;
 // connect() carries its own readyTimeout; this only catches a connect that
 // never settles at all.
 const CONNECT_GRACE_MS = 5000;
+// A pool whose server is no longer active keeps an idle connection only this
+// long: a job made of many calls doesn't reconnect for each one.
+const RETIRED_IDLE_MS = 2000;
 // After end(), a connection that still hasn't closed is destroyed.
 const END_GRACE_MS = 2000;
 
@@ -221,6 +223,7 @@ class FileManagerSftpPool {
   #transfers = [];
   #metaSlots = createSemaphore(META_MAX_IN_FLIGHT);
   #closed = false;
+  #retired = false;
 
   /**
    * Whether this pool was opened for exactly this login. Compared in memory:
@@ -339,9 +342,15 @@ class FileManagerSftpPool {
       this.#discard(entry);
       return;
     }
+    this.#closeWhenIdle(entry);
+  }
+
+  #closeWhenIdle(entry) {
+    if (entry.idleTimer) clearTimeout(entry.idleTimer);
+    const idleMs = this.#retired ? Math.min(RETIRED_IDLE_MS, timeouts.idleCloseMs) : timeouts.idleCloseMs;
     entry.idleTimer = setTimeout(() => {
       if (entry.active === 0) this.#discard(entry);
-    }, timeouts.idleCloseMs);
+    }, idleMs);
     entry.idleTimer.unref?.();
   }
 
@@ -482,6 +491,17 @@ class FileManagerSftpPool {
     };
   }
 
+  /**
+   * Another server is active now. What is running finishes on this one; its
+   * connections close soon after.
+   */
+  retire() {
+    this.#retired = true;
+    for (const entry of [this.#meta, ...this.#transfers]) {
+      if (entry && entry.active === 0) this.#closeWhenIdle(entry);
+    }
+  }
+
   /** Close every connection. Later calls on this pool are refused. */
   async close() {
     this.#closed = true;
@@ -548,27 +568,39 @@ function transportFromSettings(settings) {
   }
 }
 
+// By server id (settingsForServer() puts it in the settings).
+const poolKey = (serverId) => String(serverId ?? "");
+
 /**
- * The pool for the SFTP login in `settings`. A different login (host, port,
- * user or password) gets a new pool, and the previous one is closed: the SFTP
- * settings are panel-wide, so only one login is ever current.
+ * The pool for the server's SFTP login in `settings`. A different login (host,
+ * port, user or password) gets a new pool, and the server's previous one is
+ * closed. Other servers' pools retire: only the active server is browsable.
  * @param {Record<string, unknown>} settings
  * @throws {FmError} FM_ROOT_UNAVAILABLE {reason:"remoteNotConfigured"} without a usable login
  */
 export function getFileManagerSftpPool(settings) {
   const transport = transportFromSettings(settings);
-  const key = `${transport.host}|${transport.port}|${transport.username}`;
+  const key = poolKey(settings.panelBridgeSftpServerId);
+  retireOtherFileManagerSftpPools(settings.panelBridgeSftpServerId);
   let pool = pools.get(key);
-  if (pool && !pool.usesLogin(transport)) pool = null;
+  if (pool && !pool.usesLogin(transport)) {
+    void pool.close();
+    pool = null;
+  }
   if (!pool) {
-    for (const [otherKey, other] of pools) {
-      pools.delete(otherKey);
-      void other.close();
-    }
     pool = new FileManagerSftpPool(transport);
     pools.set(key, pool);
   }
   return pool;
+}
+
+/** Let go of every pool but the active server's (null: of all of them). */
+export function retireOtherFileManagerSftpPools(serverId) {
+  for (const [key, pool] of pools) {
+    if (key === poolKey(serverId)) continue;
+    pools.delete(key);
+    pool.retire();
+  }
 }
 
 /** Close every Server Files SFTP connection (graceful shutdown). */

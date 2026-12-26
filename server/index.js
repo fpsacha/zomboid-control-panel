@@ -116,7 +116,9 @@ import { escapeLogText } from "./utils/logText.js";
 import { isExtensionOrigin, normalizeExtensionOrigin } from "./utils/extensionOrigin.js";
 import { ErrorCode } from "./utils/errorCodes.js";
 import { bridgeStatusTime } from "./utils/modStoragePath.js";
-import { inOtherServersData, savedBridgePathFor, sftpBridgeBelongsTo } from "./utils/bridgeOwner.js";
+import { inOtherServersData, savedBridgePathFor } from "./utils/bridgeOwner.js";
+import { settingsForServer, SftpServerChangedError } from "./utils/sftpConnections.js";
+import { retireOtherFileManagerSftpPools } from "./services/fileManagerSftpPool.js";
 import { getSftpCachePath } from "./services/panelBridgeSftp.js";
 import { reconcileBridge } from "./services/bridgeDelivery.js";
 import { prepareResetTokenChecks } from "./utils/resetTokenStrength.js";
@@ -1664,18 +1666,9 @@ export async function tryStartPanelBridge(trigger = "unknown") {
     return true;
   }
 
-  const settings = await getAllSettings();
-  let useSftp = Boolean(settings?.panelBridgeSftpEnabled);
-  if (useSftp) {
-    const activeServer = await getActiveServer();
-    if (activeServer && !sftpBridgeBelongsTo(settings, activeServer, await getServers())) {
-      useSftp = false;
-      log.info(
-        `The saved SFTP bridge is not known to belong to "${activeServer.name}" and is not used for it. If it does, save the SFTP settings again while this server is active.`,
-      );
-    }
-  }
-  if (useSftp) {
+  const activeServer = await getActiveServer();
+  const settings = settingsForServer(await getAllSettings(), activeServer);
+  if (settings.panelBridgeSftpEnabled) {
     try {
       const sftpConfig = {
         host: settings.panelBridgeSftpHost,
@@ -1689,6 +1682,9 @@ export async function tryStartPanelBridge(trigger = "unknown") {
       log.info(`Started SFTP transport (trigger: ${trigger})`);
       return true;
     } catch (error) {
+      // Another server became active, or the bridge was set up again: whoever
+      // did that starts it.
+      if (error instanceof SftpServerChangedError) return panelBridge.isRunning;
       log.warn(`Could not start configured SFTP transport: ${error.message}`);
     }
   }
@@ -1758,6 +1754,7 @@ async function resyncPanelBridgeForActiveServer(trigger = "active-server-changed
   // in place; POST /start would then run the bridge on it.
   await panelBridge.stopSftp();
   panelBridge.bridgePath = null;
+  retireOtherFileManagerSftpPools((await getActiveServer())?.id);
   return tryStartPanelBridge(trigger);
 }
 

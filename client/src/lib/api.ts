@@ -2583,11 +2583,26 @@ export const chunksApi = {
     }>("/chunks/save-path", { path: p }),
 };
 
+/** The id of a server; null when there is no server. */
+export type ServerId = string | number | null;
+
+/** A saved SFTP connection whose server isn't known (GET /config/app-settings). */
+export interface UnassignedSftpConnection {
+  panelBridgeSftpHost?: string;
+  panelBridgeSftpPort?: string | number;
+  panelBridgeSftpUsername?: string;
+  panelBridgeSftpBridgePath?: string;
+  panelBridgeSftpConfigPath?: string;
+  panelBridgeSftpLogPath?: string;
+}
+
 // Config API
 export const configApi = {
   getAppSettings: () => apiGet("/config/app-settings"),
-  updateAppSettings: (settings: Record<string, unknown>) =>
-    apiPut("/config/app-settings", { settings }),
+  // sftpServerId: the server the SFTP values were loaded for. The panel refuses
+  // to save them (SFTP_SERVER_CHANGED) when another server is active by then.
+  updateAppSettings: (settings: Record<string, unknown>, sftpServerId?: ServerId) =>
+    apiPut("/config/app-settings", { settings, ...(sftpServerId === undefined ? {} : { sftpServerId }) }),
   getCorsDiagnostics: () =>
     apiGet("/config/cors-debug") as Promise<{
       diagnostics: {
@@ -3822,7 +3837,14 @@ export const panelBridgeApi = {
       error?: string;
     }>,
 
+  // The SFTP connection an older version saved for all servers.
+  assignSftpConnection: (serverId: string | number) =>
+    apiPost("/panel-bridge/sftp/assign", { serverId }) as Promise<{ success: boolean }>,
+  deleteUnassignedSftpConnection: () =>
+    apiDelete("/panel-bridge/sftp/unassigned") as Promise<{ success: boolean }>,
+
   configureSftp: (config: {
+    serverId?: ServerId;
     host: string;
     port: string;
     username: string;
@@ -3836,6 +3858,7 @@ export const panelBridgeApi = {
   }>,
 
   listSftpLogs: (config: {
+    serverId?: ServerId;
     host?: string;
     port?: string;
     username?: string;
@@ -3848,6 +3871,7 @@ export const panelBridgeApi = {
   }>,
 
   listSftpConfigFiles: (config: {
+    serverId?: ServerId;
     host?: string;
     port?: string;
     username?: string;
@@ -3860,6 +3884,7 @@ export const panelBridgeApi = {
   }>,
 
   tailSftpLog: (config: {
+    serverId?: ServerId;
     name: string;
     maxBytes?: number;
     host?: string;
@@ -3877,6 +3902,7 @@ export const panelBridgeApi = {
   }>,
 
   testSftp: (config: {
+    serverId?: ServerId;
     host: string;
     port: string;
     username: string;

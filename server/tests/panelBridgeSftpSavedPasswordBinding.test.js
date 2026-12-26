@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 const { Server, utils } = require("ssh2");
 
 const router = (await import("../routes/panelBridge.js")).default;
-const { setSetting } = await import("../database/init.js");
+const { saveServerSftpConnection } = await import("../database/init.js");
 const { ErrorCode } = await import("../utils/errorCodes.js");
 const { resetHostKeyRefusals } = await import("../services/sftpHostKeys.js");
 const { sftpPasswordForRequest, sftpTargetOf, sameSftpTarget } = await import(
@@ -47,13 +47,16 @@ afterAll(async () => {
 const port = () => ssh.address().port;
 
 async function saveSettings({ host, sshPort, username }) {
-  await setSetting("panelBridgeSftpPassword", SAVED_PASSWORD);
-  await setSetting("panelBridgeSftpHost", host);
-  await setSetting("panelBridgeSftpPort", sshPort);
-  await setSetting("panelBridgeSftpUsername", username);
-  await setSetting("panelBridgeSftpBridgePath", "/srv/pz/Lua/panelbridge/Test");
-  await setSetting("panelBridgeSftpLogPath", "/srv/pz/Zomboid/Logs");
-  await setSetting("panelBridgeSftpConfigPath", "/srv/pz/Zomboid/Server");
+  // This database has no server yet.
+  await saveServerSftpConnection(null, {
+    panelBridgeSftpPassword: SAVED_PASSWORD,
+    panelBridgeSftpHost: host,
+    panelBridgeSftpPort: sshPort,
+    panelBridgeSftpUsername: username,
+    panelBridgeSftpBridgePath: "/srv/pz/Lua/panelbridge/Test",
+    panelBridgeSftpLogPath: "/srv/pz/Zomboid/Logs",
+    panelBridgeSftpConfigPath: "/srv/pz/Zomboid/Server",
+  });
 }
 
 beforeEach(() => {

@@ -3,9 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-// The panel saves one bridge folder and one SFTP bridge for all its servers.
-// After switching servers they were used for the new server too, so its
-// commands went to the old one.
+// The panel saves one bridge folder for all its servers, and did the same with
+// the SFTP bridge (now one per server: sftpConnections.test.js). After switching
+// servers they were used for the new server too, so its commands went to the
+// old one.
 
 const state = vi.hoisted(() => ({ active: null, servers: [], settings: {} }));
 
@@ -18,6 +19,11 @@ vi.mock("../database/init.js", async (importOriginal) => ({
   setSetting: vi.fn(async (key, value) => {
     state.settings[key] = value;
   }),
+  saveServerSftpConnection: vi.fn(async (serverId, patch) => {
+    const { setSftpConnection } = await import("../utils/sftpConnections.js");
+    setSftpConnection(state, serverId, patch);
+    return true;
+  }),
 }));
 
 vi.mock("../services/bridgeDelivery.js", async (importOriginal) => ({
@@ -25,7 +31,7 @@ vi.mock("../services/bridgeDelivery.js", async (importOriginal) => ({
   reconcileBridge: vi.fn(async () => ({ method: "local", skipped: null, actions: [], warnings: [] })),
 }));
 
-const { savedBridgePathFor, sftpBridgeBelongsTo } = await import("../utils/bridgeOwner.js");
+const { savedBridgePathFor } = await import("../utils/bridgeOwner.js");
 const { app, tryStartPanelBridge } = await import("../index.js");
 const { default: panelBridge } = await import("../services/panelBridge.js");
 const { default: router } = await import("../routes/panelBridge.js");
@@ -121,30 +127,10 @@ describe("the saved SFTP bridge", () => {
     ...extra,
   });
 
-  it("is used only for the server it was saved for", () => {
-    const settings = sftp({ panelBridgeSftpServerId: 1 });
-    expect(sftpBridgeBelongsTo(settings, state.servers[0], state.servers)).toBe(true);
-    expect(sftpBridgeBelongsTo(settings, state.servers[1], state.servers)).toBe(false);
-  });
-
-  it("from an older version keeps working for the remote server it clearly belongs to", () => {
-    const [a, b] = state.servers;
-    a.isRemote = true;
-    expect(sftpBridgeBelongsTo(sftp(), a, state.servers)).toBe(true);
-    expect(sftpBridgeBelongsTo(sftp({ panelBridgeSftpBridgePath: "/bridge" }), a, state.servers)).toBe(true);
-    expect(sftpBridgeBelongsTo(sftp(), b, state.servers)).toBe(false); // local
-    b.isRemote = true;
-    expect(sftpBridgeBelongsTo(sftp(), a, state.servers)).toBe(true);
-    expect(sftpBridgeBelongsTo(sftp(), b, state.servers)).toBe(false);
-    b.serverName = "alpha"; // same folder name: the host decides
-    expect(sftpBridgeBelongsTo(sftp(), a, state.servers)).toBe(true);
-    expect(sftpBridgeBelongsTo(sftp(), b, state.servers)).toBe(false);
-  });
-
-  it("is not connected for a local server", async () => {
+  it("is connected for its own server only", async () => {
     const configureSftp = vi.spyOn(panelBridge, "configureSftp").mockResolvedValue("/cache");
     state.servers[0].isRemote = true;
-    state.settings = sftp();
+    state.settings = { sftpConnections: { byServer: { 1: sftp() }, unassigned: null } };
     await tryStartPanelBridge("test");
     expect(configureSftp).not.toHaveBeenCalled();
     expect(panelBridge.bridgePath).toBe(bridgeOf("b", "beta"));
@@ -155,11 +141,15 @@ describe("the saved SFTP bridge", () => {
     expect(configureSftp).toHaveBeenCalledTimes(1);
   });
 
-  it("is saved with the active server's id", async () => {
+  it("is saved for the active server, and turned off by a local folder for it", async () => {
     vi.spyOn(panelBridge, "configureSftp").mockResolvedValue("/cache");
     const target = { host: "10.0.0.2", port: 22, username: "pz", password: "x", bridgePath: "/srv/Zomboid/Lua/panelbridge/beta" };
     expect((await post("/sftp/configure", target)).status).toBe(200);
-    expect(state.settings.panelBridgeSftpServerId).toBe(2);
+    const { byServer } = state.settings.sftpConnections;
+    expect(Object.keys(byServer)).toEqual(["2"]);
+    expect(byServer[2]).toMatchObject({ panelBridgeSftpHost: "10.0.0.2", panelBridgeSftpEnabled: true });
+    expect((await post("/configure-direct", { bridgePath: bridgeOf("b", "beta") })).status).toBe(200);
+    expect(state.settings.sftpConnections.byServer[2].panelBridgeSftpEnabled).toBe(false);
   });
 });
 

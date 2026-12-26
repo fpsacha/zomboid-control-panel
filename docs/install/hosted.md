@@ -212,7 +212,9 @@ panel's.
     server setup" section — it's shown automatically because the active
     server is remote.
 14. Under **SFTP PanelBridge files**, fill in the same SFTP host, port,
-    username, and password from Phase 1, step 4.
+    username, and password from Phase 1, step 4. Each server in the panel
+    has its own SFTP connection: the box above the fields names the server
+    these are for.
 15. Set **Remote bridge folder on the VPS** to the path, as your SFTP
     account sees it, to `Lua/panelbridge/<your server name>` under your
     Zomboid data folder — for example

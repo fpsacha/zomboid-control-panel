@@ -77,6 +77,7 @@ import { requirePermission } from "../services/permissions.js";
 import { hostPathViewFor, worldSandboxSnapshotView } from "../utils/hostPathView.js";
 import { ErrorCode } from "../utils/errorCodes.js";
 import { isHostKeyRefusal } from "../services/sftpHostKeys.js";
+import { settingsForServer } from "../utils/sftpConnections.js";
 import {
   isServerFolderName,
   localGameDataDir,
@@ -172,8 +173,8 @@ export function isLocalOnlyPath(req) {
   return LOCAL_ONLY_PATHS.has(guardPathOf(req));
 }
 
-async function resolveRemoteConfigTransport() {
-  const settings = await getAllSettings();
+async function resolveRemoteConfigTransport(server) {
+  const settings = settingsForServer(await getAllSettings(), server);
   if (!isRemoteConfigConfigured(settings)) return null;
   return validateRemoteConfigTransport({
     host: settings.panelBridgeSftpHost,
@@ -493,7 +494,7 @@ async function getServerConfigPath() {
   // A remote server's Server/ folder lives on the host; the handlers below
   // work against its local SFTP mirror instead.
   if (activeServer?.isRemote) {
-    const transport = await resolveRemoteConfigTransport();
+    const transport = await resolveRemoteConfigTransport(activeServer);
     if (transport) {
       return getMirrorPath(transport, await getServerName());
     }
@@ -618,7 +619,7 @@ async function getActiveServerPaths() {
   }
   const safeServerName = serverName;
 
-  const remoteTransport = activeServer?.isRemote ? await resolveRemoteConfigTransport() : null;
+  const remoteTransport = activeServer?.isRemote ? await resolveRemoteConfigTransport(activeServer) : null;
   let serverConfigPath = remoteTransport ? getMirrorPath(remoteTransport, safeServerName) : null;
   if (!serverConfigPath && activeServer?.serverConfigPath) {
     serverConfigPath = activeServer.serverConfigPath;

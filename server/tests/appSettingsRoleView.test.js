@@ -81,7 +81,10 @@ async function getAppSettings(role) {
 
 beforeAll(async () => {
   await db.initDatabase();
-  for (const [key, value] of Object.entries(STORED)) await db.setSetting(key, value);
+  for (const [key, value] of Object.entries(STORED)) {
+    if (!key.startsWith("panelBridgeSftp")) await db.setSetting(key, value);
+  }
+  await db.saveServerSftpConnection(null, STORED);
 
   const app = express();
   app.use(express.json());
