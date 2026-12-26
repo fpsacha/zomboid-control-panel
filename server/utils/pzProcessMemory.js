@@ -154,5 +154,8 @@ export async function resolvePzMemoryBytes({
   }
   const pids = pidsFromProcessDetails(details);
   if (pids.length === 0) return null;
+  // Windows: the process look above already read it.
+  const known = (details.owned || []).map((entry) => entry?.memoryBytes).filter((bytes) => bytes > 0);
+  if (known.length > 0) return Math.max(...known);
   return readMemory(pids);
 }

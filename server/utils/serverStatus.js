@@ -91,8 +91,16 @@ export function resolveServerPhase({ running, serverStarting, rconConnected } = 
  * @returns {Promise<boolean|null>} true/false, or null for "cannot tell"
  *   (failed scan, no other signal) -- render as unknown, never a confident
  *   "stopped".
+ * @param {{reuseRunning?: boolean}} [options] - reuseRunning: only for a
+ *   caller that shows or watches the state, see
+ *   ServerManager.getServerProcessDetails(). Guards leave it out.
  */
-export async function resolveObservedServerRunning(serverManager, rconService, dockerClient) {
+export async function resolveObservedServerRunning(
+  serverManager,
+  rconService,
+  dockerClient,
+  { reuseRunning = false } = {},
+) {
   const activeServer = await getActiveServer();
   if (activeServer?.isRemote) {
     return isServerObservedRunning({
@@ -116,7 +124,7 @@ export async function resolveObservedServerRunning(serverManager, rconService, d
 
   const processDetails =
     typeof serverManager?.getServerProcessDetails === "function"
-      ? await serverManager.getServerProcessDetails()
+      ? await serverManager.getServerProcessDetails({ reuseRunning })
       : null;
 
   return isServerObservedRunning({

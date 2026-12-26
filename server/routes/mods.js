@@ -131,6 +131,7 @@ import {
 import { downloadWorkshopItem } from "../services/workshopDownload.js";
 import { addConflictSuggestions, refreshConflictSuggestions } from "../services/modSmartScan.js";
 import { hardOrderEdges } from "../services/modSmartContext.js";
+import { createPause } from "../utils/timeSlice.js";
 import { loadCurrentExtensionFiles, zipExtensionFiles } from "../utils/embeddedExtension.js";
 
 // The workshop readers live in services/workshopModInfo.js; the route file
@@ -2448,7 +2449,9 @@ router.get("/current-config", async (req, res) => {
     const workshopModMap = {}; // workshopId -> [{ id, name, enabled, require, loadAfter, loadBefore, incompatible, modInfoIssues }]
     const knownMods = [];
     if (serverPath) {
+      const pause = createPause();
       for (const wsId of workshopIds) {
+        await pause();
         const details = getModDetailsFromWorkshop(wsId, serverPath);
         knownMods.push(...details);
         workshopModMap[wsId] = details.map((m) => ({
@@ -5848,7 +5851,7 @@ function downloadedWorkshopIds(serverPath) {
 // Which Workshop item holds each of `modIds` on disk (mod.info id): the items
 // in WorkshopItems= first, in their order, then the other downloaded items.
 // Each item is read once, and only while an id is still not placed.
-export function locateModsOnDisk(modIds, listedWorkshopIds, serverPath) {
+export async function locateModsOnDisk(modIds, listedWorkshopIds, serverPath) {
   const owner = new Map();
   const wanted = new Set(modIds);
   if (!serverPath || wanted.size === 0) return owner;
@@ -5858,14 +5861,18 @@ export function locateModsOnDisk(modIds, listedWorkshopIds, serverPath) {
     }
   };
   const listed = listedWorkshopIds.filter((wsId) => /^\d{1,15}$/.test(wsId));
+  const pause = createPause();
   for (const wsId of listed) {
     if (owner.size === wanted.size) return owner;
+    await pause();
     scan(wsId);
   }
   const listedSet = new Set(listed);
   for (const wsId of downloadedWorkshopIds(serverPath)) {
     if (owner.size === wanted.size) break;
-    if (!listedSet.has(wsId)) scan(wsId);
+    if (listedSet.has(wsId)) continue;
+    await pause();
+    scan(wsId);
   }
   return owner;
 }
@@ -5925,7 +5932,7 @@ router.post("/groups/:id/enable", async (req, res) => {
 
       const alreadyEnabled = members.filter((id) => enabledNow.has(id));
       const wanted = members.filter((id) => !enabledNow.has(id));
-      const owner = locateModsOnDisk(wanted, workshopItems, serverPath);
+      const owner = await locateModsOnDisk(wanted, workshopItems, serverPath);
       const enabled = wanted.filter((id) => owner.has(id));
       const missing = wanted.filter((id) => !owner.has(id));
       const listed = new Set(workshopItems);

@@ -2164,6 +2164,8 @@ export class DiscordBot {
         const observedRunning = await resolveObservedServerRunning(
           this.serverManager,
           this.rconService,
+          undefined,
+          { reuseRunning: true },
         );
         if (observedRunning === null) {
           activity = "Status unknown";

@@ -490,7 +490,10 @@ function resolveHostOs(server) {
 async function resolveServerRunning(deps) {
   if (!deps?.serverManager) return null;
   try {
-    const running = await resolveObservedServerRunning(deps.serverManager, deps.rconService);
+    // reuseRunning: set by the status route, which only shows the answer.
+    const running = await resolveObservedServerRunning(deps.serverManager, deps.rconService, undefined, {
+      reuseRunning: deps.reuseRunning === true,
+    });
     return typeof running === "boolean" ? running : null;
   } catch {
     return null;

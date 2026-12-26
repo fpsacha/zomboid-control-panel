@@ -3315,7 +3315,8 @@ export async function getServerProcessState(
 
   if (typeof serverManager.getServerProcessDetails === "function") {
     const details = await raceWithFallback(
-      Promise.resolve().then(() => serverManager.getServerProcessDetails()),
+      // Read-only diagnostics (both callers), so the last look may answer.
+      Promise.resolve().then(() => serverManager.getServerProcessDetails({ reuseRunning: true })),
       timeoutMs,
       null,
     );

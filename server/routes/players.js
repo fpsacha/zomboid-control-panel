@@ -1248,7 +1248,10 @@ router.delete('/notes/:playerName', requirePermission("players.moderate"), async
 router.get('/stats', requirePermission("players.view"), async (req, res) => {
   try {
     const activeServer = await getActiveServer();
-    const stats = await getPlayerStats(activeServer?.id ?? null);
+    // Without each player's last 50 sessions: the Players page never shows
+    // them, and with months of players they were most of a 2.7 MB answer. One
+    // player's are at GET /stats/:playerName.
+    const stats = (await getPlayerStats(activeServer?.id ?? null)).map(({ sessions: _sessions, ...stat }) => stat);
     res.json({ success: true, stats });
   } catch (error) {
     log.error(`Failed to get player stats: ${error.message}`);

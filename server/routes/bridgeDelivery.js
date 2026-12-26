@@ -95,7 +95,7 @@ router.get(
         return notActiveServer(res);
       }
       res.json(
-        deliveryStatusView(await getDeliveryStatus(active, deliveryDeps(req)), await hostPathViewFor(req.user)),
+        deliveryStatusView(await getDeliveryStatus(active, { ...deliveryDeps(req), reuseRunning: true }), await hostPathViewFor(req.user)),
       );
     } catch (error) {
       sendDeliveryError(res, error);
