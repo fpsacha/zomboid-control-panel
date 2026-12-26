@@ -8,10 +8,16 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 ## [Unreleased]
 
 ### Added
+All-in-one Docker: Settings > Updates shows the progress of an update and why one failed, and checks the free disk space first.
+The setup page says where to find the setup token on Docker and Linux.
 A mod row on the load order page links to its Steam Workshop page.
 
 ### Changed
-The PanelBridge folder and SFTP connection now belong to one server; a saved one that doesn't clearly match a server is ignored and has to be set up again.
+The PanelBridge folder now belongs to one server; a saved one that doesn't clearly match a server is ignored and has to be set up again.
+Each server has its own SFTP connection. With several remote servers, Settings > PanelBridge may ask once which one the saved connection belongs to; two servers that shared one each need their own.
+All-in-one Docker: updates prepare the new version first, so the panel and game server only stop for the swap, and a failed download or build stops nothing. Run `bootstrap.sh` once to get this.
+The 42.23 warning offers the restart or install that fixes the Local bridge, instead of only the Workshop.
+Hosted servers on 42.23 that upload PanelBridge by hand need it in two places; see the hosted guide.
 "Delete backups older than" goes by the date in the backup's name, so an old backup uploaded today counts as old.
 "Update server" and "Verify files" start from the branch that is really installed, and ask when it can't be read.
 Restart Panel refuses when nothing would start the panel again, and in Docker the data and logs folders can only be changed in the container's settings.
@@ -19,6 +25,12 @@ The self-signed HTTPS certificate renews 30 days before it expires; browsers war
 The Events page no longer offers "Teleport self", which could never work from the panel.
 
 ### Fixed
+PanelBridge works again on Project Zomboid 42.23 when the panel installs it, and players download nothing; restart the server once after updating (#350).
+The panel opens much faster: the first visit downloads about 0.5 MB instead of 2.9 MB, because only your language is loaded.
+After switching servers, Server Config, Files and remote logs no longer open or save the previous server's files over SFTP.
+All-in-one Docker: updates no longer leave old images behind.
+Docker: `CORS_ORIGINS` in `.env` works with the panel-only Compose files.
+The install guides are corrected, including the command that shows the setup token.
 Backup zips open in 7-Zip and unzip again; earlier ones can still be restored from the panel (#346).
 Backups with files over 4 GB, or with certain data in them, can be restored.
 The load order page no longer scrolls away to a blank page (#366).
