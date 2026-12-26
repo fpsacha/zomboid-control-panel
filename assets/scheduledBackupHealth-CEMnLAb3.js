@@ -1,0 +1,1 @@
+import{Ft as e,Nt as t}from"./shell-BuupiPE0.js";function n(e,t){return!e||!t?`none`:t.success||t.recoveredAt?`ok`:t.skipReason===`restart`?`skippedForRestart`:`failing`}function r(n,r,i){return(r?e(`backups`,`scheduledAttempt.${r}`,t(i)):null)??n??null}export{n,r as t};

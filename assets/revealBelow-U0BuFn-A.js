@@ -1,0 +1,1 @@
+function e(e,t){if(typeof window.matchMedia!=`function`||!window.matchMedia(`(max-width: ${t-1}px)`).matches)return;let n=window.matchMedia(`(prefers-reduced-motion: reduce)`).matches;requestAnimationFrame(()=>{e()?.scrollIntoView({behavior:n?`auto`:`smooth`,block:`start`})})}export{e as t};

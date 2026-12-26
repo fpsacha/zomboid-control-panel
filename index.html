@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en" class="dark theme-survival">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/zomboid-control-panel/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Admin control panel for Project Zomboid dedicated servers - manage players, mods, backups, and more" />
+    <meta name="theme-color" content="#0a0c05" />
+    <link rel="preload" href="/zomboid-control-panel/fonts/bebas-neue-v16-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <!--
+      Anti-FOUC: set the real theme class BEFORE first paint / before the app
+      bundle loads. Without this, the page always paints with the static
+      fallback above (dark + theme-survival) for a frame or two, then
+      ThemeContext's post-mount effect swaps it — visible as a dark flash on
+      every load for anyone using the light theme. This is a synchronous,
+      blocking script by design (the whole point is to run before paint);
+      keep it framework-free and tiny. Must stay in sync with
+      applyThemeClass() in contexts/ThemeContext.tsx.
+    -->
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('pz-panel-theme');
+          var theme = (stored === 'light' || stored === 'survival') ? stored : 'survival';
+          var root = document.documentElement;
+          root.classList.remove('theme-survival', 'theme-light', 'dark');
+          root.classList.add('theme-' + theme);
+          if (theme === 'light') {
+            root.style.colorScheme = 'light';
+          } else {
+            root.classList.add('dark');
+            root.style.colorScheme = 'dark';
+          }
+        } catch (e) { /* localStorage may be unavailable; static fallback class above stands */ }
+      })();
+      // Starts downloading the first texts while the JavaScript is still on
+      // its way. The build fills in the file per language
+      // (vite/localeBundles.ts). A short version of detectInitialLanguage()
+      // in src/i18n/index.ts: when they disagree the page is still right, one
+      // small file was just fetched for nothing.
+      (function () {
+        try {
+          var files = {"ar":"/zomboid-control-panel/assets/locale-ar-boot-5cc0adf7ef.json","de":"/zomboid-control-panel/assets/locale-de-boot-1fa024ca4e.json","en":"/zomboid-control-panel/assets/locale-en-boot-8243cb4ba7.json","es":"/zomboid-control-panel/assets/locale-es-boot-cbd24329b0.json","fr":"/zomboid-control-panel/assets/locale-fr-boot-5440ef0a17.json","ht":"/zomboid-control-panel/assets/locale-ht-boot-4cab656b2a.json","pt-BR":"/zomboid-control-panel/assets/locale-pt-BR-boot-aa72dd2f82.json","uk":"/zomboid-control-panel/assets/locale-uk-boot-1cc804b5ef.json","zh-CN":"/zomboid-control-panel/assets/locale-zh-CN-boot-48271bea17.json","zh-TW":"/zomboid-control-panel/assets/locale-zh-TW-boot-8b5abe6874.json"};
+          var stored = null;
+          try { stored = localStorage.getItem('zcp-language'); } catch (e) { /* unavailable */ }
+          var tag = files[stored] ? stored : navigator.language || 'en';
+          var short = tag.slice(0, 2).toLowerCase();
+          var code = files[tag] ? tag
+            : /^zh./i.test(tag) ? (/hant|tw|hk|mo/i.test(tag) ? 'zh-TW' : 'zh-CN')
+            : short === 'pt' ? 'pt-BR'
+            : files[short] ? short : 'en';
+          var link = document.createElement('link');
+          link.rel = 'preload';
+          link.as = 'fetch';
+          link.crossOrigin = 'anonymous';
+          link.href = files[code];
+          document.head.appendChild(link);
+        } catch (e) { /* the app downloads it itself */ }
+      })();
+    </script>
+    <title>Zomboid Control Panel</title>
+    <script type="module" crossorigin src="/zomboid-control-panel/assets/index-iKofNKQZ.js"></script>
+    <link rel="modulepreload" crossorigin href="/zomboid-control-panel/assets/rolldown-runtime-BLXQ4ufn.js">
+    <link rel="modulepreload" crossorigin href="/zomboid-control-panel/assets/vendor-DKfqJCh-.js">
+    <link rel="modulepreload" crossorigin href="/zomboid-control-panel/assets/router-PO_kVx_S.js">
+    <link rel="modulepreload" crossorigin href="/zomboid-control-panel/assets/radix-vendor-CDBnydqi.js">
+    <link rel="modulepreload" crossorigin href="/zomboid-control-panel/assets/icons-IHLPfxLA.js">
+    <link rel="modulepreload" crossorigin href="/zomboid-control-panel/assets/shell-BuupiPE0.js">
+    <link rel="stylesheet" crossorigin href="/zomboid-control-panel/assets/shell-Cl0M3U-q.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

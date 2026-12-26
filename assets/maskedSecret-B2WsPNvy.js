@@ -1,0 +1,1 @@
+var e=`••••••••`;function t(e,t){return e!==`••••••••`||t===`••••••••`?t:t.replace(/•/g,``)}export{t as n,e as t};
