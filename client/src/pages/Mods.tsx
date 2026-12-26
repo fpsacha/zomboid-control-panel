@@ -4117,6 +4117,8 @@ export default function Mods() {
         {/* Status bar: always shown, even with nothing tracked yet. */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border/60 bg-card px-3 py-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            {/* No "0 on server, 0 in config" when neither could be read. */}
+            {!(fetchError && !status && iniConfig === null && mods.length === 0) && <>
             <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
               <Package className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
               {/* The Installed list's mods: a Deactivated item is tracked, not on the server. */}
@@ -4134,6 +4136,7 @@ export default function Mods() {
                 <p className="text-muted-foreground">{t('statusBar.modIdsTooltip', { count: iniConfig?.totalMods || 0 })}</p>
               </TooltipContent>
             </Tooltip>
+            </>}
             {installedModsWithUpdates.length > 0 && (
               <button
                 type="button"

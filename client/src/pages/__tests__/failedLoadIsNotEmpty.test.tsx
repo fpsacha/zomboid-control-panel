@@ -43,7 +43,7 @@ describe('a list that failed to load is not called empty', () => {
   it.each([
     ['Backups', Backups as ComponentType, backups.alerts.loadErrorTitle, [backups.mainCard.emptyTitle, backups.statusCards.totalBackups]],
     ['Scheduler', Scheduler as ComponentType, scheduler.fetchError.title, [scheduler.scheduledTasks.emptyTitle, scheduler.statusTiles.activeTasks]],
-    ['Mods', Mods as ComponentType, mods.fetchError.title, [mods.installedTab.emptyTitle]],
+    ['Mods', Mods as ComponentType, mods.fetchError.title, [mods.installedTab.emptyTitle, '0 on server', '0 in config']],
     ['Players', Players as ComponentType, players.errorBanner.title, [players.roster.onlineEmptyTitle]],
   ])('%s', async (_name, Page, errorTitle, emptyClaims) => {
     await renderWithDeadBackend(Page)
