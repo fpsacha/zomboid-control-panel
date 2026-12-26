@@ -1056,7 +1056,7 @@ export async function readServerStatuses(serverManager, { memory = false } = {})
         const activeDetails = await sharedStatusScan(
           serverManager,
           `active:${activeId}`,
-          () => serverManager.getServerProcessDetails(),
+          () => serverManager.getServerProcessDetails({ reuseRunning: true }),
         );
         if (activeDetails.scanFailed) {
           activeFallbackUnknown = true;
@@ -1087,11 +1087,15 @@ export async function readServerStatuses(serverManager, { memory = false } = {})
     };
   }));
   if (memory) {
+    // On Windows the process scan above already read it with the rest.
+    const scanned = new Map(
+      matched.filter((entry) => entry.memoryBytes).map((entry) => [Number(entry.pid), entry.memoryBytes]),
+    );
     const usage = await readProcessesMemory(
-      statuses.filter((row) => row.running && row.pid).map((row) => row.pid),
+      statuses.filter((row) => row.running && row.pid && !scanned.has(Number(row.pid))).map((row) => row.pid),
     );
     for (const row of statuses) {
-      const bytes = row.pid ? usage.get(Number(row.pid)) : undefined;
+      const bytes = row.pid ? (scanned.get(Number(row.pid)) ?? usage.get(Number(row.pid))) : undefined;
       if (bytes !== undefined) row.memoryBytes = bytes;
     }
   }

@@ -3937,7 +3937,7 @@ async function startPerfPolling() {
         // refused, INI missing) -- the client then hides the bar and keeps
         // the count, same reader the Discord presence uses.
         maxPlayers: await getMaxPlayersSample(),
-        serverRunning: Boolean(await getObservedServerRunning()),
+        serverRunning: Boolean(await getObservedServerRunning({ reuseRunning: true })),
       };
 
       const recorded = await recordPerformanceSnapshot(snapshot);
@@ -4000,8 +4000,10 @@ export function resetStatusWatchdogBaseline() {
 // why the branching logic (remote / docker-local / docker-managed / local
 // process+RCON+bridge) lives there now instead of here: discordBot.js needed
 // the identical verdict and could not import this module (circular).
-export async function getObservedServerRunning() {
-  return resolveObservedServerRunning(serverManager, rconService, dockerClient);
+// `reuseRunning`: for the watchdog and the performance poll, which look often
+// and only report (ServerManager.getServerProcessDetails()).
+export async function getObservedServerRunning(options) {
+  return resolveObservedServerRunning(serverManager, rconService, dockerClient, options);
 }
 
 // One watchdog cycle: observe ground truth, and if it differs from what we
@@ -4109,7 +4111,7 @@ export function classifyStopReason(serverManager, rconService) {
 
 export async function checkServerStatusNow(detectionReason = "watchdog") {
   try {
-    const running = await getObservedServerRunning();
+    const running = await getObservedServerRunning({ reuseRunning: true });
     const observedServerId = serverManager._serverRecord?.id ?? null;
     if (running === null) {
       // round-6 bug hunt: this used to return here unconditionally, with no

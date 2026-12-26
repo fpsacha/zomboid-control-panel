@@ -67,7 +67,7 @@ router.get("/active/status", async (req, res) => {
           };
     } else {
       processDetails = typeof serverManager?.getServerProcessDetails === "function"
-        ? await serverManager.getServerProcessDetails()
+        ? await serverManager.getServerProcessDetails({ reuseRunning: true })
         : { running: !!serverManager?.isRunning, scanFailed: false };
     }
 
