@@ -919,6 +919,8 @@ export interface CharacterImportResponse {
       perks: number;
       items: number;
     };
+    /** The item limit was reached: some of the submitted items are missing. */
+    truncated?: boolean;
   };
   error?: string;
 }

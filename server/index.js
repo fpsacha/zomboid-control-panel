@@ -3675,6 +3675,13 @@ export function startPlayerPolling() {
         const rosterChanged = currentNames.length !== lastNames.length ||
           currentNames.some((name, index) => name !== lastNames[index]);
 
+        // The first list since the panel (or this server's polling) started
+        // goes out even when it is empty: a tab that stayed open through the
+        // restart still shows the count from before it.
+        if (!baselineWasReady && !rosterChanged && !wasAmbiguous) {
+          io.to("players").emit("players:update", result.players);
+        }
+
         // After an ambiguous list, the pages are shown the real one again
         // even when nobody joined or left meanwhile.
         if (rosterChanged || wasAmbiguous) {

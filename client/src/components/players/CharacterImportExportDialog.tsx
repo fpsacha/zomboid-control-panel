@@ -162,7 +162,10 @@ export function CharacterImportExportDialog({
         title: t(noneApplied ? 'toasts.characterImportedTitleNoneApplied' : 'toasts.characterImportedTitle'),
         description: noneApplied
           ? t('toasts.characterImportedDescNoneApplied', { player })
-          : t('toasts.characterImportedDesc', { perks: restored?.perks ?? 0, items: restored?.items ?? 0, player }),
+          : [
+              t('toasts.characterImportedDesc', { perks: restored?.perks ?? 0, items: restored?.items ?? 0, player }),
+              response.data?.truncated && t('toasts.characterImportedTruncated'),
+            ].filter(Boolean).join(' · '),
       })
       setImportCharacterData('')
     } catch (error) {

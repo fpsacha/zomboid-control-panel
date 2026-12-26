@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { serverApi, serverFilesApi, serversApi } from '@/lib/api'
 import ServerConfig from '../ServerConfig'
@@ -35,5 +35,8 @@ describe('ServerConfig.tsx: every setting field has a name', () => {
     const fields = [...document.querySelectorAll<HTMLElement>('input, textarea, [role="switch"], [role="combobox"]')]
     expect(fields.length).toBeGreaterThan(2)
     for (const field of fields) expect(field).toHaveAccessibleName()
+
+    fireEvent.click(screen.getByRole('button', { name: /^Raw$/ }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Server Settings' })).toBeInTheDocument())
   })
 })

@@ -43,11 +43,12 @@ export function useActiveServerRunning(active: boolean): { running: boolean | nu
 }
 
 /**
- * "Server is running" with a Stop button, for the restore dialog: the panel
- * refuses a restore while the server runs, so the operator stops it right
- * there instead of being refused and starting over from the Dashboard.
+ * "Server is running" with a Stop button, for the dialogs whose action the
+ * panel refuses while the server runs (restoring a backup, applying a
+ * template): the operator stops it right there instead of being refused and
+ * starting over from the Dashboard. `description` says why, for that dialog.
  */
-export function StopServerFirst({ onStopped }: { onStopped: () => Promise<void> | void }) {
+export function StopServerFirst({ description, onStopped }: { description?: string; onStopped: () => Promise<void> | void }) {
   const { t } = useTranslation('backups')
   const { can } = useAuth()
   const [stopping, setStopping] = useState(false)
@@ -71,7 +72,7 @@ export function StopServerFirst({ onStopped }: { onStopped: () => Promise<void> 
       <AlertTriangle className="h-4 w-4" />
       <AlertTitle>{t('restoreDialog.runningTitle')}</AlertTitle>
       <AlertDescription className="space-y-3">
-        <p>{t('restoreDialog.runningDescription')}</p>
+        <p>{description ?? t('restoreDialog.runningDescription')}</p>
         {can('server.control') && (
           <Button variant="outline" size="sm" onClick={() => void stop()} disabled={stopping}>
             {stopping ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Square aria-hidden="true" />}

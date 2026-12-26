@@ -119,6 +119,19 @@ describe("player polling (index.js)", () => {
     expect(socket.emit).not.toHaveBeenCalled();
   });
 
+  // A tab open through a panel restart subscribes again before the first list
+  // is known, and kept the old count when everyone had left meanwhile.
+  it("sends the first list even when nobody is online, then only changes", async () => {
+    const updates = () => emitted.filter(([event]) => event === "players:update");
+    await poll(reply(0, []));
+    await poll(reply(0, []));
+    expect(updates()).toEqual([["players:update", []]]);
+    app.get("resetPlayerPollingBaseline")();
+    await poll(reply(0, []));
+    expect(updates()).toHaveLength(2);
+    expect(notices).toEqual([]);
+  });
+
   it("distinguishes one comma-containing name from two separate players", async () => {
     await poll(reply(1, ["Alice,Bob"]));
     await poll(reply(2, ["Alice", "Bob"]));

@@ -17,13 +17,12 @@ import { useSocket } from '@/contexts/SocketContext'
 import {
   templatesApi,
   serversApi,
-  serverApi,
   SimTemplate,
   SimTemplateDiff,
   SimTemplateApplyResult,
   ServerInstance,
 } from '@/lib/api'
-import { resolveServerRunning } from '@/lib/serverStatus'
+import { useActiveServerRunning } from '@/components/StopServerFirst'
 import { getUserErrorMessage } from '@/lib/errorMessage'
 import { TemplateDiffList } from './TemplateDiffList'
 import { TemplateApplyWarning, TemplateApplyScope, TemplateApplyOutcome, TemplateApplyFooter } from './TemplateApplyPanel'
@@ -42,7 +41,6 @@ export function TemplatePreviewDialog({ template, canManage, onClose, onApplied 
   const socket = useSocket()
   const [server, setServer] = useState<ServerInstance | null>(null)
   const [serverLoading, setServerLoading] = useState(true)
-  const [running, setRunning] = useState<boolean | null>(null)
   const [diff, setDiff] = useState<SimTemplateDiff | null>(null)
   const [diffError, setDiffError] = useState<string | null>(null)
   const [scopeIni, setScopeIni] = useState(true)
@@ -50,6 +48,11 @@ export function TemplatePreviewDialog({ template, canManage, onClose, onApplied 
   const [applying, setApplying] = useState(false)
   const [applyError, setApplyError] = useState<string | null>(null)
   const [applyResult, setApplyResult] = useState<SimTemplateApplyResult | null>(null)
+  // Apply overwrites the live INI/Sandbox files, so it stays disabled unless
+  // `running` is CONFIRMED false. The hook asks resolveServerRunning(), which
+  // also sees a server in its own container (GH#114: the local process scan
+  // alone called that one stopped), and asks again while the dialog is open.
+  const { running, recheck } = useActiveServerRunning(!!template && canManage && !!server && !server.isRemote)
 
   // Closing this dialog and reopening it for a different template does not
   // unmount it (Templates.tsx just swaps the `template` prop via
@@ -70,32 +73,10 @@ export function TemplatePreviewDialog({ template, canManage, onClose, onApplied 
     setApplyError(null)
     setScopeIni(true)
     setScopeSandbox(true)
-    setRunning(null)
 
     const { server: active } = await serversApi.getResolvedActive().catch(() => ({ server: null }))
     if (loadIdRef.current !== loadId) return
     setServer(active)
-    // GH#114-shaped (2026-09-08): TemplateApplyPanel disables Apply and
-    // shows a "stop the server first" warning unless `running` is
-    // CONFIRMED false -- deliberately fail-closed, same as
-    // ServerConfig.tsx's save-guard, because applying a template
-    // overwrites live INI/Sandbox config. The raw local scan
-    // (serverApi.getStatus()) used to be trusted directly here, which is
-    // blind to a docker-local server's containerized process: it reports
-    // a confident `running: false` for a server that is actually up, which
-    // would have silently defeated this exact guard (Apply enabled, no
-    // warning, on a running server) rather than merely showing a wrong
-    // badge. resolveServerRunning() shares the same provider-aware,
-    // fail-closed contract this dialog already needs -- it never resolves
-    // to `false` except when a signal source positively confirms stopped.
-    if (active && !active.isRemote) {
-      resolveServerRunning(active, serverApi.getStatus, serversApi.getComposedStatus)
-        .then((result) => {
-          if (loadIdRef.current !== loadId) return
-          setRunning(result)
-        })
-    }
-
     // The comparison reads the server's live settings, so it is
     // templates.manage's like Apply (POST /templates/:id/preview refuses
     // anyone else); a role without it gets the note below instead.
@@ -232,7 +213,7 @@ export function TemplatePreviewDialog({ template, canManage, onClose, onApplied 
         ) : diff && template ? (
           <>
             <DialogBody className="space-y-4">
-              <TemplateApplyWarning running={running} canManage={canManage} applied={!!applyResult} />
+              <TemplateApplyWarning running={running} canManage={canManage} applied={!!applyResult} onStopped={recheck} />
               <TemplateDiffList diff={diff} mods={template.mods} />
               <TemplateApplyScope
                 scopeIni={scopeIni}

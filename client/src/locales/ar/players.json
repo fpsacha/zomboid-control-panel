@@ -713,6 +713,7 @@
     "invalidJsonDesc": "بيانات الشخصية ليست بتنسيق JSON صالح",
     "characterImportedTitle": "تم استيراد الشخصية",
     "characterImportedDesc": "تم تطبيق {{perks}} مهارة و{{items}} عنصر على {{player}}",
+    "characterImportedTruncated": "تم بلوغ الحد الأقصى للعناصر، لذا بعض العناصر مفقودة.",
     "characterImportedTitleNoneApplied": "لم يُطبَّق الاستيراد على شيء",
     "characterImportedDescNoneApplied": "لم يُطبَّق أي من المهارات أو العناصر المُرسَلة على {{player}}. قد لا تتطابق البيانات مع تعديلات هذا الخادم أو تعريفات العناصر فيه.",
     "importFailedTitle": "فشل الاستيراد",

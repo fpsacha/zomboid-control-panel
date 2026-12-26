@@ -54,7 +54,7 @@ import {
 import { useToast } from '@/components/ui/use-toast'
 import { useSocket } from '@/contexts/SocketContext'
 import { backupApi, serversApi, BackupStatus, ServerBackupArchive, BackupHistoryRecord, BackupSnapshot, type RestoreOutcome } from '@/lib/api'
-import { StopServerFirst, useActiveServerRunning } from '@/components/backups/StopServerFirst'
+import { StopServerFirst, useActiveServerRunning } from '@/components/StopServerFirst'
 import { ScheduledBackupServers } from '@/components/backups/ScheduledBackupServers'
 import { cn } from '@/lib/utils'
 import { getUserErrorMessage } from '@/lib/errorMessage'

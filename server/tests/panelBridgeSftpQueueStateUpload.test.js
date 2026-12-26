@@ -238,6 +238,46 @@ describe('commands the mod already took', () => {
   });
 });
 
+// The other half: the results the panel has read stayed on the host for good.
+describe('results the panel already read', () => {
+  const result = (seq) => `res-${String(seq).padStart(10, '0')}.json.txt`;
+  const outbox = `${valid.bridgePath}/outbox`;
+
+  function makeTransport({ read, next, remote }) {
+    const transport = new PanelBridgeSftpTransport();
+    transport.running = true;
+    transport.config = validateSftpBridgeConfig(valid);
+    transport.cachePath = makeTempCache();
+    const write = (name, value) => fs.writeFileSync(path.join(transport.cachePath, name), JSON.stringify(value));
+    if (read !== undefined) write('.queue-state-node.json', { lastConsumedResultSeq: read });
+    if (next !== undefined) write('queue-state-lua.json.txt', { nextResultSeq: next });
+    transport.client = {
+      list: vi.fn(async () => remote.map((name) => ({ type: '-', name }))),
+      delete: vi.fn(async () => {}),
+    };
+    return transport;
+  }
+
+  it('are deleted from the host, but for the last 200, unread ones and other files', async () => {
+    const transport = makeTransport({ read: 202, next: 204, remote: [result(1), 'res-0000000002.json', result(3), result(203), 'notes.txt'] });
+    await transport.pruneRemoteOutbox();
+    expect(transport.client.list).toHaveBeenCalledWith(outbox);
+    expect(transport.client.delete.mock.calls).toEqual([[`${outbox}/${result(1)}`], [`${outbox}/res-0000000002.json`]]);
+  });
+
+  it('are left alone after the mod started its numbering over: a low number is a new result', async () => {
+    const transport = makeTransport({ read: 900, next: 6, remote: [result(1), result(5)] });
+    await transport.pruneRemoteOutbox();
+    expect(transport.client.delete).not.toHaveBeenCalled();
+  });
+
+  it.each([[{ read: 900 }], [{ next: 900 }]])('are left alone while either side\'s position is unknown (%o)', async (known) => {
+    const transport = makeTransport({ ...known, remote: [result(1)] });
+    await transport.pruneRemoteOutbox();
+    expect(transport.client.list).not.toHaveBeenCalled();
+  });
+});
+
 describe('syncNow: queue-state upload ordering', () => {
   it('does not attempt to upload the queue-state file when nothing has been persisted locally yet', async () => {
     const put = vi.fn(async () => {});

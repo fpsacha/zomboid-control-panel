@@ -687,6 +687,7 @@
     "invalidJsonDesc": "Os dados do personagem não estão em formato JSON válido",
     "characterImportedTitle": "Personagem importado",
     "characterImportedDesc": "Aplicado a {{player}}: {{perks}} habilidade(s) e {{items}} item(ns)",
+    "characterImportedTruncated": "O limite de itens foi atingido, então faltam alguns itens.",
     "characterImportedTitleNoneApplied": "A importação não aplicou nada",
     "characterImportedDescNoneApplied": "Nada do que foi enviado (habilidades ou itens) foi aplicado a {{player}}. Os dados podem não corresponder aos mods ou às definições de itens deste servidor.",
     "importFailedTitle": "Falha na importação",

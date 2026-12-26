@@ -6,6 +6,8 @@ import tailwindcss from 'tailwindcss'
 import { TemplatePreviewDialog } from '../TemplatePreviewDialog'
 import { serverApi, serversApi, templatesApi, type ServerInstance, type SimTemplate } from '@/lib/api'
 
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ can: () => true }) }))
+
 // 2026-09 community report (Discord, with screenshots): the Templates
 // preview "doesn't appear in full". Two causes, both measured in Chromium:
 //  1. each diff row's value column was `flex shrink-0` with no width limit,

@@ -3656,7 +3656,7 @@ export default function ServerConfig() {
     </>
   )
 
-  const rawEditor = (heightClass: string) => (
+  const rawEditor = (heightClass: string, label: string) => (
     <div className="relative">
       <Button
         variant="outline"
@@ -3670,6 +3670,7 @@ export default function ServerConfig() {
         {copied ? <Check className="text-primary" aria-hidden="true" /> : <Copy aria-hidden="true" />}
       </Button>
       <Textarea
+        aria-label={label}
         value={rawReady ? rawContent : ''}
         disabled={!rawReady}
         onChange={(e) => setRawContent(e.target.value)}
@@ -4012,7 +4013,7 @@ export default function ServerConfig() {
             icon={FileText}
             actions={editorActions('ini', t('editorToolbar.downloadIniAria'), { href: 'https://pzwiki.net/wiki/Server_settings', label: t('editorToolbar.wiki') })}
           >
-            {editorMode === 'raw' ? rawEditor('h-[calc(100dvh-380px)] min-h-[400px]') : (
+            {editorMode === 'raw' ? rawEditor('h-[calc(100dvh-380px)] min-h-[400px]', t('tabs.serverSettings')) : (
               <div className="space-y-4">
                 {settingsToolbar(t('search.settingsPlaceholder'), t('search.aria'))}
                 {searchQuery ? (
@@ -4059,7 +4060,7 @@ export default function ServerConfig() {
             icon={Code}
             actions={editorActions('sandbox', t('editorToolbar.downloadSandboxAria'), { href: 'https://pzwiki.net/wiki/Sandbox_options', label: t('editorToolbar.wiki') })}
           >
-            {editorMode === 'raw' ? rawEditor('h-[calc(100dvh-380px)] min-h-[400px]') : (
+            {editorMode === 'raw' ? rawEditor('h-[calc(100dvh-380px)] min-h-[400px]', t('tabs.sandbox')) : (
               <div className="space-y-4">
                 {settingsToolbar(t('search.sandboxPlaceholder'), t('search.sandboxAria'))}
                 {searchQuery ? (
@@ -4105,7 +4106,7 @@ export default function ServerConfig() {
             icon={MapPin}
             actions={editorActions('spawnpoints', t('editorToolbar.downloadSpawnPointsAria'), { href: 'https://map.projectzomboid.com/', label: t('editorToolbar.map') })}
           >
-            {editorMode === 'raw' ? rawEditor('h-[400px]') : (
+            {editorMode === 'raw' ? rawEditor('h-[400px]', t('tabs.spawnPoints')) : (
               <div className="flex flex-col items-center py-10 text-center">
                 <span className="mb-4 grid h-12 w-12 place-items-center rounded-full border border-primary/20 bg-primary/10 text-primary">
                   <MapPin className="h-6 w-6" aria-hidden="true" />
@@ -4131,7 +4132,7 @@ export default function ServerConfig() {
             icon={Map}
             actions={editorActions('spawnregions', t('editorToolbar.downloadSpawnRegionsAria'))}
           >
-            {editorMode === 'raw' ? rawEditor('h-[400px]') : (
+            {editorMode === 'raw' ? rawEditor('h-[400px]', t('tabs.spawnRegions')) : (
               <div className="space-y-3">
                 {spawnRegions.length === 0 ? (
                   <EmptyState type="noData" title={t('spawnRegionsTab.noRegionsTitle')} description={t('spawnRegionsTab.noRegionsDesc')} compact />

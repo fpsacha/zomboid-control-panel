@@ -8,7 +8,7 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 ## [Unreleased]
 
 ### Added
-Restoring a backup: if the server is running, you can stop it right in the restore window.
+Restoring a backup or applying a template: if the server is running, you can stop it right in that window.
 World Map: an admin can choose another map for a server with a modded world: a pzmap2dzi map, map tiles from a website, or a plain grid (#359).
 World Map says when the server's world isn't the Kentucky map.
 All-in-one Docker: Settings > Updates shows the progress of an update and why one failed, and checks the free disk space first.
@@ -33,6 +33,10 @@ Backups, Scheduler, Mods and Players no longer look empty when they failed to lo
 Mods on a phone: full names in the load order, and tapping an active mod takes you to its details.
 Status colours and small grey text are easier to read, in the dark and light themes.
 Server settings: every field now has a name for screen readers.
+The player count in an open tab is right again after a panel restart, also when everyone has left.
+Importing a character says so when the item limit left some items out.
+Remote servers over SFTP: old PanelBridge result files are cleaned up instead of piling up on the host.
+The browser extension's small text is easier to read.
 World Map no longer shows a loaded car a second time at its saved spot (needs the new PanelBridge).
 World Map is about three times faster with many players, vehicles and safehouses.
 Windows: the panel starts PowerShell to look for a running server about once a minute instead of 7-8 times, and stays responsive while it reads long mod lists.
