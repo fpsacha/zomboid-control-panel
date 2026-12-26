@@ -13,8 +13,11 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { getDataPaths } from "../utils/paths.js";
+import { truncateUtf8 } from "../utils/truncateUtf8.js";
 
 const IS_WIN = process.platform === "win32";
+/** How much of a file's own name goes into its temp file's name. */
+export const TEMP_HINT_MAX_BYTES = 80;
 const SEP_BYTES = Buffer.from(path.sep);
 
 // Open a file for reading without following a final symlink (POSIX) and
@@ -159,9 +162,10 @@ export function createFdReadStream(fd, { start, end } = {}) {
 
 // A panel temp file in `dirAbs`, named `.<hint>.<pid>.<hex8><suffix>`:
 // created exclusively (never an existing file), never through a link, mode
-// 0600 until the caller sets the final mode on the fd.
+// 0600 until the caller sets the final mode on the fd. The hint is cut in
+// bytes: Linux allows 255 bytes a name, which 80 CJK characters nearly fill.
 export function createTempFile(dirAbs, nameHint, suffix) {
-  const hint = String(nameHint).slice(0, 80);
+  const hint = truncateUtf8(String(nameHint), TEMP_HINT_MAX_BYTES);
   const tempName = `.${hint}.${process.pid}.${crypto.randomBytes(4).toString("hex")}${suffix}`;
   const tempPath = path.join(dirAbs, tempName);
   // codeql[js/path-injection, js/insecure-temporary-file, js/http-to-file-access] target is a Resolved from fileManagerLocalBackend.resolve(): the root is server-derived from the profile (never client input), segments passed validateSegments() (no .., separators, drive letters, ADS, device names), realpath.native containment was verified per component, and protected-area and inode checks ran -- see ARCHITECTURE.md "File Manager". The name is random (crypto.randomBytes), opened O_CREAT|O_EXCL|O_NOFOLLOW with mode 0600; the upload or text save it receives is files.manage-gated, size-capped, renamed into place and audited, and nothing loads it as panel code.

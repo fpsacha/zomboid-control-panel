@@ -616,6 +616,10 @@
             "label": "RCON",
             "message": "Sèvè a òfliy — RCON ap konekte lè l demare."
           },
+          "warn": {
+            "label": "RCON dekonekte",
+            "message": "RCON pa konekte. Sèvè a ka òfliy, oswa adrès, pò oswa modpas RCON lan ka pa bon."
+          },
           "fail": {
             "label": "RCON dekonekte",
             "message": "Sèvè a ap fonksyone men RCON pa konekte. Verifye pò ak modpas RCON.",
@@ -988,7 +992,11 @@
           },
           "skip": {
             "label": "Batman kè mod",
-            "message": "Sèvè a òfliy — batman kè ap kontinye lè li demare."
+            "message": "Sèvè a òfliy — batman kè ap kontinye lè li demare.",
+            "unknown": {
+              "label": "Batman kè mod",
+              "message": "Nou pa konnen eta pwosesis sèvè a — nou pa ka dedui eta batman kè a apati li."
+            }
           },
           "fail": {
             "stale": {

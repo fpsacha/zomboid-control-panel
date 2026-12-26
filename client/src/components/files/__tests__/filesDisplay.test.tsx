@@ -5,7 +5,7 @@ import { ApiError } from '@/lib/api'
 import { isolateLtrForRtl } from '@/lib/paramTranslation'
 import { DropOverlay } from '../DropOverlay'
 import { RecentChanges } from '../RecentChanges'
-import { commonFolder, describeFilesError, describeResultError, unavailableText, withoutNested } from '../filesUi'
+import { commonFolder, describeFilesError, describeResultError, splitExtension, unavailableText, withoutNested } from '../filesUi'
 
 // How the file manager words what the server sends: byte and count limits,
 // the drop overlay's folder in a right-to-left language, the rows of
@@ -15,6 +15,19 @@ afterEach(async () => {
   cleanup()
   vi.unstubAllGlobals()
   await i18n.changeLanguage('en')
+})
+
+describe('the name parts of a duplicate', () => {
+  it.each([
+    ['servertest.ini', 'servertest', '.ini'],
+    ['servertest.ini.bak', 'servertest', '.ini.bak'],
+    ['Servertest.INI.old', 'Servertest', '.INI.old'],
+    ['server.log.txt', 'server.log', '.txt'],
+    ['README', 'README', ''],
+    ['.bashrc', '.bashrc', ''],
+  ])('%s', (name, base, ext) => {
+    expect(splitExtension(name)).toEqual({ base, ext })
+  })
 })
 
 describe('limits in error messages', () => {

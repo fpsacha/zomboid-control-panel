@@ -460,6 +460,8 @@ export default function Mods() {
   // open-ended dirty-edit window like this one; reported to god, not fixed
   // this round.
   const [serverChangedSinceLoad, setServerChangedSinceLoad] = useState(false)
+  // The new server's config is on its way: "loading", not "not configured".
+  const [loadingNewServer, setLoadingNewServer] = useState(false)
   // pz-bughunt round 17: modsApi.addModAdvanced (Add-mod-by-workshop-ID
   // dialog) and modsApi.addModAdvanced-via-handleAddCollectionMods (Import
   // Collection dialog) share the identical no-server-id shape as
@@ -797,12 +799,6 @@ export default function Mods() {
       if (results[1].status === 'fulfilled') {
         const statusData = results[1].value
         setStatus(statusData)
-        // Update restart settings from status
-        if (statusData) {
-          setRestartWarningMinutes(statusData.restartWarningMinutes || 5)
-          setDelayIfPlayersOnline(statusData.delayIfPlayersOnline || false)
-          setMaxDelayMinutes(statusData.maxDelayMinutes || 30)
-        }
       }
       if (results[2].status === 'fulfilled') {
         setIniConfig(results[2].value)
@@ -1414,7 +1410,12 @@ export default function Mods() {
           ? resolveRegisteredTranslation('errors', result.code, undefined)
           : null
       await fetchData()
-      if (count > 0) setShowUpdatesOnly(true)
+      // Tracked mods that are not on this server count too, but the Installed
+      // list doesn't show them: filtered to updates it would be empty.
+      const updatedOnServer = Array.isArray(result?.mods)
+        ? result.mods.some((m: { workshopId?: string }) => !iniConfig || configuredWorkshopIds.has(String(m.workshopId)))
+        : count > 0
+      if (updatedOnServer) setShowUpdatesOnly(true)
 
       if (workshopAcfNotFoundMessage) {
         toast({
@@ -1632,7 +1633,8 @@ export default function Mods() {
       const result = await modsApi.addModAdvanced(
         discoveredMod.workshopId,
         modIdsArray.length > 0 ? modIdsArray : undefined,
-        modIdsArray.length === 0 // If no mod IDs selected, try to include all
+        modIdsArray.length === 0, // If no mod IDs selected, try to include all
+        discoveredMod.mapFolders
       )
 
       if (result.addedModIds.length > 0) {
@@ -1696,8 +1698,19 @@ export default function Mods() {
       return next
     })
   }
+  // While unsaved Load order moves hold the previous server's list on screen
+  // (serverChangedSinceLoad), its rows must not write to the new server.
+  const blockedByServerSwitch = () => {
+    if (!serverChangedSinceLoad) return false
+    toast({
+      title: t('toasts.serverChangedSinceLoadTitle'),
+      description: t('toasts.serverChangedSinceLoadDesc'),
+      variant: 'destructive',
+    })
+    return true
+  }
   const handleRemoveMod = async (workshopId: string) => {
-    if (busyRef.current || !canManageMods) return
+    if (busyRef.current || !canManageMods || blockedByServerSwitch()) return
     busyRef.current = true
     setLoading(true)
     try {
@@ -2101,6 +2114,16 @@ export default function Mods() {
     ))
   }
 
+  // Every way the dialog closes: Radix reports only its own (Escape, the X),
+  // so Cancel and a finished import left the old list for the next opening.
+  const closeCollectionDialog = () => {
+    setCollectionDialogOpen(false)
+    setShowCollectionAdvanced(false)
+    setCollectionImported(false)
+    setCollectionUrl('')
+    setCollectionMods([])
+  }
+
   const handleAddCollectionMods = async () => {
     if (!canManageMods) return
     if (pendingAddServerChanged) {
@@ -2138,6 +2161,7 @@ export default function Mods() {
             workshopId: mod.workshopId,
             selectedModIds,
             includeAllModIds: !selectedModIds, // every mod of the item when no explicit modId was set
+            mapFolders: mod.mapFolder?.split(';').map(folder => folder.trim()).filter(Boolean),
           }
         }),
         true, // track each mod (and mirror into the Workshop collection if auto-sync is on)
@@ -2165,9 +2189,7 @@ export default function Mods() {
         variant: failed > 0 ? 'destructive' : 'success' as const,
       })
 
-      setCollectionDialogOpen(false)
-      setCollectionMods([])
-      setCollectionUrl('')
+      closeCollectionDialog()
       fetchData()
     } catch (error) {
       toast({
@@ -2309,7 +2331,9 @@ export default function Mods() {
       // out of date against the reloaded INI instead.
       if (!(saved?.groupsAdjusted?.length)) {
         setConflicts(prev => prev ? recalculateConflictWinners(prev, orderedModIds) : prev)
-        setScanIniSnapshot(createConflictScanSnapshot(iniConfig?.workshopIds, orderedModIds))
+        // Only the order is new: a scan already out of date (a mod came or
+        // went since) still is.
+        if (!conflictsStale) setScanIniSnapshot(createConflictScanSnapshot(iniConfig?.workshopIds, orderedModIds))
       }
       toast({
         title: t('toasts.modOrderSavedTitle'),
@@ -2372,9 +2396,7 @@ export default function Mods() {
       return
     }
     const source = (iniConfig?.modIds && iniConfig.modIds.length > 0) ? iniConfig.modIds : orderedModIds
-    const next = [...source]
-    const wi = next.indexOf(winnerModId)
-    if (wi === -1 || next.indexOf(loserModId) === -1) {
+    if (!source.includes(winnerModId) || !source.includes(loserModId)) {
       toast({
         title: t('toasts.cannotReorderTitle'),
         description: t('toasts.cannotReorderDesc'),
@@ -2382,20 +2404,35 @@ export default function Mods() {
       })
       return
     }
-    next.splice(wi, 1)
-    const newLi = next.indexOf(loserModId)
-    next.splice(newLi + 1, 0, winnerModId)
 
     busyRef.current = true
     try {
       setSavingModOrder(true)
+      // As in handleSaveModOrder: Mods= may have changed since this page read
+      // it, and saving the old list would undo that.
+      const live = await modsApi.getCurrentConfig()
+      const liveModIds = live?.configured && Array.isArray(live.modIds) ? live.modIds : null
+      if (liveModIds && !sameLoadOrderEntries(liveModIds, source)) {
+        setIniConfig(live)
+        syncOrderFromServer(liveModIds)
+        toast({
+          title: t('toasts.serverModsChangedTitle'),
+          description: t('toasts.serverModsChangedDesc'),
+          variant: 'warning',
+        })
+        return
+      }
+      // The order as it is now, should another admin have moved something.
+      const next = [...(liveModIds ?? source)]
+      next.splice(next.indexOf(winnerModId), 1)
+      next.splice(next.indexOf(loserModId) + 1, 0, winnerModId)
       const saved = await modsApi.saveModOrder(next)
       setOrderedModIds(next)
       // Same as handleSaveModOrder: group members the server moved back into
       // group order mean `next` is not what was written.
       if (!(saved?.groupsAdjusted?.length)) {
         setConflicts(prev => prev ? recalculateConflictWinners(prev, next) : prev)
-        setScanIniSnapshot(createConflictScanSnapshot(iniConfig?.workshopIds, next))
+        if (!conflictsStale) setScanIniSnapshot(createConflictScanSnapshot(iniConfig?.workshopIds, next))
       }
       toast({
         title: t('toasts.loadOrderUpdatedTitle'),
@@ -2423,6 +2460,17 @@ export default function Mods() {
     if (orderedModIds.length !== iniConfig.modIds.length) return true // Different count = changed
     return orderedModIds.some((id, i) => id !== iniConfig.modIds[i])
   }, [orderedModIds, iniConfig?.modIds])
+
+  // The previous server's config goes before the new one arrives: its rows
+  // would otherwise stay clickable, and write to the new server.
+  const loadNewServer = useCallback(() => {
+    setIniConfig(null)
+    setOrderedModIds([])
+    setLoadingNewServer(true)
+    void fetchData({ adoptServerOrder: true }).finally(() => setLoadingNewServer(false))
+  }, [fetchData])
+  // useFixEverything is set up further down than the handler that closes it.
+  const closeFixEverythingRef = useRef<() => void>(() => {})
 
   // See serverChangedSinceLoad's own comment above. Unlike the other
   // mods:* socket events above (which always just refetch), fetchData()
@@ -2458,6 +2506,12 @@ export default function Mods() {
       setSelectedIgnored(new Set())
       setSelectedActiveWs(new Set())
       setConflictsFocus(null)
+      // A question still open names the old server's mods.
+      setSelectedMods(new Set())
+      setConfirmRemoveMod(null)
+      setConfirmRemoveWorkshop(null)
+      setConfirmBulkRemove(false)
+      closeFixEverythingRef.current()
 
       // The conflict scan and an open Auto-sort proposal describe the old
       // server's mods. Applied and saved, the proposal wrote the old server's
@@ -2496,8 +2550,8 @@ export default function Mods() {
 
       // pz-bughunt round 18: the restart-settings dialog's editable fields
       // (restartWarningMinutes/delayIfPlayersOnline/maxDelayMinutes) are
-      // populated from THIS server's status at fetch time (see fetchData's
-      // own setRestartWarningMinutes/etc. calls) and handleSaveRestartSettings
+      // filled in from THIS server's status when it opens (see
+      // openRestartSettings) and handleSaveRestartSettings
       // writes them via modsApi.setRestartOptions(), which resolves "the
       // active server" server-side with no id sent. If the dialog stays
       // open across a switch, saving would write the OLD server's edited
@@ -2530,13 +2584,13 @@ export default function Mods() {
         })
         return
       }
-      fetchData()
+      loadNewServer()
     }
     socket.on('activeServerChanged', handleActiveServerChanged)
     return () => {
       socket.off('activeServerChanged', handleActiveServerChanged)
     }
-  }, [socket, fetchData, hasModOrderChanged, discoveredMod, collectionMods.length, toast, t, closeSmartSort])
+  }, [socket, loadNewServer, hasModOrderChanged, discoveredMod, collectionMods.length, toast, t, closeSmartSort])
 
   // Once the user discards the stale reorder (the "Reset" button sets
   // orderedModIds back to iniConfig.modIds, making hasModOrderChanged
@@ -2546,9 +2600,9 @@ export default function Mods() {
   useEffect(() => {
     if (serverChangedSinceLoad && !hasModOrderChanged) {
       setServerChangedSinceLoad(false)
-      fetchData()
+      loadNewServer()
     }
-  }, [serverChangedSinceLoad, hasModOrderChanged, fetchData])
+  }, [serverChangedSinceLoad, hasModOrderChanged, loadNewServer])
 
   // Same idea for the add-mod guard: once both dialogs are closed/cleared
   // (Cancel, a successful Add, or the collection review being cleared), the
@@ -2583,6 +2637,16 @@ export default function Mods() {
 
   const deselectAll = () => {
     setSelectedMods(new Set())
+  }
+
+  // The dialog's fields are filled in when it opens and not on every reload,
+  // which would undo what is being typed. A 0-minute warning is a real value.
+  const openRestartSettings = () => {
+    if (!canManageMods) return
+    setRestartWarningMinutes(status?.restartWarningMinutes ?? 5)
+    setDelayIfPlayersOnline(status?.delayIfPlayersOnline ?? false)
+    setMaxDelayMinutes(status?.maxDelayMinutes ?? 30)
+    setRestartSettingsOpen(true)
   }
 
   const handleSaveRestartSettings = async () => {
@@ -3343,23 +3407,28 @@ export default function Mods() {
   const isBridgeGroup = (g: { wsId: string; mods: Array<{ id: string }> }) =>
     isBridgeManagedMod(iniConfig?.bridgeManaged, g.wsId, g.mods.map(m => m.id))
 
+  // Mods= after a toggle, and the per-item map with it. A mod ID can ship in
+  // more than one Workshop item: it is on or off in all of them.
+  const withModsToggled = (modIds: string[], toggled: string[], on: boolean) =>
+    on ? [...modIds, ...toggled.filter(id => !modIds.includes(id))] : modIds.filter(id => !toggled.includes(id))
+  const withMapToggled = (map: IniConfig['workshopModMap'], toggled: string[], on: boolean): IniConfig['workshopModMap'] =>
+    map && Object.fromEntries(Object.entries(map).map(([wsId, items]) =>
+      [wsId, items.map(m => toggled.includes(m.id) ? { ...m, enabled: on } : m)]))
+
   const toggleMod = async (mod: ModEntry, wsId: string) => {
     if (busyRef.current || !canManageMods) return
     if (isBridgeManagedMod(iniConfig?.bridgeManaged, wsId, [mod.id])) return
+    if (blockedByServerSwitch()) return
     const on = !mod.enabled
     busyRef.current = true
     try {
       await modsApi.toggleModId(mod.id, on)
       setIniConfig(prev => {
         if (!prev) return prev
-        const newModIds = on ? [...prev.modIds, mod.id] : prev.modIds.filter(id => id !== mod.id)
-        const newMap = { ...prev.workshopModMap }
-        if (newMap[wsId]) {
-          newMap[wsId] = newMap[wsId].map(m => m.id === mod.id ? { ...m, enabled: on } : m)
-        }
-        return { ...prev, modIds: newModIds, totalMods: newModIds.length, workshopModMap: newMap }
+        const newModIds = withModsToggled(prev.modIds, [mod.id], on)
+        return { ...prev, modIds: newModIds, totalMods: newModIds.length, workshopModMap: withMapToggled(prev.workshopModMap, [mod.id], on) }
       })
-      setOrderedModIds(prev => on ? [...prev, mod.id] : prev.filter(id => id !== mod.id))
+      setOrderedModIds(prev => withModsToggled(prev, [mod.id], on))
       setLastSavedMod(mod.id)
       if (savedTimeoutRef.current) clearTimeout(savedTimeoutRef.current)
       savedTimeoutRef.current = setTimeout(() => setLastSavedMod(null), 2000)
@@ -3399,46 +3468,27 @@ export default function Mods() {
   }
 
   const toggleAllInGroup = async (g: WsGroup) => {
-    if (busyRef.current || !canManageMods || isBridgeGroup(g)) return
+    if (busyRef.current || !canManageMods || isBridgeGroup(g) || blockedByServerSwitch()) return
     const on = !g.allEnabled
     const modsToToggle = g.mods.filter(mod => mod.enabled !== on)
     if (modsToToggle.length === 0) return
+    const toggledIds = modsToToggle.map(mod => mod.id)
     busyRef.current = true
     try {
       await modsApi.batchToggleModIds(modsToToggle.map(mod => ({ modId: mod.id, enabled: on })))
       setIniConfig(prev => {
         if (!prev) return prev
-        let newModIds = [...prev.modIds]
-        const newMap = { ...prev.workshopModMap }
-        for (const mod of modsToToggle) {
-          if (on) {
-            if (!newModIds.includes(mod.id)) newModIds.push(mod.id)
-          } else {
-            newModIds = newModIds.filter(id => id !== mod.id)
-          }
-        }
-        if (newMap[g.wsId]) {
-          newMap[g.wsId] = newMap[g.wsId].map(m => {
-            const toggled = modsToToggle.find(t => t.id === m.id)
-            return toggled ? { ...m, enabled: on } : m
-          })
-        }
-        return { ...prev, modIds: newModIds, totalMods: newModIds.length, workshopModMap: newMap }
+        const newModIds = withModsToggled(prev.modIds, toggledIds, on)
+        return { ...prev, modIds: newModIds, totalMods: newModIds.length, workshopModMap: withMapToggled(prev.workshopModMap, toggledIds, on) }
       })
-      setOrderedModIds(prev => {
-        let next = [...prev]
-        for (const mod of modsToToggle) {
-          if (on) { if (!next.includes(mod.id)) next.push(mod.id) }
-          else { next = next.filter(id => id !== mod.id) }
-        }
-        return next
-      })
+      setOrderedModIds(prev => withModsToggled(prev, toggledIds, on))
     } catch (e) { reportClientError('Failed to toggle group', e); toast({ variant: 'destructive', title: t('toasts.failedToToggleGroupTitle'), description: getUserErrorMessage(e, t('toasts.failedToToggleGroupFallback')) }) } finally { busyRef.current = false }
   }
 
   const removeWorkshop = async (wsId: string, knownModIds?: string[]) => {
     if (!canManageMods) return
     if (isBridgeManagedMod(iniConfig?.bridgeManaged, wsId, knownModIds ?? [])) return
+    if (blockedByServerSwitch()) return
     try {
       await modsApi.removeFromIni(wsId, undefined, knownModIds)
       const updated = await modsApi.getCurrentConfig()
@@ -3505,7 +3555,7 @@ export default function Mods() {
   }
 
   const handleInspectorAddDep = async (hit: DepSearchHit, dep: string, key: string) => {
-    if (busyRef.current || !canManageMods) return
+    if (busyRef.current || !canManageMods || blockedByServerSwitch()) return
     busyRef.current = true
     setDepAdding(prev => [...prev, key])
     try {
@@ -3558,11 +3608,12 @@ export default function Mods() {
   }
 
   // A rule stored or deleted: plans change, and the cached scan's
-  // suggestions now answer "rule" for the pairs it decides.
+  // suggestions now answer "rule" for the pairs it decides. Its winners are
+  // those of the order it was scanned with, so they are worked out again.
   const refreshAfterRuleChange = () => {
     smart.invalidatePlans()
     modsApi.getCachedConflicts()
-      .then((cached) => { if (cached && !serverChangedSinceLoad) setConflicts(cached) })
+      .then((cached) => { if (cached && !serverChangedSinceLoad) setConflicts(recalculateConflictWinners(cached, savedModIdsRef.current)) })
       .catch(() => { /* the suggestions stay as they were */ })
   }
 
@@ -3587,6 +3638,8 @@ export default function Mods() {
       await Promise.all([fetchData({ adoptServerOrder: true }), smart.rules.reload(), smart.health.reload(), smart.insights.reload()])
     },
   })
+  const resetFixEverything = fixEverything.reset
+  useEffect(() => { closeFixEverythingRef.current = resetFixEverything }, [resetFixEverything])
   const fixEverythingButton = (
     <FixEverythingButton onClick={fixEverything.openDialog} disabledReason={fixEverythingBlocked} busy={fixEverything.busy} />
   )
@@ -3619,6 +3672,11 @@ export default function Mods() {
   // The inspector's "Add" for a missing Steam required item: the health
   // check's own fix when it has one.
   const applyHealthFixFromInspector = async (issue: ModHealthIssue, fix: ModHealthFix) => {
+    // As in the Health view: the reload after a fix drops unsaved moves.
+    if (hasModOrderChanged) {
+      toast({ title: tSmart('item.addFailedTitle'), description: tSmart('health.unsavedOrder'), variant: 'destructive' })
+      return
+    }
     try {
       const result = await smart.health.applyFix(issue, fix)
       afterHealthFix(result)
@@ -4079,7 +4137,7 @@ export default function Mods() {
               <DisabledReason reason={!canManageMods ? t('permissions.noModsManage') : null}>
                 <button
                   type="button"
-                  onClick={() => { if (!canManageMods) return; setRestartSettingsOpen(true) }}
+                  onClick={openRestartSettings}
                   disabled={!canManageMods}
                   className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70 disabled:cursor-not-allowed"
                   aria-label={t(status.autoRestartEnabled ? 'statusBar.autoRestartOnAria' : 'statusBar.autoRestartOffAria')}
@@ -4169,7 +4227,7 @@ export default function Mods() {
                 </DisabledReason>
                 <DisabledReason reason={!canManageMods ? t('permissions.noModsManage') : null} className="w-full">
                   <DropdownMenuItem
-                    onClick={() => { if (!canManageMods) return; setRestartSettingsOpen(true) }}
+                    onClick={openRestartSettings}
                     disabled={!canManageMods}
                   >
                     <Settings2 className="me-2 h-4 w-4" />
@@ -4896,7 +4954,7 @@ export default function Mods() {
           {/* Server config views (Active, Load order, Presets, Tools) need the server's INI. */}
           {CONFIG_VIEWS.includes(activeTab) && !iniConfig?.configured && (
             <SectionCard title={t(`nav.${activeTab}.label`)} description={t(`nav.${activeTab}.hint`)} icon={VIEW_ICONS[activeTab]}>
-              {initialLoading ? (
+              {initialLoading || loadingNewServer ? (
                 <div className="space-y-2" role="status" aria-label={t('installedTab.loading')}>
                   <Skeleton className="h-4 w-1/2" />
                   <Skeleton className="h-4 w-2/3" />
@@ -5341,7 +5399,7 @@ export default function Mods() {
                   <DisabledReason reason={!canManageMods ? t('permissions.noModsManage') : orphanBridgeLocked ? bridgeLockReason : null}>
                     <button
                       onClick={async () => {
-                        if (busyRef.current || !canManageMods || orphanBridgeLocked) return
+                        if (busyRef.current || !canManageMods || orphanBridgeLocked || blockedByServerSwitch()) return
                         busyRef.current = true
                         try {
                           await modsApi.toggleModId(id, false)
@@ -5438,7 +5496,7 @@ export default function Mods() {
                               size="sm"
                               disabled={deduplicating || !canManageMods}
                               onClick={async () => {
-                                if (!canManageMods) return
+                                if (!canManageMods || blockedByServerSwitch()) return
                                 setDeduplicating(true)
                                 setDeduplicateResult(null)
                                 try {
@@ -6343,7 +6401,7 @@ export default function Mods() {
                   </DisabledReason>
                 }
               />
-              <WorkshopCollectionPanel />
+              <WorkshopCollectionPanel onServerModsChanged={() => { void fetchData() }} />
             </>
           )}
 
@@ -6546,11 +6604,12 @@ export default function Mods() {
                       size="sm"
                       variant="outline"
                       onClick={async () => {
-                        if (!canManageMods) return
+                        if (!canManageMods || blockedByServerSwitch()) return
                         try {
                           setRepairingMaps(true)
                           const result = await modsApi.repairMapEntries()
                           setMapRepairResult(result)
+                          await fetchData()
                         } catch (err) {
                           reportClientError('Map repair failed.', err)
                           setMapRepairResult({ removed: [], remaining: iniConfig?.maps || [], message: t('toolsTab.repairFailed') })
@@ -6644,13 +6703,8 @@ export default function Mods() {
       <Dialog
         open={collectionDialogOpen}
         onOpenChange={(open) => {
-          setCollectionDialogOpen(open)
-          if (!open) {
-            setShowCollectionAdvanced(false)
-            setCollectionImported(false)
-            setCollectionUrl('')
-            setCollectionMods([])
-          }
+          if (open) setCollectionDialogOpen(true)
+          else closeCollectionDialog()
         }}
       >
         {/* Only the DialogBody scrolls, under DialogContent's own bound; it is
@@ -6809,7 +6863,7 @@ export default function Mods() {
             )}
           </DialogBody>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCollectionDialogOpen(false)}>
+            <Button variant="outline" onClick={closeCollectionDialog}>
               {t('collectionDialog.cancel')}
             </Button>
             <DisabledReason reason={!canManageMods ? t('permissions.noModsManage') : null}>
@@ -7046,6 +7100,9 @@ export default function Mods() {
                                 <Checkbox
                                   checked={selectedModIds.has(modId)}
                                   onCheckedChange={() => toggleModIdSelection(modId)}
+                                  // The row toggles too: together they undid each other.
+                                  onClick={(event) => event.stopPropagation()}
+                                  onKeyDown={(event) => event.stopPropagation()}
                                   aria-label={t('addModDialog.selectModIdAria', { id: modId })}
                                 />
                                 <code className="flex-1 truncate font-mono text-xs" title={modId}>

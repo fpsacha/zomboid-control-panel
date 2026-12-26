@@ -67,6 +67,7 @@ function changelog({ withSection }) {
     const fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), "zcp release's step6-"));
     cleanup.push(fixtureDir);
     fs.mkdirSync(path.join(fixtureDir, "release"));
+    fs.mkdirSync(path.join(fixtureDir, "docker", "all-in-one"), { recursive: true });
     for (const asset of [
       "release/ZomboidControlPanel.exe",
       "release/ZomboidControlPanel",
@@ -75,6 +76,7 @@ function changelog({ withSection }) {
       "release/checksums.txt",
       "release/zomboid-panel-extension.zip",
       "docker-compose.install.yml",
+      "docker/all-in-one/bootstrap.sh",
       "Dockerfile",
     ]) {
       fs.writeFileSync(path.join(fixtureDir, asset), "x");

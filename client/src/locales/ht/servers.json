@@ -286,6 +286,7 @@
   "deleteDialog": {
     "title": "Retire Sèvè nan Panèl la?",
     "description": "Sa a ap retire \"{{name}}\" nan jesyon panèl la.",
+    "launcherFileNotDeletable": "Sèvè sa a montre yon fichye lansman, pa yon dosye, kidonk panèl la pa ka efase fichye li yo. Efase yo sou machin lan.",
     "alsoDeleteFilesLabel": "Efase dosye sèvè yo tou",
     "alsoDeleteFilesDesc": "Sa a ap efase pou tout tan tout dosye nan:",
     "dataPathNestedWarningTitle": "Sa a ap efase sovgad mond lan tou",
@@ -316,6 +317,7 @@
     "selectBranch": "Chwazi yon branch",
     "publicStable": "Piblik (Stab)",
     "currentBadge": "aktyèl",
+    "branchUnknown": "Panèl la pa ka konnen ki branch sèvè sa a gen enstale. Chwazi l isit la: yon lòt branch ranplase vèsyon jwèt la.",
     "branchHintDefault": "Chwazi branch Steam pou telechaje soti ladan l",
     "branchDescriptions": {
       "public": "Vèsyon estab aktyèl la. Rekòmande pou pifò sèvè.",

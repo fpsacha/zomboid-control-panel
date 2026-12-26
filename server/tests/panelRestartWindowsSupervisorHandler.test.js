@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "fs";
 
 // Regression coverage for 60f4de4f and 45d9674d, both found by comparing
 // this handler's Windows Supervisor v2 branch against its Linux sibling
@@ -25,8 +26,18 @@ vi.mock("../services/panelBridge.js", async () => {
   return { default: fake };
 });
 
+// Restricting db.json on Windows takes a moment, in the middle of a write.
+const { acl } = vi.hoisted(() => ({ acl: { slow: false } }));
+vi.mock("../utils/secretFileAcl.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  secretFileAclsEnabled: () => acl.slow,
+  restrictSecretFile: () => new Promise((resolve) => setTimeout(() => resolve(true), 50)),
+}));
+
 const { app } = await import("../index.js");
 const panelBridge = (await import("../services/panelBridge.js")).default;
+const { getDb, setSetting } = await import("../database/init.js");
+const { getDataPaths } = await import("../utils/paths.js");
 
 function getRestartHandler() {
   const router = app.router;
@@ -88,6 +99,26 @@ afterEach(() => {
 });
 
 describe("POST /api/panel/restart -- Windows Supervisor v2 branch", () => {
+  it("writes what changed in its last moments before it exits", async () => {
+    await getDb();
+    let onDisk;
+    process.exit.mockImplementationOnce(() => {
+      onDisk = JSON.parse(fs.readFileSync(getDataPaths().dbPath, "utf8")).settings.lateChange;
+    });
+
+    await getRestartHandler()(makeReq(makeChecker()), makeRes());
+    acl.slow = true;
+    await setSetting("lateChange", "yes"); // its write starts as the exit is due
+    try {
+      await vi.advanceTimersByTimeAsync(1000);
+    } finally {
+      acl.slow = false;
+    }
+
+    expect(process.exit).toHaveBeenCalledWith(75);
+    expect(onDisk).toBe("yes");
+  });
+
   // 60f4de4f: this branch used to exit the process without ever closing out
   // an in-flight player session (panelBridge.stop() is the only thing that
   // does, via trackPlayerActivity([])) -- the next status poll after
@@ -101,7 +132,7 @@ describe("POST /api/panel/restart -- Windows Supervisor v2 branch", () => {
 
     expect(panelBridge.stop).toHaveBeenCalledTimes(1);
     expect(process.exit).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(500);
+    await vi.advanceTimersByTimeAsync(500);
     expect(process.exit).toHaveBeenCalledWith(75);
     // Order matters: the session must close before the process that could
     // still be watching it goes down.

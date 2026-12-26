@@ -1037,6 +1037,7 @@
       "title": "RCON 已连接",
       "description": "面板已通过 RCON 连接到服务器。"
     },
+    "rconNoAnswer": { "title": "RCON 已连接，但命令执行失败", "description": "面板已登录 RCON，但服务器没有响应测试命令。如果服务器仍在启动，请等它启动完成后再试。" },
     "rconFailed": {
       "title": "RCON 连接失败",
       "fallback": "面板无法连接到 RCON，请检查主机、端口、密码及防火墙规则。"

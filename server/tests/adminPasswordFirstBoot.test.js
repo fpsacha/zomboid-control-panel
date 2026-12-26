@@ -117,6 +117,25 @@ describe("isFirstBootMissingAdminPassword() -- the loud-failure guard", () => {
     }
   });
 
+  // Wipe with accounts keeps the world folder but deletes db/<name>.db; the
+  // game then asks for a password again.
+  it("true once the account database is gone, false while it is there under any spelling of the name", () => {
+    tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "zcp-firstboot-"));
+    try {
+      withSaveDir(tmpRoot, "My Server");
+      const activeServer = { serverName: "My Server", zomboidDataPath: tmpRoot, adminPassword: "" };
+      const dbDir = path.join(tmpRoot, "db");
+      fs.mkdirSync(dbDir);
+      fs.writeFileSync(path.join(dbDir, "other.db"), "");
+      expect(isFirstBootMissingAdminPassword(activeServer)).toBe(true);
+      expect(isFirstBootMissingAdminPassword({ ...activeServer, isRemote: true })).toBe(false);
+      fs.writeFileSync(path.join(dbDir, "My_Server.db"), "");
+      expect(isFirstBootMissingAdminPassword(activeServer)).toBe(false);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
   it("false: an admin password IS set, first boot or not", () => {
     tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "zcp-firstboot-"));
     try {

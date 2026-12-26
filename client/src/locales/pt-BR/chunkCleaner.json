@@ -167,6 +167,8 @@
     "liveVehicleCleanupNoPermissionDesc": "Os chunks e os registros de veículos deles foram excluídos. Remover do servidor ao vivo os veículos já carregados requer a permissão bridge.command, que este cargo não tem -- um admin pode concedê-la, ou o veículo remanescente vai sumir sozinho na próxima vez que a área for recarregada.",
     "liveVehicleCleanupTooFragmentedTitle": "Limpeza de veículos ao vivo ignorada",
     "liveVehicleCleanupTooFragmentedDesc": "Os chunks e os registros de veículos deles foram excluídos. Esta seleção estava dispersa demais para sincronizar os veículos ao vivo -- o veículo remanescente vai sumir sozinho na próxima vez que a área for recarregada.",
+    "liveVehicleCleanupOtherSaveTitle": "Limpeza de veículos ao vivo ignorada",
+    "liveVehicleCleanupOtherSaveDesc": "Não foi possível confirmar que este save é o do servidor ativo, então nada foi removido do servidor em execução. Os registros de veículos do save selecionado foram limpos mesmo assim.",
     "pathSavedServerDesc": "Salvo na configuração do servidor ativo — o painel vai usar este caminho da próxima vez.",
     "pathSavedPanelDesc": "Salvo nas configurações do painel.",
     "pathSaveFailedTitle": "Não foi possível salvar o caminho",

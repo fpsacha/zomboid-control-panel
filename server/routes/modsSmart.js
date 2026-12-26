@@ -33,6 +33,7 @@ import {
   getSanitizedIniPath,
   locateModsOnDisk,
   resolveActiveServerIniOrRespond,
+  unignoreAddedWorkshopItems,
   withIniLock,
   writeIniWithBackup,
 } from "./mods.js";
@@ -343,6 +344,7 @@ router.post("/health/fix", requireModsManage, async (req, res) => {
       return res.status(400).json({ error: "This fix is not offered for that problem", code: ErrorCode.MODS_HEALTH_FIX_NOT_OFFERED });
     }
     if (outcome.written) {
+      if (outcome.fix.action === "addWorkshopItems") await unignoreAddedWorkshopItems(outcome.fix.params?.workshopIds || []);
       log.info(`Mod health fix: ${outcome.fix.action} for ${outcome.issue.kind} (${outcome.fix.label})`);
     }
     const { health } = await healthOf(readTextFile(iniPath), active);

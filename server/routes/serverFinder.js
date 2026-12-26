@@ -343,10 +343,13 @@ export async function queryMasterServer(masterHost, masterPort, region = 0xFF, f
     const servers = [];
     let lastIp = '0.0.0.0';
     let lastPort = 0;
+    let answered = false;
 
     const timeout = setTimeout(() => {
       socket.close();
-      resolve(servers);
+      // Silence is how an unreachable UDP host looks: not an empty list.
+      if (answered) resolve(servers);
+      else reject(new Error('Steam master server did not respond'));
     }, QUERY_TIMEOUT);
 
     socket.on('error', (err) => {
@@ -359,6 +362,7 @@ export async function queryMasterServer(masterHost, masterPort, region = 0xFF, f
       // Parse response
       // Header: 0xFF 0xFF 0xFF 0xFF 0x66 0x0A
       if (msg.length < 6) return;
+      answered = true;
 
       let offset = 6;
       while (offset + 6 <= msg.length) {
@@ -475,18 +479,21 @@ async function getServersFromSteamAPI(apiKey, useCache = true) {
     `\\appid\\${PZ_APP_ID}\\full\\1`, // Full servers (might be missed otherwise)
   ];
 
+  let failure = null;
   const fetchWithFilter = async (filter) => {
     try {
       const url = `https://api.steampowered.com/IGameServersService/GetServerList/v1/?key=${apiKey}&filter=${encodeURIComponent(filter)}&limit=10000`;
       const response = await fetch(url);
       if (!response.ok) {
         log.warn(`Steam API request failed for filter ${filter}: ${response.status}`);
+        failure = `HTTP ${response.status}`;
         return [];
       }
       const data = await response.json();
       return data.response?.servers || [];
     } catch (error) {
       log.warn(`Steam API request failed for filter ${filter}:`, error.message);
+      failure ??= error.message;
       return [];
     }
   };
@@ -503,10 +510,16 @@ async function getServersFromSteamAPI(apiKey, useCache = true) {
     }
   }
 
+  // Nothing found and a request failed: that is a failure, not an empty list.
+  if (failure && allServers.size === 0) throw new Error(failure);
+
   log.info(`Steam API returned ${allServers.size} unique servers`);
 
-  // Update cache
   const serverArray = Array.from(allServers.values());
+  // One failed filter leaves a short list: use it, but ask again next time.
+  if (failure) return serverArray;
+
+  // Update cache
   serverCache = {
     data: serverArray,
     timestamp: Date.now(),

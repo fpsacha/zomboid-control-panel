@@ -80,9 +80,10 @@ afterEach(() => {
 function setUp() {
   vi.stubGlobal('ResizeObserver', NoopResizeObserver)
   resolveMap.mockRejectedValue(new Error('not needed for this test'))
-  getResolvedActive.mockResolvedValue({ server: null })
+  // The bridge steps only run for the active server's own save.
+  getResolvedActive.mockResolvedValue({ server: { id: 's1', serverName: 'Ashenwood', isActive: true } as never })
   getSaves.mockResolvedValue({ saves: [testSave], debug: null })
-  getChunks.mockResolvedValue({ chunks: [chunkA], bounds: { minX: 0, maxX: 0, minY: 0, maxY: 0 }, isB42: false })
+  getChunks.mockResolvedValue({ chunks: [chunkA], bounds: { minX: 0, maxX: 0, minY: 0, maxY: 0 }, isB42: false, resolvedServerId: 's1' })
   getStats.mockResolvedValue({ saveName: 'Ashenwood', totalSize: 1024, totalSizeFormatted: '1.0 KB', folders: {} })
   sendCommand.mockImplementation((action: string) => {
     if (action === 'getVehiclesDetailed') return Promise.resolve({ success: true, data: { vehicles: [] } })
@@ -203,5 +204,35 @@ describe('ChunkCleaner.tsx: live vehicle removal waits for the delete', () => {
     await waitFor(() => expect(deleteChunks).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(toastSpy).toHaveBeenCalled())
     expect(liveRemovalCalls()).toHaveLength(0)
+  })
+})
+
+// removeVehiclesInArea goes to the ACTIVE server whatever save is open here,
+// so cleaning another save used to delete that server's live vehicles at the
+// same coordinates. Anything short of certain must send nothing and say so.
+describe('ChunkCleaner.tsx: the bridge is left alone for a save that is not certainly the active server\'s', () => {
+  const active = { id: 's1', serverName: 'Ashenwood', isActive: true }
+  it.each([
+    ['the active server runs another save', () => getResolvedActive.mockResolvedValue({ server: { ...active, serverName: 'Other' } as never })],
+    ['no server is marked active', () => getResolvedActive.mockResolvedValue({ server: { ...active, isActive: false } as never })],
+    ['there is no server', () => getResolvedActive.mockResolvedValue({ server: null })],
+    ['the lookup fails', () => getResolvedActive.mockRejectedValue(new Error('offline'))],
+    ['the active server is not the one scanned', () => getResolvedActive.mockResolvedValue({ server: { ...active, id: 's2' } as never })],
+    ['the scan names no server (custom folder)', () =>
+      getChunks.mockResolvedValue({ chunks: [chunkA], bounds: { minX: 0, maxX: 0, minY: 0, maxY: 0 }, isB42: false, resolvedServerId: null })],
+  ])('sends nothing when %s', async (_name, arrange) => {
+    setUp()
+    arrange()
+    deleteChunks.mockResolvedValue({ deleted: 1, vehiclesDeleted: 0, errors: [] })
+
+    await selectAllAndDelete()
+
+    await waitFor(() =>
+      expect(toastSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ description: expect.stringMatching(/could not be confirmed as the active server's own/i) }),
+      ),
+    )
+    // Not the removal, and not the overlay's reads either.
+    expect(sendCommand).not.toHaveBeenCalled()
   })
 })

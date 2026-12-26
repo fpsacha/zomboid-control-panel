@@ -595,8 +595,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   ui.password.addEventListener('input', refresh);
   ui.rememberPassword.addEventListener('change', async () => {
     if (!ui.rememberPassword.checked) {
-      // Tearing down the remember toggle clears the stored password immediately.
+      // Tearing down the remember toggle clears the stored password immediately,
+      // and stays off when the popup is opened again without a Save.
       await storageRemove(['password']);
+      await storageSet({ rememberPassword: false });
     }
   });
 });

@@ -13,8 +13,4 @@ describe('Build 42 RCON teleport commands', () => {
       'teleportto "player1" 100,200,0',
     )
   })
-
-  it('keeps the self-teleport form when no target is supplied', () => {
-    expect(buildTeleportToCommand(100, 200, 0)).toBe('teleportto 100,200,0')
-  })
 })

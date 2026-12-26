@@ -407,6 +407,35 @@ export function parseSandboxLua(content) {
   return doc;
 }
 
+/**
+ * The table a "function <name>() return { ... } end" file returns: the shape
+ * the game writes <server>_spawnregions.lua in. Null when the file holds
+ * nothing but comments. Throws SandboxLuaSyntaxError for anything else.
+ */
+export function parseLuaReturnTable(content, name) {
+  const tokens = tokenize(content);
+  if (tokens.length === 1) return null;
+  const words = tokens.map((t) => (t.type === "name" || t.type === "other" ? t.value : t.type));
+  let end = words.length - 2;
+  const hasShape =
+    words.slice(0, 5).join(" ") === `function ${name} ( ) return` && words[end] === "end";
+  if (!hasShape) {
+    throw new SandboxLuaSyntaxError(`expected 'function ${name}() return { ... } end'`, content, tokens[0].start);
+  }
+  if (words[end - 1] === ";") end--;
+  // Read as "<name> = { ... }", which is what parseTokens() knows.
+  const [statement, extra] = parseTokens(content, [
+    tokens[1],
+    { ...tokens[4], type: "=" },
+    ...tokens.slice(5, end),
+    tokens.at(-1),
+  ]);
+  if (extra || statement.value.kind !== "table") {
+    throw new SandboxLuaSyntaxError("expected a table after 'return'", content, statement.value.start);
+  }
+  return statement.value;
+}
+
 // A file that parses but leaves no SandboxVars table (empty, "SandboxVars =
 // nil", only other globals): the game finds nothing to load and the server
 // exits on boot ("Exiting due to errors loading").

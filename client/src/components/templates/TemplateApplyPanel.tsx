@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { SimTemplateApplyResult } from '@/lib/api'
+import { summarizeTemplateApply } from '@/lib/templateLabels'
 
 // The apply controls come in pieces so TemplatePreviewDialog can lay them out
 // around its scrolling diff (2026-09 community report: with the whole dialog
@@ -84,10 +85,11 @@ export function TemplateApplyOutcome({ applyError, applyResult, canManage }: Tem
   if (!canManage) return null
 
   if (applyResult) {
+    const { appliedCount, sandboxNotApplied, complete } = summarizeTemplateApply(applyResult)
     return (
-      <Alert variant="success">
-        <CheckCircle2 className="h-4 w-4" />
-        <AlertTitle>{t('appliedTitle')}</AlertTitle>
+      <Alert variant={complete ? 'success' : 'warning'}>
+        {complete ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
+        <AlertTitle>{complete ? t('appliedTitle') : appliedCount > 0 ? t('partlyAppliedTitle') : t('notAppliedTitle')}</AlertTitle>
         <AlertDescription className="space-y-1">
           <p>
             {applyResult.ini ? t('iniKeysUpdated', { count: applyResult.ini.appliedKeys.length }) : ''}
@@ -96,7 +98,10 @@ export function TemplateApplyOutcome({ applyError, applyResult, canManage }: Tem
               : ''}
             {applyResult.backups.length > 0 && t('backupFilesCreated', { count: applyResult.backups.length })}
           </p>
-          <p className="font-medium">{t('effectNextRestart')}</p>
+          {sandboxNotApplied !== null && (
+            <p className="[overflow-wrap:anywhere]">{t('sandboxNotApplied', { reason: sandboxNotApplied })}</p>
+          )}
+          {appliedCount > 0 && <p className="font-medium">{t('effectNextRestart')}</p>}
         </AlertDescription>
       </Alert>
     )

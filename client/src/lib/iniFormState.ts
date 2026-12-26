@@ -88,24 +88,10 @@ export function showIniWhitespace(text: string): string {
   ))
 }
 
-/** The INI form state for a loaded file. */
-export interface LoadedIniForm {
-  /**
-   * The file's own keys, plus a schema default for each non-legacy schema
-   * key it lacks or whose line the game skips.
-   */
-  settings: Record<string, string>
-  /**
-   * The keys a save leaves out unless the operator changes them: the schema
-   * keys filled with a default, and every key whose line the game skips.
-   */
-  defaultedKeys: Set<string>
-}
-
 /**
  * Fill every schema key the file lacks with its default, so the form can show
- * it, and record which ones were filled so a save leaves them out
- * (buildIniSavePayload). Legacy (Build 41-only) keys are never filled: the
+ * it. A save sends only what changed (buildIniSavePayload), so a filled
+ * default never reaches the file by itself. Legacy (Build 41-only) keys are never filled: the
  * form shows them only when the file has them. Also warns to the console when
  * a stored value doesn't parse for the schema type -- helps catch a corrupted
  * INI without changing behaviour.
@@ -120,15 +106,13 @@ export interface LoadedIniForm {
 export function mergeIniSchemaDefaults(
   parsed: Record<string, string>,
   misnamedKeys: Readonly<Record<string, string>> = {},
-): LoadedIniForm {
+): Record<string, string> {
   const settings = { ...parsed }
-  const defaultedKeys = new Set(Object.keys(misnamedKeys).filter((key) => key in settings))
   for (const setting of INI_SCHEMA) {
     const inFile = setting.key in settings && !(setting.key in misnamedKeys)
     if (!inFile) {
       if (setting.legacy) continue
       settings[setting.key] = String(setting.default ?? '')
-      defaultedKeys.add(setting.key)
       continue
     }
     const raw = settings[setting.key]
@@ -141,26 +125,44 @@ export function mergeIniSchemaDefaults(
       console.warn(`[ServerConfig] ${setting.key} expected one of [${setting.options.map(o => o.value).join('|')}], got "${raw}"`)
     }
   }
-  return { settings, defaultedKeys }
+  return settings
+}
+
+/** List settings, one "a;b;c" line in the file. */
+const INI_LIST_KEYS: ReadonlySet<string> = new Set(['Mods', 'WorkshopItems'])
+
+/**
+ * A text area's value as the one line server.ini can hold. The server drops
+ * line breaks, which would glue "modA\nmodB" into "modAmodB". In a list a
+ * break separates entries; the welcome message has the game's own <LINE>; any
+ * other text gets a space. A value without a line break is returned as is.
+ */
+export function iniValueOnOneLine(key: string, value: string): string {
+  if (!/[\r\n]/.test(value)) return value
+  if (INI_LIST_KEYS.has(key)) {
+    const entries = value.split(/[;\r\n]/).map((entry) => entry.trim()).filter(Boolean)
+    return [...new Set(entries)].join(';')
+  }
+  const lines = value.trim().split(/[ \t]*(?:\r\n|\r|\n)[ \t]*/)
+  if (key !== 'ServerWelcomeMessage') return lines.filter(Boolean).join(' ')
+  return lines.join(' <LINE> ').replace(/<LINE> {2}(?=<LINE>)/g, '<LINE> ')
 }
 
 /**
- * The settings object PUT /server-files/ini receives. A key
- * mergeIniSchemaDefaults filled in (the file lacks it) is left out unless the
- * operator changed it: the server's INI writer appends every new non-empty
- * key, so resending the panel's default would add it to the file on any
- * unrelated save, and the game already uses its own default for a key the
- * file doesn't have. Every key the file does have is sent, as before.
+ * The settings object PUT /server-files/ini receives: only the keys the
+ * operator changed. Resending the others would put back values that were
+ * changed elsewhere (the Mods page, the raw file, another admin) since this
+ * page loaded, and would add the panel's defaults for keys the file lacks.
  */
 export function buildIniSavePayload(
   current: Record<string, string>,
   loaded: Record<string, string>,
-  defaultedKeys: ReadonlySet<string>,
 ): Record<string, string> {
   const payload: Record<string, string> = {}
   for (const [key, value] of Object.entries(current)) {
-    if (defaultedKeys.has(key) && value === loaded[key]) continue
-    payload[key] = value
+    const oneLine = iniValueOnOneLine(key, value)
+    if (value === loaded[key] || oneLine === loaded[key]) continue
+    payload[key] = oneLine
   }
   return payload
 }

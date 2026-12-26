@@ -1,7 +1,7 @@
 /**
  * Windows access control for the panel's own secret files: jwt.secret, the
  * *.secret files (Discord token, OIDC client secret, Steam cookies, RCON
- * passwords under server-secrets/), db.json and its backup copies.
+ * passwords under server-secrets/), db.json and its copies, the HTTPS key.
  *
  * SECURITY (2026-10-28): the 0o600/0o700 modes the writers set do nothing on
  * Windows, so each file took its folder's ACL. A folder made directly under
@@ -149,6 +149,8 @@ export function restrictExistingSecretFiles(dataDir) {
       path.join(dataDir, "*.secret"),
       path.join(dataDir, "server-secrets", "*.secret"),
       path.join(dataDir, "backups", "*.json"),
+      path.join(dataDir, "db.json.pre-update-*"),
+      path.join(dataDir, "certs", "server.key"),
     ].map((target) => restrictSecretFile(target)),
   ).then(() => undefined);
 }

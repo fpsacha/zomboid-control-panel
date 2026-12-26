@@ -30,6 +30,7 @@ import {
   type OidcDiscoveredMetadata,
 } from '@/lib/api'
 import { getUserErrorMessage } from '@/lib/errorMessage'
+import { MASKED_SECRET, editMaskedSecret } from '@/lib/maskedSecret'
 
 // Prefills the issuer URL SHAPE and recommended scope for a known provider
 // -- not a locked-in choice. The operator still has to substitute their own
@@ -69,7 +70,7 @@ const CUSTOM_PRESET_ID = 'custom'
 // submitting it back unchanged, is how the server knows "leave it alone"
 // (GET never returns the real value, not even masked, so there is nothing
 // else to prefill with).
-const MASKED_SECRET_SENTINEL = '••••••••'
+const MASKED_SECRET_SENTINEL = MASKED_SECRET
 
 const FIELD_KEYS = (['issuerUrl', 'clientId', 'redirectUri', 'scope', 'providerName'] as const) satisfies readonly (keyof OidcSettingsFields)[]
 type FieldKey = (typeof FIELD_KEYS)[number]
@@ -459,7 +460,7 @@ export default function OidcSettings({
                     type="password"
                     value={clientSecret}
                     onChange={(e) => {
-                      setClientSecret(e.target.value)
+                      setClientSecret(editMaskedSecret(clientSecret, e.target.value))
                       setDiscoveryResult(null)
                     }}
                     placeholder={

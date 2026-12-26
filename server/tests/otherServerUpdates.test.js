@@ -117,6 +117,19 @@ describe("OtherServerUpdates.checkAll()", () => {
     expect((await fresh.updates.checkAll())[0].mods.outdated).toEqual([]);
   });
 
+  it("doesn't restart again for the same updates after a check that failed in between", async () => {
+    const { updates, deps } = setup();
+    await updates.checkAll();
+    const answer = deps.fetchWorkshop.getMockImplementation();
+    deps.fetchWorkshop.mockRejectedValue(new Error("Steam is down"));
+    await updates.checkAll();
+    expect(updates.results.get("s2").mods).toMatchObject({ outdated: [], error: expect.anything() });
+    deps.fetchWorkshop.mockImplementation(answer);
+    await updates.checkAll();
+
+    expect(deps.restartServer).toHaveBeenCalledTimes(1);
+  });
+
   it("tries again on the next check when the restart didn't happen", async () => {
     const { updates, deps } = setup({ restartResult: { success: false, message: "Restart already in progress" } });
     await updates.checkAll();

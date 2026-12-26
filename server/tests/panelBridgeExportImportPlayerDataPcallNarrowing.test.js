@@ -129,7 +129,8 @@ function FakePlayer:getInventory() return FakeContainer end
 
     expect(result.ok).toBe(true);
     expect(result.data.inventory[0].fullType).toBe('Base.Axe');
-    expect(result.data.inventory[0].count).toBe(2);
+    // One object is one unit, whatever getCount() says.
+    expect(result.data.inventory[0].count).toBe(1);
   });
 });
 

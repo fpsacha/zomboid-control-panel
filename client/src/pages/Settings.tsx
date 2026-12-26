@@ -105,6 +105,7 @@ import {
   type SftpHostKeyRefusal,
 } from "@/lib/api";
 import { getUserErrorMessage } from "@/lib/errorMessage";
+import { editMaskedSecret } from "@/lib/maskedSecret";
 import { rememberTrustedDeviceFrom } from "@/lib/trustedDevice";
 import { classifyPanelUpdateFailure } from "@/lib/panelUpdateFailure";
 import { readRunningPanelPort, resolveRestartOrigin } from "@/lib/panelRestartTarget";
@@ -627,6 +628,9 @@ export default function Settings() {
   } | null>(null);
   const [bridgeLoading, setBridgeLoading] = useState(false);
   const [bridgeError, setBridgeError] = useState<string | null>(null);
+  // Why the last setup click failed. Apart from bridgeError, which the next
+  // status poll clears a few seconds later.
+  const [bridgeActionError, setBridgeActionError] = useState<string | null>(null);
   // Resolves a getConnectionDiagnostics() summary/issue entry through its
   // key+params via i18next, falling back to the server's own English text
   // when no translation entry exists for that key yet -- same
@@ -866,7 +870,10 @@ export default function Settings() {
     fetchSettings();
   }, [fetchSettings]);
 
+  // GET /config/cors-debug needs diagnostics.manage: without it there are no
+  // numbers to load, and nothing went wrong to warn about.
   const fetchCorsDiagnostics = useCallback(async () => {
+    if (!canManageDiagnostics) return;
     setCorsLoading(true);
     try {
       const data = await configApi.getCorsDiagnostics();
@@ -881,7 +888,7 @@ export default function Settings() {
     } finally {
       setCorsLoading(false);
     }
-  }, [toast, t]);
+  }, [toast, t, canManageDiagnostics]);
 
   useEffect(() => {
     fetchCorsDiagnostics();
@@ -1387,7 +1394,10 @@ export default function Settings() {
         }
         toast({
           title: t("toasts.restartFailed.title"),
-          description: t("toasts.restartFailed.description"),
+          description:
+            apiErr?.code === "PANEL_RESTART_NOT_SUPERVISED"
+              ? getUserErrorMessage(err, t("toasts.restartFailed.description"))
+              : t("toasts.restartFailed.description"),
           variant: "destructive",
         });
       }
@@ -1682,7 +1692,17 @@ export default function Settings() {
     if (!canConfigureServerSettings) return;
     setTestingRcon(true);
     try {
-      await configApi.testRcon();
+      const result = await configApi.testRcon();
+      // Logged in, but the server didn't answer the command sent to check it.
+      if (result?.warning) {
+        setRconTestResult({ ok: false, at: Date.now() });
+        toast({
+          title: t("toasts.rconNoAnswer.title"),
+          description: t("toasts.rconNoAnswer.description"),
+          variant: "warning" as const,
+        });
+        return;
+      }
       setRconTestResult({ ok: true, at: Date.now() });
       toast({
         title: t("toasts.rconConnected.title"),
@@ -1780,6 +1800,7 @@ export default function Settings() {
     if (!socket) return;
 
     const handleActiveServerChanged = () => {
+      setBridgeActionError(null); // about the previous server
       fetchServers();
       if (!isDirty) fetchSettings();
     };
@@ -1990,7 +2011,7 @@ export default function Settings() {
   const handleAutoConfigure = async () => {
     if (!canSetupBridge) return;
     setBridgeLoading(true);
-    setBridgeError(null);
+    setBridgeActionError(null);
     try {
       // handleResponse() throws on a non-2xx status or an HTTP 200 body
       // with success: false, so this route's failures (always non-2xx --
@@ -2004,7 +2025,7 @@ export default function Settings() {
       });
       await fetchBridgeStatus();
     } catch (error) {
-      setBridgeError(
+      setBridgeActionError(
         getUserErrorMessage(error, t("errors.couldNotAutoConfigure")),
       );
     } finally {
@@ -2015,6 +2036,7 @@ export default function Settings() {
   const handleStopBridge = async () => {
     if (!canSetupBridge) return;
     setBridgeLoading(true);
+    setBridgeActionError(null);
     try {
       await panelBridgeApi.stop();
       toast({
@@ -2040,7 +2062,7 @@ export default function Settings() {
     const trimmed = manualBridgePath.trim();
     if (!trimmed) return;
     setBridgeLoading(true);
-    setBridgeError(null);
+    setBridgeActionError(null);
     try {
       // Same shape as handleAutoConfigure above: /configure-direct's
       // failures are always non-2xx, so they throw into the catch below,
@@ -2054,7 +2076,7 @@ export default function Settings() {
       setManualBridgePath("");
       await fetchBridgeStatus();
     } catch (error) {
-      setBridgeError(
+      setBridgeActionError(
         getUserErrorMessage(error, t("errors.couldNotConfigureBridge")),
       );
     } finally {
@@ -2239,7 +2261,7 @@ export default function Settings() {
   const handleConfigureSftp = async () => {
     if (!canSetupBridge) return;
     setBridgeLoading(true);
-    setBridgeError(null);
+    setBridgeActionError(null);
     try {
       await panelBridgeApi.configureSftp(sftpConfig());
       updateSetting("panelBridgeSftpEnabled", true);
@@ -2256,20 +2278,9 @@ export default function Settings() {
       toast({ title: t("toasts.sftpBridgeStarted.title"), description: t("toasts.sftpBridgeStarted.description"), variant: "success" as const });
       await fetchBridgeStatus();
     } catch (error) {
-      if (originalSettings) {
-        setSettings((previous) => ({
-          ...previous,
-          panelBridgeSftpEnabled: originalSettings.panelBridgeSftpEnabled,
-          panelBridgeSftpHost: originalSettings.panelBridgeSftpHost,
-          panelBridgeSftpPort: originalSettings.panelBridgeSftpPort,
-          panelBridgeSftpUsername: originalSettings.panelBridgeSftpUsername,
-          panelBridgeSftpPassword: originalSettings.panelBridgeSftpPassword,
-          panelBridgeSftpBridgePath: originalSettings.panelBridgeSftpBridgePath,
-          panelBridgeSftpPollIntervalSeconds: originalSettings.panelBridgeSftpPollIntervalSeconds,
-        }));
-      }
+      // What was typed stays, to be corrected and tried again.
       noteHostKeyRefusal(error);
-      setBridgeError(getUserErrorMessage(error, t("errors.couldNotStartSftpBridge")));
+      setBridgeActionError(getUserErrorMessage(error, t("errors.couldNotStartSftpBridge")));
     } finally {
       setBridgeLoading(false);
     }
@@ -2330,7 +2341,17 @@ export default function Settings() {
         return; // Don't update with invalid value
       }
     }
-    setSettings((prev) => ({ ...prev, [key]: value }));
+    setSettings((prev) => {
+      const current = prev[key];
+      return {
+        ...prev,
+        // Saved secrets are shown as dots; typing next to them replaces them.
+        [key]:
+          typeof value === "string" && typeof current === "string"
+            ? editMaskedSecret(current, value)
+            : value,
+      };
+    });
   };
 
   // pz-bughunt round 21 (UX sense check, part 2): this used to update local
@@ -3364,19 +3385,21 @@ export default function Settings() {
                         {t("access.reloadRulesButton")}
                       </Button>
                     </DisabledReason>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={fetchCorsDiagnostics}
-                      disabled={corsLoading || corsUpdating}
-                      className="gap-2"
-                    >
-                      <RefreshCw
-                        className={cn("w-4 h-4", corsLoading && "animate-spin")}
-                      />
-                      {t("access.refreshDiagnosticsButton")}
-                    </Button>
+                    <DisabledReason reason={!canManageDiagnostics ? t("permissions.noDiagnosticsManage") : null}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={fetchCorsDiagnostics}
+                        disabled={corsLoading || corsUpdating || !canManageDiagnostics}
+                        className="gap-2"
+                      >
+                        <RefreshCw
+                          className={cn("w-4 h-4", corsLoading && "animate-spin")}
+                        />
+                        {t("access.refreshDiagnosticsButton")}
+                      </Button>
+                    </DisabledReason>
                     <DisabledReason reason={!canManageDiagnostics ? t("permissions.noDiagnosticsManage") : null}>
                       <Button
                         type="button"
@@ -4955,11 +4978,11 @@ export default function Settings() {
                   )}
 
                 {/* Error display */}
-                {bridgeError && (
+                {(bridgeActionError || bridgeError) && (
                   <Alert variant="destructive" aria-live="assertive">
                     <AlertTriangle className="h-4 w-4" />
                     <AlertTitle>{t("bridge.errorTitle")}</AlertTitle>
-                    <AlertDescription>{bridgeError}</AlertDescription>
+                    <AlertDescription>{bridgeActionError || bridgeError}</AlertDescription>
                   </Alert>
                 )}
 
@@ -5519,6 +5542,7 @@ export default function Settings() {
             {/* Workshop Collection Sync ──────────────────────────────────────── */}
             <WorkshopCollectionSyncCard
               settings={settings}
+              savedCollectionId={originalSettings?.workshopCollectionId ?? ""}
               updateSetting={updateSetting}
               persistCookies={async (cookies) => {
                 await configApi.updateAppSettings(cookies);
@@ -6556,10 +6580,13 @@ export default function Settings() {
  */
 function WorkshopCollectionSyncCard({
   settings,
+  savedCollectionId: savedCollectionIdRaw,
   updateSetting,
   persistCookies,
 }: {
   settings: AppSettings;
+  /** The collection the server compares with and edits; the field may hold an unsaved one. */
+  savedCollectionId: string;
   updateSetting: (
     key: keyof AppSettings,
     value: AppSettings[keyof AppSettings],
@@ -6651,6 +6678,8 @@ function WorkshopCollectionSyncCard({
 
   const collectionId = (settings.workshopCollectionId || "").trim();
   const collectionIdValid = /^\d{1,15}$/.test(collectionId);
+  const savedCollectionId = String(savedCollectionIdRaw).trim();
+  const savedCollectionIdValid = /^\d{1,15}$/.test(savedCollectionId);
   const autoSyncOn = !!settings.workshopCollectionAutoSync;
 
   // ── Paste helper for Steam cookies ──────────────────────────────────────
@@ -6809,7 +6838,7 @@ function WorkshopCollectionSyncCard({
 
   const refreshDiffSeqRef = useRef(0);
   const refreshDiff = useCallback(async () => {
-    if (!collectionIdValid) return;
+    if (!savedCollectionIdValid) return;
     const seq = ++refreshDiffSeqRef.current;
     setDiffLoading(true);
     setDiffError(null);
@@ -6826,16 +6855,21 @@ function WorkshopCollectionSyncCard({
     } finally {
       if (seq === refreshDiffSeqRef.current) setDiffLoading(false);
     }
-  }, [collectionIdValid, t]);
+  }, [savedCollectionIdValid, t]);
 
-  // Auto-load the diff once when the card mounts with a valid collection ID.
+  // Auto-load the diff when the card mounts with a saved collection ID, and
+  // again when another one is saved: the rows' buttons act on the saved
+  // collection, so the previous one's rows must not stay under them.
   // Cheap public API, gives the user immediate context without clicking.
   useEffect(() => {
-    if (collectionIdValid && !diff && !diffLoading && !diffError) {
-      refreshDiff();
-    }
+    refreshDiffSeqRef.current++; // drops an answer about the previous one
+    setDiff(null);
+    setDiffError(null);
+    setDiffCheckedAt(null);
+    setDiffLoading(false);
+    refreshDiff();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [collectionIdValid]);
+  }, [savedCollectionId]);
 
   // Probe which local browsers we can read cookies from. Cheap, just a
   // filesystem check on the panel host. Runs once on mount.
@@ -7165,7 +7199,8 @@ function WorkshopCollectionSyncCard({
                 }
                 placeholder={t("workshopSync.loginSecurePlaceholder")}
                 className="h-10 font-mono"
-                maxLength={512}
+                // It holds a signed token of 500+ characters; a cut one is refused.
+                maxLength={4096}
               />
             </div>
           </div>
@@ -7379,7 +7414,7 @@ function WorkshopCollectionSyncCard({
                 variant="outline"
                 size="sm"
                 onClick={handleTest}
-                disabled={!collectionIdValid || !credsConfigured || testing}
+                disabled={!savedCollectionIdValid || !credsConfigured || testing}
                 // eslint-disable-next-line local/no-dead-disabled-title -- split 2026-08-27: the disabled-reason branch (needs cookies) now lives in the DisabledReason wrapper above; this title carries only the enabled-state hint.
                 title={!credsConfigured ? undefined : t("workshopSync.testConnectionTitleReady")}
               >
@@ -7395,7 +7430,7 @@ function WorkshopCollectionSyncCard({
               variant="outline"
               size="sm"
               onClick={refreshDiff}
-              disabled={!collectionIdValid || diffLoading}
+              disabled={!savedCollectionIdValid || diffLoading}
             >
               {diffLoading ? (
                 <Loader2 className="w-3.5 h-3.5 me-1.5 animate-spin" />
@@ -7410,7 +7445,7 @@ function WorkshopCollectionSyncCard({
                 <span className="text-destructive flex items-center gap-1">
                   <AlertTriangle className="w-3 h-3" /> {diffError}
                 </span>
-              ) : !collectionIdValid ? (
+              ) : !savedCollectionIdValid ? (
                 <span>{t("workshopSync.enterCollectionId")}</span>
               ) : !diff ? (
                 <span>
@@ -7440,7 +7475,7 @@ function WorkshopCollectionSyncCard({
                   {" "}
                   ·{" "}
                   <a
-                    href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${collectionId}`}
+                    href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${savedCollectionId}`}
                     target="_blank"
                     rel="noreferrer"
                     className="hover:text-foreground underline-offset-2 hover:underline"

@@ -45,17 +45,6 @@ import { getUserErrorMessage } from '@/lib/errorMessage'
 import { exceedsPasswordMaxBytes, meetsPasswordMinLength } from '@/lib/passwordPolicy'
 import { useDateFormat } from '@/lib/dateFormat'
 
-// POST /api/auth/users only accepts one of these three legacy names -- it
-// has no roleId param, so it can't assign a custom role at creation time
-// (server/routes/auth.js). A role whose current name isn't literally one of
-// these (a custom role, or a seeded role renamed from the matrix) needs the
-// two-step fallback in handleCreate below.
-const LEGACY_USER_ROLES = ['admin', 'technician', 'moderator'] as const
-type LegacyUserRole = (typeof LEGACY_USER_ROLES)[number]
-function isLegacyUserRole(name: string): name is LegacyUserRole {
-  return (LEGACY_USER_ROLES as readonly string[]).includes(name)
-}
-
 // Mirrors server/services/permissions.js's RECOVERY_CAPABILITIES, checked in
 // the same order -- lets the client fill in the {{action}} placeholder in
 // errors:ROLE_LOCKOUT_LAST_MANAGER when deleting a user would remove the
@@ -462,35 +451,11 @@ export default function Users({ embedded = false }: { embedded?: boolean }) {
     setFormBusy(true)
     setFormError(null)
     try {
-      const creationRole: LegacyUserRole = isLegacyUserRole(targetRole.name)
-        ? targetRole.name
-        : 'moderator'
       const { user } = await usersApi.create({
         username: username.trim(),
         password,
-        role: creationRole,
+        roleId: targetRole.id,
       })
-
-      // Custom (or renamed-seeded) role: the account was created with the
-      // legacy fallback above, so assign the real role as a second step.
-      if (creationRole !== targetRole.name) {
-        try {
-          await usersApi.assignRole(user.id, targetRole.id)
-        } catch (error) {
-          setCreateOpen(false)
-          setUsers((prev) => (prev ? [...prev, user] : prev))
-          toast({
-            title: t('toasts.userCreatedTitle'),
-            description: t('toasts.userCreatedRoleAssignFailedDescription', {
-              username: user.username,
-              role: targetRole.name,
-              reason: getUserErrorMessage(error, t('toasts.unknownError')),
-            }),
-            variant: 'destructive',
-          })
-          return
-        }
-      }
 
       setCreateOpen(false)
       fetchAll()

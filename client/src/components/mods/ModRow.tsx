@@ -51,6 +51,9 @@ export function WorkshopLinkAction({ wsId, label, hint }: { wsId: string; label:
           href={workshopUrl(wsId)}
           target="_blank"
           rel="noopener noreferrer"
+          // A Load order row is dragged to move the mod: dragging the link
+          // would drop its address instead.
+          draggable={false}
           onClick={(e) => e.stopPropagation()}
           className="inline-flex shrink-0 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50"
           aria-label={t('openWorkshopPageForAria', { label })}

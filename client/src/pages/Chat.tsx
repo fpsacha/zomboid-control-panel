@@ -73,11 +73,15 @@ type ChatChannel = 'server' | 'admin' | 'general'
 // message appeared TWICE in the chat for any non-English locale. One
 // constant, used at both the send call and the local echo (and the
 // HelpTip explaining this channel below), so the three can never drift
-// apart again silently. Distinct from 'admin' chat's own `t('labels.admin')`
-// local-echo label just below -- chat/admin takes no author argument at
-// all (server/routes/panelBridge.js), so that label is a purely internal,
-// correctly-translated panel concept, not a name PZ shows anyone.
+// apart again silently.
 const GENERAL_CHAT_AUTHOR = 'Admin'
+
+// The names the server and admin channels carry in the log echo: "Server" for
+// a broadcast (server/services/logTailer.js), "[ADMIN]" for admin chat that
+// went over RCON. The local copy stores the same names, so the echo is
+// recognised in every language; getMessageMeta translates them for display.
+const SERVER_ECHO_AUTHOR = 'Server'
+const ADMIN_ECHO_AUTHOR = 'Admin'
 
 function isBridgeNotRunning(error: unknown): boolean {
   return error instanceof ApiError && (error.code === 'BRIDGE_NOT_RUNNING' || error.code === 'BRIDGE_NOT_RUNNING_BARE')
@@ -224,6 +228,8 @@ export default function Chat() {
       }
     } catch (error) {
       if (playersGuard.isStale(requestId)) return
+      // Not readable (the server is down): the last list is no longer who is on.
+      setPlayers([])
       reportClientError('Failed to fetch players.', error)
     }
   }, [playersGuard])
@@ -331,7 +337,7 @@ export default function Chat() {
       // explanation) -- so this never sees result.success === false, only
       // the catch below.
       let localType: ChatMessage['type'] = 'server'
-      let localAuthor = t('labels.server')
+      let localAuthor = SERVER_ECHO_AUTHOR
       // Admin and general chat fall back to an RCON servermsg when the game's
       // chat API or PanelBridge isn't there (server/routes/panelBridge.js
       // answers method "RCON"): every player then sees the message, so the
@@ -341,7 +347,7 @@ export default function Chat() {
         const res = await panelBridgeApi.sendToAdminChat(message)
         sentOverRcon = res?.data?.method === 'RCON'
         localType = 'admin'
-        localAuthor = t('labels.admin')
+        localAuthor = ADMIN_ECHO_AUTHOR
       } else if (channel === 'general') {
         const res = await panelBridgeApi.sendToGeneralChat(message, GENERAL_CHAT_AUTHOR)
         sentOverRcon = res?.data?.method === 'RCON'
@@ -399,9 +405,9 @@ export default function Chat() {
   useEffect(() => {
     let cancelled = false
     configApi.getAppSettings()
-      .then((settings: any) => {
+      .then((response: { settings?: { chatPresets?: unknown } } | null) => {
         if (cancelled) return
-        const saved = settings?.chatPresets
+        const saved = response?.settings?.chatPresets
         if (Array.isArray(saved) && saved.every((p: unknown) => typeof p === 'string')) {
           setPresets(saved.length > 0 ? saved : defaultPresets)
         }
@@ -475,6 +481,8 @@ export default function Chat() {
   }, [confirm, editingIdx, persistPresets, presets, t])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // This Enter accepts an IME candidate; it does not send the message.
+    if (e.nativeEvent.isComposing) return
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       sendMessage()
@@ -513,8 +521,8 @@ export default function Chat() {
   }
 
   const getMessageMeta = (msg: ChatMessage) => {
-    if (msg.type === 'server') return { icon: <Megaphone className="h-3.5 w-3.5" aria-hidden="true" />, label: msg.author || t('labels.server'), labelClass: 'text-warning' }
-    if (msg.type === 'admin')  return { icon: <Shield className="h-3.5 w-3.5" aria-hidden="true" />,    label: msg.author || t('labels.admin'),  labelClass: 'text-destructive' }
+    if (msg.type === 'server') return { icon: <Megaphone className="h-3.5 w-3.5" aria-hidden="true" />, label: !msg.author || msg.author === SERVER_ECHO_AUTHOR ? t('labels.server') : msg.author, labelClass: 'text-warning' }
+    if (msg.type === 'admin')  return { icon: <Shield className="h-3.5 w-3.5" aria-hidden="true" />,    label: !msg.author || msg.author === ADMIN_ECHO_AUTHOR ? t('labels.admin') : msg.author, labelClass: 'text-destructive' }
     const channelTag = getChannelTag(msg.sourceChatType)
     const baseLabel = msg.author || t('labels.player')
     return { icon: <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />, label: channelTag ? `${channelTag} ${baseLabel}` : baseLabel, labelClass: 'text-primary' }
@@ -747,6 +755,7 @@ export default function Chat() {
                         value={editingDraft}
                         onChange={(e) => setEditingDraft(e.target.value)}
                         onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing) return
                           if (e.key === 'Enter') { e.preventDefault(); handleSaveEdit() }
                           if (e.key === 'Escape') { setEditingIdx(null); setEditingDraft('') }
                         }}
@@ -806,6 +815,7 @@ export default function Chat() {
                     value={newPresetDraft}
                     onChange={(e) => setNewPresetDraft(e.target.value)}
                     onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing) return
                       if (e.key === 'Enter') { e.preventDefault(); handleAddPreset() }
                     }}
                     maxLength={500}

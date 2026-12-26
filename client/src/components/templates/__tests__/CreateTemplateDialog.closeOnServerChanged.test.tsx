@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, act, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, act, waitFor } from '@testing-library/react'
 import { SocketContext } from '@/contexts/SocketContext'
 import { CreateTemplateDialog } from '../CreateTemplateDialog'
 import { serverFilesApi, templatesApi } from '@/lib/api'
@@ -72,5 +72,28 @@ describe('CreateTemplateDialog: activeServerChanged closes the dialog before a s
 
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(create).not.toHaveBeenCalled()
+  })
+})
+
+describe('CreateTemplateDialog: a capture belongs to one opening', () => {
+  it('cannot save the previous server\'s config when the next read fails', async () => {
+    getIni.mockResolvedValueOnce({ settings: { Foo: 'bar' } } as Awaited<ReturnType<typeof serverFilesApi.getIni>>)
+    getSandbox.mockResolvedValue({ sandbox: { settings: { Zombies: 1 } } } as never)
+    const dialog = (open: boolean) => (
+      <SocketContext.Provider value={fakeSocket}>
+        <CreateTemplateDialog open={open} onClose={vi.fn()} onCreated={vi.fn()} />
+      </SocketContext.Provider>
+    )
+    const { rerender } = render(dialog(true))
+    fireEvent.change((await screen.findAllByRole('textbox'))[0], { target: { value: 'First' } })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save Template' })).toBeEnabled())
+
+    rerender(dialog(false))
+    getIni.mockRejectedValueOnce(new Error('unreachable'))
+    rerender(dialog(true))
+    await waitFor(() => expect(getIni).toHaveBeenCalledTimes(2))
+    fireEvent.change((await screen.findAllByRole('textbox'))[0], { target: { value: 'Second' } })
+    await act(async () => {})
+    expect(screen.getByRole('button', { name: 'Save Template' })).toBeDisabled()
   })
 })

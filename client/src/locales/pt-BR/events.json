@@ -335,8 +335,6 @@
     "y": "y",
     "z": "z",
     "zTip": "O andar do prédio, não uma altura — 0 é o térreo; valores maiores são andares superiores.",
-    "teleportSelf": "teleportar a si mesmo",
-    "teleportSelfTitle": "Teleportar você mesmo (o admin precisa estar no jogo)",
     "teleportTarget": "teleportar {{target}}",
     "targetFallback": "alvo",
     "teleportPlayerTitle": "Teleportar o jogador selecionado para as coordenadas",

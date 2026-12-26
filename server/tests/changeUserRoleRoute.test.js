@@ -201,3 +201,52 @@ describe("PATCH /api/auth/users/:id/role — capability gate", () => {
     );
   });
 });
+
+describe("POST /api/auth/users with a roleId", () => {
+  const HELPER_ROLE = { id: "role-helper", name: "helper", capabilities: ["users.manage"] };
+  const GUEST_ROLE = { id: "role-guest", name: "guest", capabilities: [] };
+
+  beforeEach(() => {
+    resetWith({
+      roles: [ADMIN_ROLE, TECHNICIAN_ROLE, MODERATOR_ROLE, HELPER_ROLE, GUEST_ROLE],
+      users: [
+        { id: "u-admin", username: "owner", role: "admin", roleId: "role-admin" },
+        { id: "u-helper", username: "helper1", role: "helper", roleId: "role-helper" },
+      ],
+    });
+  });
+
+  async function post(body) {
+    const res = createResponse();
+    await runRoute(
+      "/users",
+      "post",
+      {
+        params: {},
+        body: { username: "newbie", password: "Role-test-pass-91", ...body },
+        user: { userId: "u-helper", role: "helper" },
+      },
+      res,
+    );
+    return res;
+  }
+  const created = () => db.data.users.find((u) => u.username === "newbie");
+
+  it("creates the account in the custom role", async () => {
+    const res = await post({ roleId: "role-guest" });
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(created()).toMatchObject({ role: "guest", roleId: "role-guest" });
+  });
+
+  it.each([
+    ["a role wider than the caller's", { roleId: "role-admin" }, 403, "ROLE_GRANT_EXCEEDS_CALLER_CAPABILITIES"],
+    ["an unknown role", { roleId: "role-nope" }, 404, "ROLE_NOT_FOUND"],
+    ["an empty roleId beside a valid role name", { roleId: "", role: "moderator" }, 404, "ROLE_NOT_FOUND"],
+    ["neither roleId nor role", {}, 400, "AUTH_INVALID_ROLE"],
+  ])("refuses %s and leaves no account", async (_label, body, status, code) => {
+    const res = await post(body);
+    expect(res.status).toHaveBeenCalledWith(status);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ code }));
+    expect(created()).toBeUndefined();
+  });
+});

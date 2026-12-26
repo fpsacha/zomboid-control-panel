@@ -146,6 +146,8 @@ describe('ServerManager status state', () => {
   it('classifies kill command outcomes without treating real errors as success', () => {
     expect(classifyProcessKillError({ killed: true })).toBe('timedOut');
     expect(classifyProcessKillError({ code: 'ESRCH', message: 'No such process' })).toBe('alreadyGone');
+    // taskkill on a French Windows: only its exit code can be read.
+    expect(classifyProcessKillError({ code: 128, message: 'Erreur : le processus "4" est introuvable.' })).toBe('alreadyGone');
     expect(classifyProcessKillError({ code: 'EACCES', message: 'Permission denied' })).toBe('failed');
   });
 

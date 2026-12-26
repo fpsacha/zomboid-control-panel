@@ -87,6 +87,17 @@ describe.skipIf(!isWindows)("Windows secret files keep only the panel's account,
     expect(fs.readFileSync(file, "utf8")).toBe("first\n");
   });
 
+  it("the HTTPS key and the copy of db.json an update makes", async () => {
+    const { loadOrCreateCerts, getCertPaths } = await import("../utils/certs.js");
+    loadOrCreateCerts(null, null);
+    expectOwnerOnly(getCertPaths().keyPath);
+    const { createUpdateDataBackup } = await import("../services/panelUpdateChecker.js");
+    const dbPath = path.join(scratch, "db.json");
+    execFileSync(icacls, [scratch, "/grant", "*S-1-1-0:(OI)(CI)(R)", "/Q"], { stdio: "ignore" });
+    fs.writeFileSync(dbPath, "{}");
+    expectOwnerOnly(createUpdateDataBackup({ dbPath }, "2026.12.5"));
+  });
+
   it("a *.secret file, written directly and through the staged replace", async () => {
     const { writeUiSecretFile, replaceUiSecretFiles, readUiSecretFile } = await import("../utils/uiSecretFile.js");
     writeUiSecretFile("discordBotToken", "token-value");
@@ -127,6 +138,7 @@ describe.skipIf(!isWindows)("Windows secret files keep only the panel's account,
     const legacy = fs.mkdtempSync(path.join(scratch, "legacy data "));
     fs.mkdirSync(path.join(legacy, "server-secrets"));
     fs.mkdirSync(path.join(legacy, "backups"));
+    fs.mkdirSync(path.join(legacy, "certs"));
     const files = [
       path.join(legacy, "db.json"),
       path.join(legacy, "reset-token.txt"),
@@ -134,6 +146,8 @@ describe.skipIf(!isWindows)("Windows secret files keep only the panel's account,
       path.join(legacy, "steamLoginSecure.secret"),
       path.join(legacy, "server-secrets", "abc.secret"),
       path.join(legacy, "backups", "db-2026-01-01.json"),
+      path.join(legacy, "db.json.pre-update-2026.12.4-1766600000000"),
+      path.join(legacy, "certs", "server.key"),
     ];
     for (const file of files) fs.writeFileSync(file, "old");
     await restrictExistingSecretFiles(legacy);

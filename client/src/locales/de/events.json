@@ -335,8 +335,6 @@
     "y": "y",
     "z": "z",
     "zTip": "Das Stockwerk, keine Höhe — 0 ist das Erdgeschoss, höhere Werte sind obere Stockwerke.",
-    "teleportSelf": "sich selbst teleportieren",
-    "teleportSelfTitle": "Teleportiere dich selbst (Admin muss im Spiel sein)",
     "teleportTarget": "{{target}} teleportieren",
     "targetFallback": "Ziel",
     "teleportPlayerTitle": "Teleportiert ausgewählten Spieler zu Koordinaten",

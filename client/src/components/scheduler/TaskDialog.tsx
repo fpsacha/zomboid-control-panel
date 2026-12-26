@@ -97,6 +97,12 @@ export function TaskDialog({
   const [cron, setCron] = useState(draft.cron)
   const [serverId, setServerId] = useState(draft.serverId)
   const [saving, setSaving] = useState(false)
+  // Set before the first request: the button is only disabled a render later.
+  const savingRef = useRef(false)
+  // The id of a task this dialog created and stayed open for (dstWarning):
+  // saving again changes it instead of creating a second one.
+  const [createdTaskId, setCreatedTaskId] = useState<number | null>(null)
+  const isUpdate = editingTask !== null || createdTaskId !== null
   const [showErrors, setShowErrors] = useState(false)
   // scheduler-time-audit follow-up: POST /tasks and PUT /tasks/:id return a
   // non-null dstWarning when the saved schedule is sub-hourly in a
@@ -196,6 +202,7 @@ export function TaskDialog({
   }
 
   const handleSave = async () => {
+    if (savingRef.current) return
     const firstError = (Object.keys(fieldIds) as FieldError[]).find((field) => errors[field])
     if (firstError) {
       setShowErrors(true)
@@ -205,6 +212,17 @@ export function TaskDialog({
       return
     }
 
+    savingRef.current = true
+    setSaving(true)
+    try {
+      await validateAndSave()
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
+  }
+
+  const validateAndSave = async () => {
     // Validate against the server's own validator (node-cron's real rules,
     // named weekdays and L/W/# included), not a local regex that drifts.
     try {
@@ -224,18 +242,20 @@ export function TaskDialog({
       // Pre-check unreachable: create/update's own validation decides.
     }
 
-    setSaving(true)
     try {
       const taskName = effectiveName.trim()
-      let result: { dstWarning?: string | null } | undefined
+      let result: { task?: { id?: number }; dstWarning?: string | null } | undefined
       if (editingTask) {
         result = await schedulerApi.updateTask(editingTask.id, taskName, cronToUse, commandToUse, !!editingTask.enabled, serverId || undefined)
+      } else if (createdTaskId !== null) {
+        result = await schedulerApi.updateTask(createdTaskId, taskName, cronToUse, commandToUse, true, serverId || undefined)
       } else {
         result = await schedulerApi.createTask(taskName, cronToUse, commandToUse, serverId || undefined)
+        if (typeof result?.task?.id === 'number') setCreatedTaskId(result.task.id)
       }
       toast({
         title: t('toasts.successTitle'),
-        description: editingTask ? t('toasts.taskUpdated') : t('toasts.taskCreated'),
+        description: isUpdate ? t('toasts.taskUpdated') : t('toasts.taskCreated'),
         variant: 'success' as const,
       })
       onSaved()
@@ -249,11 +269,9 @@ export function TaskDialog({
     } catch (error) {
       toast({
         title: t('toasts.errorTitle'),
-        description: getUserErrorMessage(error, editingTask ? t('toasts.taskUpdateFailedFallback') : t('toasts.taskCreateFailedFallback')),
+        description: getUserErrorMessage(error, isUpdate ? t('toasts.taskUpdateFailedFallback') : t('toasts.taskCreateFailedFallback')),
         variant: 'destructive',
       })
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -628,7 +646,7 @@ export function TaskDialog({
           ) : (
             <Button onClick={() => { void handleSave() }} disabled={saving}>
               {saving && <Loader2 className="animate-spin" aria-hidden="true" />}
-              {editingTask ? t('dialog.saveChanges') : t('dialog.createTaskButton')}
+              {isUpdate ? t('dialog.saveChanges') : t('dialog.createTaskButton')}
             </Button>
           )}
         </DialogFooter>

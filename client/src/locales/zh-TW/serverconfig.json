@@ -303,6 +303,10 @@
     "description": "將當前檔案替換為「{{filename}}」？即時設定中未儲存的變更將會遺失。",
     "confirmLabel": "恢復"
   },
+  "refreshConfirm": {
+    "title": "重新載入檔案並放棄您的變更？",
+    "description": "重新整理會從磁碟重新讀取所有檔案，此頁面上未儲存的變更將會遺失。"
+  },
   "switchEditorConfirm": {
     "rawTitle": "放棄未儲存的原始編輯？",
     "rawDescription": "原始編輯器中有未儲存的變更。繼續將放棄這些變更，並從磁碟重新載入檔案。",

@@ -197,6 +197,15 @@ describe("redact -> rehydrate round trip (simulates a full restart)", () => {
     expect(rehydrated.servers[0].rconPassword).toBe("survives-a-restart");
   });
 
+  // The game keeps a leading space of RCONPassword and trims the line's end.
+  it("keeps a leading space, and trims only the end like the game does", () => {
+    redactRconSecretsForWrite({ servers: [{ id: "srv-1", rconPassword: " abc" }], settings: {} });
+    expect(rehydrateRconSecrets({ servers: [{ id: "srv-1" }] }).servers[0].rconPassword).toBe(" abc");
+
+    fs.writeFileSync(path.join(tmpDir, "server-secrets", "srv-1.secret"), " abc \r\n");
+    expect(rehydrateRconSecrets({ servers: [{ id: "srv-1" }] }).servers[0].rconPassword).toBe(" abc");
+  });
+
   // bughunt-2026-08-31-c: the scenario the two "clearing to ''" tests above
   // exist to prevent, run end to end the way an operator would actually hit
   // it -- set a password, restart (persists it), clear it, restart again.

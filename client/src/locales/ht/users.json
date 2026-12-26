@@ -67,7 +67,6 @@
   "toasts": {
     "userCreatedTitle": "Kont kreye",
     "userCreatedDescription": "{{username}} ka konekte kounye a kòm \"{{role}}\".",
-    "userCreatedRoleAssignFailedDescription": "{{username}} te kreye kòm \"moderator\", men bay wòl \"{{role}}\" echwe: {{reason}}. Chanje l nan Wòl ak Otorizasyon.",
     "userDeletedTitle": "Kont retire",
     "userDeletedDescription": "{{username}} pa ka konekte ankò.",
     "actionFailedTitle": "Aksyon echwe",

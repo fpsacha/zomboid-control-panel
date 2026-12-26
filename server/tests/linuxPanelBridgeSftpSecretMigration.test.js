@@ -86,6 +86,22 @@ describe("panelBridgeSftpPassword — migrates out of db.json on the very first 
   });
 });
 
+describe("panelBridgeSftpPassword — clearing it", () => {
+  it("removes the secret file, so a cleared password doesn't come back after a restart", async () => {
+    await getDb();
+    await setSetting("panelBridgeSftpPassword", FAKE_PASSWORD);
+    await commitNow();
+    expect(readUiSecretFile("panelBridgeSftpPassword")).toBe(FAKE_PASSWORD);
+
+    await setSetting("panelBridgeSftpPassword", "");
+    await commitNow();
+
+    expect(fs.existsSync(secretFilePath("panelBridgeSftpPassword"))).toBe(false);
+    const rehydrated = rehydratePanelBridgeSftpPassword({ settings: {} }, console);
+    expect(rehydrated.settings.panelBridgeSftpPassword).toBeUndefined();
+  });
+});
+
 describe("ASK 1 -- the backup win, measured (not deduced)", () => {
   it("a real backup taken AFTER the fix does not contain the plaintext password anywhere in the file", async () => {
     await getDb();

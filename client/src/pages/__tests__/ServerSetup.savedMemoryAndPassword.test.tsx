@@ -171,6 +171,33 @@ describe("ServerSetup -- memory step", () => {
     expect(screen.getByLabelText(enServerSetup.common.maxRamAria)).toHaveValue(12);
   });
 
+  it("typing a maximum of 16 leaves the minimum at 6", async () => {
+    host.settings = {
+      steamcmdPath: "D:\\steamcmd\\steamcmd.exe",
+      serverPath: "D:\\Servers\\PZ",
+      serverName: "servertest",
+      minMemory: 6,
+      maxMemory: 12,
+    };
+    await openMemoryStep();
+    const min = screen.getByLabelText(enServerSetup.common.minRamAria);
+    const max = screen.getByLabelText(enServerSetup.common.maxRamAria);
+    await waitFor(() => expect(min).toHaveValue(6));
+
+    fireEvent.focus(max);
+    fireEvent.change(max, { target: { value: "1" } });
+    fireEvent.change(max, { target: { value: "16" } });
+    fireEvent.blur(max);
+    expect(max).toHaveValue(16);
+    expect(min).toHaveValue(6);
+
+    // Left below the minimum, the maximum still wins.
+    fireEvent.focus(max);
+    fireEvent.change(max, { target: { value: "4" } });
+    fireEvent.blur(max);
+    await waitFor(() => expect(min).toHaveValue(4));
+  });
+
   it("proposes a 12-character letters-and-digits RCON password", async () => {
     host.settings = {
       steamcmdPath: "D:\\steamcmd\\steamcmd.exe",

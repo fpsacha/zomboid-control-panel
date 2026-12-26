@@ -89,8 +89,11 @@ export function classifyProcessKillError(error) {
   if (error?.killed) return "timedOut";
 
   const message = `${error?.message || ""} ${error?.stderr || ""}`.toLowerCase();
+  // 128: taskkill's own exit code for a process that isn't there, whose
+  // message is in the language of Windows.
   if (
     error?.code === "ESRCH" ||
+    error?.code === 128 ||
     /no such process|not found|no matching process|no instances|not running/.test(
       message,
     ) ||
@@ -1367,6 +1370,9 @@ export class ServerManager {
     this.lifecycleProvider = "direct";
     this._serverRecord = null;
     this.configLoaded = false;
+    // Read again on the next status: the Dashboard's address and Join link
+    // kept the previous server's port until the panel restarted.
+    this.gamePort = null;
     await this.loadConfig(serverId);
     // Switching the active server used to carry the previous server's start
     // time straight over: getServerStatus() only re-derived it when it was
@@ -2849,9 +2855,9 @@ export class ServerManager {
         this._recordLaunchTime();
 
         const crash = await this._waitForImmediateCrash(launchLogPath);
-        if (crash) {
+        if (crash) this.serverProcess = null;
+        if (crash && !(await this._launcherHandedOff(crash))) {
           this.isRunning = false;
-          this.serverProcess = null;
           throw new Error(
             `Server process exited immediately after starting (code=${crash.exitCode}, signal=${crash.signal || "none"}) — startup failed.${crash.tail ? `\n${crash.tail}` : ""}`,
           );
@@ -2860,7 +2866,7 @@ export class ServerManager {
         this._attachExitTracking();
         await logServerEvent("server_start", "Server started via manager");
         log.info("Server start command executed");
-        this._writePidFile(this.serverProcess.pid);
+        if (this.serverProcess) this._writePidFile(this.serverProcess.pid);
         notifyServerLaunched(this._serverRecord, launchSeq);
 
         return withScriptWarnings(
@@ -2988,9 +2994,9 @@ export class ServerManager {
       // racing a manual click) that would otherwise slip through before OS
       // process-detection catches up.
       const crash = await this._waitForImmediateCrash(launchLogPath);
-      if (crash) {
+      if (crash) this.serverProcess = null;
+      if (crash && !(await this._launcherHandedOff(crash))) {
         this.isRunning = false;
-        this.serverProcess = null;
         throw new Error(
           `Server process exited immediately after starting (code=${crash.exitCode}, signal=${crash.signal || "none"}) — startup failed.${crash.tail ? `\n${crash.tail}` : ""}`,
         );
@@ -2999,7 +3005,7 @@ export class ServerManager {
       this._attachExitTracking();
       await logServerEvent("server_start", "Server started via manager");
       log.info("Server start command executed");
-      this._writePidFile(this.serverProcess.pid);
+      if (this.serverProcess) this._writePidFile(this.serverProcess.pid);
       notifyServerLaunched(this._serverRecord, launchSeq);
 
       return withScriptWarnings(
@@ -3106,6 +3112,18 @@ export class ServerManager {
     proc.once("exit", (exitCode, signal) => {
       this.lastExitInfo = { exitCode, signal, at: new Date().toISOString() };
     });
+  }
+
+  // A launcher that hands the server to screen, tmux or `start` and ends with
+  // exit code 0 is no crash when the server is there. A failed scan is no proof.
+  async _launcherHandedOff(crash) {
+    if (crash.exitCode !== 0 || crash.signal) return false;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const details = await this.getServerProcessDetails();
+      if (details.running && !details.scanFailed) return true;
+      await this.sleep(1000);
+    }
+    return false;
   }
 
   // Force-stops the process/container this instance tracks. Graceful
@@ -3330,6 +3348,7 @@ export class ServerManager {
   // launch moment is the best-known start time -- for the first PID that
   // check finds, and no other (see resolveStartTime()).
   _recordLaunchTime() {
+    this.gamePort = null; // a changed port takes effect with this launch
     this._forgetStartTime();
     this.startTime = new Date();
   }
@@ -3985,9 +4004,17 @@ export class ServerManager {
   }
 
   async loadGamePort() {
+    const record = this._serverRecord;
     try {
       const config = await this.getServerConfig();
-      if (config && config.DefaultPort) {
+      // Switched meanwhile: this is the previous server's port.
+      if (this._serverRecord !== record) return;
+      // The panel's own script passes any other port than the default itself
+      // (-port), over the .ini's.
+      const ownPort = Number(record?.serverPort);
+      if (this.launchMode === "managed" && ownPort && ownPort !== DEFAULT_GAME_PORT) {
+        this.gamePort = ownPort;
+      } else if (config && config.DefaultPort) {
         this.gamePort = parseInt(config.DefaultPort, 10);
       }
     } catch (e) {

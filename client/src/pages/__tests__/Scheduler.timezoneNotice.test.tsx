@@ -157,6 +157,39 @@ describe('Scheduler.tsx: timezone settings card (always visible)', () => {
     )
   })
 
+  it('stays empty when the operator clears it, and reads the tasks again after a save', async () => {
+    await baseMocks()
+    getStatus.mockResolvedValue({
+      activeTasks: 0,
+      autoRestartEnabled: false,
+      modUpdateRestartPending: false,
+      timezone: 'UTC',
+      configuredTimezone: 'UTC',
+      timezoneFallback: null,
+    })
+    setTimezone.mockResolvedValue({
+      success: true,
+      timezone: 'Asia/Tokyo',
+      configuredTimezone: 'Asia/Tokyo',
+      timezoneFallback: null,
+    })
+
+    renderScheduler()
+
+    const input = await screen.findByLabelText('IANA timezone name')
+    await waitFor(() => expect(input).toHaveValue('UTC'))
+    fireEvent.change(input, { target: { value: '' } })
+    expect(input).toHaveValue('')
+
+    fireEvent.change(input, { target: { value: 'Asia/Tokyo' } })
+    const saveButton = screen.getByRole('button', { name: 'Save' })
+    await waitFor(() => expect(saveButton).not.toBeDisabled())
+    const readsBefore = getTasks.mock.calls.length
+    fireEvent.click(saveButton)
+    // The next runs of the tasks on screen are the old zone's otherwise.
+    await waitFor(() => expect(getTasks.mock.calls.length).toBeGreaterThan(readsBefore))
+  })
+
   it('a failed save shows an error toast, not a silent no-op', async () => {
     await baseMocks()
     getStatus.mockResolvedValue({

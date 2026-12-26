@@ -335,8 +335,6 @@
     "y": "y",
     "z": "z",
     "zTip": "The building floor, not a height — 0 is ground level, higher is an upper floor.",
-    "teleportSelf": "teleport self",
-    "teleportSelfTitle": "Teleport yourself (admin must be in-game)",
     "teleportTarget": "teleport {{target}}",
     "targetFallback": "target",
     "teleportPlayerTitle": "Teleport selected player to coordinates",

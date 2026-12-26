@@ -172,6 +172,13 @@ function useIsLg(): boolean {
   return isLg
 }
 
+// Dismissing the game-update banner is remembered per pair of builds.
+function updateDismissedKey(update: UpdateStatus | null): string | null {
+  return update?.installed && update.latest
+    ? `updateBannerDismissed:${update.installed.buildId}->${update.latest.buildId}`
+    : null
+}
+
 interface LayoutProps {
   children: React.ReactNode
 }
@@ -587,6 +594,9 @@ export default function Layout({ children }: LayoutProps) {
       // The count is the previous server's until its roster arrives.
       setPlayerCount(0)
       setPlayerCountKnown(false)
+      // The game update found was the previous server's too; the panel checks
+      // the new one and announces its own.
+      setUpdateInfo(null)
       try {
         const data = await serversApi.getAll()
         setServers(data.servers || [])
@@ -614,9 +624,7 @@ export default function Layout({ children }: LayoutProps) {
     const handleUpdateAvailable = (data: UpdateStatus) => {
       setUpdateInfo(data)
       // Show banner again when a different update is detected
-      const dismissedKey = data?.installed && data?.latest
-        ? `updateBannerDismissed:${data.installed.buildId}->${data.latest.buildId}`
-        : null
+      const dismissedKey = updateDismissedKey(data)
       setUpdateDismissed(!!dismissedKey && readStored(dismissedKey) === 'true')
     }
 
@@ -631,10 +639,10 @@ export default function Layout({ children }: LayoutProps) {
     socket.on('server:updateAvailable', handleUpdateAvailable)
     socket.on('server:updateCheck', handleUpdateCheck)
 
-    // Check for updates on mount
+    // Check for updates on mount: same banner, so the same dismissal applies
     updateApi.getStatus().then(status => {
       if (status.updateAvailable?.updateAvailable) {
-        setUpdateInfo(status.updateAvailable)
+        handleUpdateAvailable(status.updateAvailable)
       }
     }).catch(() => {})
 
@@ -1305,8 +1313,10 @@ export default function Layout({ children }: LayoutProps) {
       </TooltipProvider>
       </aside>
 
-      {/* Main Content */}
-      <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto pt-16 focus:outline-none lg:pt-0">
+      {/* Main Content. relative: sr-only text is absolutely positioned; without
+          it that text is not clipped here and the document itself grows a
+          scrollbar that moves the whole panel out of view (#366). */}
+      <main id="main-content" tabIndex={-1} className="relative flex-1 overflow-auto pt-16 focus:outline-none lg:pt-0">
         <div className={cn('mx-auto p-4 lg:p-8', mainWidth)}>
           <SystemHealthBanner />
           <PlainHttpBanner />
@@ -1348,9 +1358,7 @@ export default function Layout({ children }: LayoutProps) {
                   className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
                   onClick={() => {
                     setUpdateDismissed(true)
-                    const key = updateInfo && updateInfo.installed && updateInfo.latest
-                      ? `updateBannerDismissed:${updateInfo.installed.buildId}->${updateInfo.latest.buildId}`
-                      : null
+                    const key = updateDismissedKey(updateInfo)
                     if (key) writeStored(key, 'true')
                   }}
                 >

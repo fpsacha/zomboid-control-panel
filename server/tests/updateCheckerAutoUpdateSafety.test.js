@@ -1,35 +1,35 @@
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import fs from "fs";
+import os from "os";
+import path from "path";
 
 // Several runs below get past the stop and reach the SteamCMD step, where
-// they end on STEAMCMD_NOT_FOUND. Review finding (2026-10-02): with
-// /opt/steamcmd and /opt/pzserver here, a developer machine that HAS
-// SteamCMD there would have run a real `app_update 380870 validate`
-// against what may be a real install. The paths are now ones that can't
-// exist, and spawn() refuses outright, so no test here can start SteamCMD.
+// they end on the mocked spawn() refusing outright, so no test here can start
+// SteamCMD. The program is an empty file in a temp folder: a missing one is
+// refused before the server is stopped. The install folder can't exist
+// (review finding 2026-10-02: /opt/pzserver might be a real install).
 const { missingDirs, spawnMock } = vi.hoisted(() => {
   const unique = `zcp-autoupdate-safety-${process.pid}-${Date.now()}`;
   return {
     missingDirs: {
-      steamcmd: `/nonexistent/${unique}/steamcmd`,
+      steamcmd: "",
       install: `/nonexistent/${unique}/pzserver`,
     },
     spawnMock: {
       fn: () => {
         throw new Error("updateCheckerAutoUpdateSafety: a test reached spawn() -- SteamCMD must never run here");
       },
-      calls: 0,
     },
   };
 });
+missingDirs.steamcmd = fs.mkdtempSync(path.join(os.tmpdir(), "zcp-autoupdate-safety-"));
+for (const name of ["steamcmd.exe", "steamcmd.sh"]) fs.writeFileSync(path.join(missingDirs.steamcmd, name), "");
 
 vi.mock("child_process", async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,
-    spawn: (...args) => {
-      spawnMock.calls += 1;
-      return spawnMock.fn(...args);
-    },
+    spawn: (...args) => spawnMock.fn(...args),
   };
 });
 
@@ -47,9 +47,7 @@ vi.mock("../database/init.js", () => ({
 }));
 
 afterAll(() => {
-  // spawn() above throws, so a run that reached it fails its own test; this
-  // says so even for one that expected a failure anyway.
-  expect(spawnMock.calls).toBe(0);
+  fs.rmSync(missingDirs.steamcmd, { recursive: true, force: true });
 });
 
 vi.mock("../services/managedContainer.js", () => ({
@@ -136,13 +134,12 @@ describe("UpdateChecker.runAutoUpdate fails closed when process detection can't 
     const { checker } = buildChecker({ getServerProcessDetails });
     checker.sleep = vi.fn(async () => {});
 
-    // Past the stop wait, the run reaches the SteamCMD step and stops there:
-    // the mocked SteamCMD path can't exist.
+    // Past the stop wait, the run reaches the SteamCMD step and stops there.
     await expect(
       checker.runAutoUpdate({ installed: { branch: "stable" } }),
-    ).rejects.toThrow(/steamcmd not found/i);
+    ).rejects.toThrow(/a test reached spawn/);
     expect(getServerProcessDetails).toHaveBeenCalledTimes(10);
-    expect((await checker.getStatus()).lastAutoUpdateResult.reason).toBe("STEAMCMD_NOT_FOUND");
+    expect((await checker.getStatus()).lastAutoUpdateResult.reason).toBe("UNKNOWN");
   });
 
   it("counts the server stopped once its own PID is gone, next to a process the panel can't read", async () => {
@@ -157,7 +154,7 @@ describe("UpdateChecker.runAutoUpdate fails closed when process detection can't 
 
     await expect(
       checker.runAutoUpdate({ installed: { branch: "stable" } }),
-    ).rejects.toThrow(/steamcmd not found/i);
+    ).rejects.toThrow(/a test reached spawn/);
     expect(getServerProcessDetails).toHaveBeenCalledTimes(2);
   });
 
@@ -178,10 +175,10 @@ describe("UpdateChecker.runAutoUpdate fails closed when process detection can't 
     }));
     checker.sleep = vi.fn(async () => {});
 
-    // Past the stop: the SteamCMD step, where the mocked path can't exist.
+    // Past the stop: the SteamCMD step.
     await expect(
       checker.runAutoUpdate({ installed: { branch: "stable" } }),
-    ).rejects.toThrow(/steamcmd not found/i);
+    ).rejects.toThrow(/a test reached spawn/);
     expect(serverManager.checkStoppedEvidence).toHaveBeenCalledWith({ serverId: "server-1" });
     expect(serverManager.startServer).toHaveBeenCalledTimes(1);
   });
@@ -292,7 +289,7 @@ describe("UpdateChecker persists lastAutoUpdateResult so it survives past the li
     const { checker, rconService } = buildChecker({
       // First call: confirmed running (enters the stop sequence). Second
       // call (inside the "wait for stop" loop): confirmed stopped, so the
-      // run proceeds to the natural STEAMCMD_NOT_FOUND failure below
+      // run proceeds to the refused SteamCMD spawn below
       // instead of looping for the real 5-minute stop-wait deadline.
       getServerProcessDetails: vi.fn(async () => {
         call += 1;
@@ -312,7 +309,7 @@ describe("UpdateChecker persists lastAutoUpdateResult so it survives past the li
 
     await expect(
       checker.runAutoUpdate({ installed: { branch: "stable" } }),
-    ).rejects.toThrow(/steamcmd not found/i);
+    ).rejects.toThrow(/a test reached spawn/);
 
     expect(rconService.serverMessage).toHaveBeenCalledWith(
       expect.stringMatching(/restarting now/i),
@@ -328,10 +325,7 @@ describe("UpdateChecker persists lastAutoUpdateResult so it survives past the li
     const { checker, rconService } = buildChecker({
       // First call: confirmed running (enters the stop sequence). Second
       // call (inside the "wait for stop" loop): confirmed stopped, so the
-      // run proceeds past save+quit to the STEAMCMD_NOT_FOUND failure
-      // below -- steamcmdPath is mocked to a path that doesn't exist on
-      // this test runner, so this reaches a real, natural failure point
-      // without needing to mock child_process.
+      // run proceeds past save+quit to the refused SteamCMD spawn below.
       getServerProcessDetails: vi.fn(async () => {
         call += 1;
         return { running: call === 1, scanFailed: false };
@@ -345,9 +339,9 @@ describe("UpdateChecker persists lastAutoUpdateResult so it survives past the li
 
     await expect(
       checker.runAutoUpdate({ installed: { branch: "stable" } }),
-    ).rejects.toThrow(/steamcmd not found/i);
+    ).rejects.toThrow(/a test reached spawn/);
 
-    // The failure came from STEAMCMD_NOT_FOUND, well past the announcement
+    // The failure came from the SteamCMD spawn, well past the announcement
     // -- proof the thrown announcement error was swallowed (best-effort)
     // rather than aborting the update on its own.
     expect(rconService.save).toHaveBeenCalled();
@@ -377,17 +371,15 @@ describe("UpdateChecker persists lastAutoUpdateResult so it survives past the li
       }),
       startServer: vi.fn(async () => ({ success: true })),
     });
-    // steamcmdPath resolves to /opt/steamcmd, whose steamcmd.sh/steamcmd
-    // binaries won't exist in a test sandbox -- that's fine, it's still a
-    // failure reached AFTER the server was confirmed stopped, which is
+    // The mocked spawn() throws: a failure reached AFTER the server was confirmed stopped, which is
     // exactly the phase this test targets.
 
-    await expect(checker.runAutoUpdate({ installed: { branch: "stable" } })).rejects.toThrow(/steamcmd not found/i);
+    await expect(checker.runAutoUpdate({ installed: { branch: "stable" } })).rejects.toThrow(/a test reached spawn/);
 
     const status = await checker.getStatus();
     expect(status.lastAutoUpdateResult).toMatchObject({
       status: "failed",
-      reason: "STEAMCMD_NOT_FOUND",
+      reason: "UNKNOWN",
       phase: "updating",
       serverUp: true, // corrected by the finally block's successful restart
     });

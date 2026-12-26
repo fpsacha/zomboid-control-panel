@@ -5,8 +5,9 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmProvider } from '@/contexts/ConfirmContext'
 import Events from '../Events'
 import { playersApi, panelBridgeApi, serversApi, rconApi } from '@/lib/api'
+import enEvents from '@/locales/en/events.json'
 
-// Time speed, both teleports and vehicle spawn send a raw RCON command
+// Time speed, teleport and vehicle spawn send a raw RCON command
 // through POST /rcon/execute (requirePermission('rcon.execute')). The
 // default Moderator holds server.world_events but not rcon.execute: the
 // buttons were enabled and every click ended in a 403 toast.
@@ -51,6 +52,8 @@ class StubResizeObserver {
   disconnect() {}
 }
 ;(globalThis as unknown as { ResizeObserver: typeof StubResizeObserver }).ResizeObserver = StubResizeObserver
+// jsdom has no layout; the player list scrolls its options into view.
+Element.prototype.scrollIntoView = () => {}
 
 beforeEach(() => {
   vi.mocked(playersApi.getPlayers).mockResolvedValue({ players: [{ name: 'Kate' }, { name: 'Bob' }] } as never)
@@ -75,6 +78,13 @@ afterEach(() => {
   role.capabilities = null
 })
 
+// "Teleport Kate" needs a chosen player: without one it is disabled anyway.
+async function pickKate() {
+  fireEvent.click(screen.getByText(enEvents.statusBar.specific))
+  fireEvent.keyDown(await screen.findByLabelText(enEvents.statusBar.selectPlayerAria), { key: 'Enter' })
+  fireEvent.click(await screen.findByRole('option', { name: /Kate/ }))
+}
+
 function renderAt(section: string) {
   return render(
     <MemoryRouter initialEntries={[`/events?section=${section}`]}>
@@ -98,7 +108,8 @@ describe('Events.tsx: RCON-backed actions follow rcon.execute', () => {
     fireEvent.change(await screen.findByLabelText('Teleport X coordinate'), { target: { value: '10000' } })
     fireEvent.change(screen.getByLabelText('Teleport Y coordinate'), { target: { value: '11000' } })
     fireEvent.change(screen.getByLabelText('Teleport Z level'), { target: { value: '0' } })
-    expect(screen.getByRole('button', { name: /teleport self/i })).toBeEnabled()
+    await pickKate()
+    expect(screen.getByRole('button', { name: /teleport Kate/i })).toBeEnabled()
     cleanup()
 
     renderAt('vehicles')
@@ -119,7 +130,8 @@ describe('Events.tsx: RCON-backed actions follow rcon.execute', () => {
     fireEvent.change(await screen.findByLabelText('Teleport X coordinate'), { target: { value: '10000' } })
     fireEvent.change(screen.getByLabelText('Teleport Y coordinate'), { target: { value: '11000' } })
     fireEvent.change(screen.getByLabelText('Teleport Z level'), { target: { value: '0' } })
-    expect(screen.getByRole('button', { name: /teleport self/i })).toBeDisabled()
+    await pickKate()
+    expect(screen.getByRole('button', { name: /teleport Kate/i })).toBeDisabled()
     cleanup()
 
     renderAt('vehicles')

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { panelBridgeApi, serverApi } from '@/lib/api'
@@ -79,6 +79,32 @@ describe('BridgeBlockedPrompt', () => {
     renderPrompt()
     expect(await screen.findByTestId('bridge-blocked-strip')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  // Every server start clears the console log the refusal is read from, so
+  // the status reads "not blocked" for a while on each restart.
+  it('stays quiet after "Not now" through a restart, until the server switched to the Workshop', async () => {
+    getDelivery.mockResolvedValue(blocked)
+    renderPrompt()
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getByText(en.looseRefused.notNow, { selector: 'button' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    const report = async (status: typeof blocked) => {
+      getDelivery.mockClear().mockResolvedValue(status)
+      await act(async () => { handlers.get('server:status')?.() })
+      await waitFor(() => expect(getDelivery).toHaveBeenCalled())
+    }
+    await report(makeLocalStatus({ live: null }))
+    await waitFor(() => expect(screen.queryByTestId('bridge-blocked-strip')).toBeNull())
+    await report(blocked)
+    expect(await screen.findByTestId('bridge-blocked-strip')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    await report(makeWorkshopStatus())
+    await waitFor(() => expect(screen.queryByTestId('bridge-blocked-strip')).toBeNull())
+    await report(blocked)
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
   it('stays away when nothing is blocked, the switch is not possible, or the role cannot make it', async () => {

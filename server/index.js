@@ -61,6 +61,8 @@ import {
 } from "./database/init.js";
 import { RconService } from "./services/rcon.js";
 import { findOtherRunningServers, ServerManager } from "./services/serverManager.js";
+import { createStartExitWatch } from "./utils/startExitWatch.js";
+import { createListenAttempt } from "./utils/listenRetry.js";
 import { DockerClient } from "./services/dockerClient.js";
 import { readConfiguredMaxPlayers } from "./services/serverCapacity.js";
 import {
@@ -114,6 +116,7 @@ import { escapeLogText } from "./utils/logText.js";
 import { isExtensionOrigin, normalizeExtensionOrigin } from "./utils/extensionOrigin.js";
 import { ErrorCode } from "./utils/errorCodes.js";
 import { bridgeStatusTime } from "./utils/modStoragePath.js";
+import { inOtherServersData, savedBridgePathFor, sftpBridgeBelongsTo } from "./utils/bridgeOwner.js";
 import { getSftpCachePath } from "./services/panelBridgeSftp.js";
 import { reconcileBridge } from "./services/bridgeDelivery.js";
 import { prepareResetTokenChecks } from "./utils/resetTokenStrength.js";
@@ -130,6 +133,7 @@ import { shouldAutoOpenBrowser } from "./utils/browserLaunch.js";
 import {
   isLinuxPanelSupervisor,
   isOrchestratedProcess,
+  isPm2Process,
   isWindowsPanelSupervisor,
 } from "./utils/restartSupervisor.js";
 import {
@@ -365,6 +369,7 @@ export { gracefulShutdown };
 import serverRoutes, {
   isFirstBootMissingAdminPassword,
   refreshLaunchTargetForLaunch,
+  sharedGameFolderRefusal,
 } from "./routes/server.js";
 import discoveryRoutes from "./routes/discovery.js";
 import serversRoutes, { readServerStatuses } from "./routes/servers.js";
@@ -1201,6 +1206,13 @@ app.put(FILES_TEXT_SAVE_ROUTE, (req, _res, next) => {
   req.deferLargeJsonBody = true;
   next();
 });
+// Same for a chunk deletion: the 100,000 chunks it allows are about 8 MB of
+// JSON, and 1mb refused a selection of about 13,000.
+const CHUNK_DELETE_ROUTE = "/api/chunks/delete-chunks";
+app.post(CHUNK_DELETE_ROUTE, (req, _res, next) => {
+  req.deferLargeJsonBody = true;
+  next();
+});
 
 // Body parser with explicit size limit
 // SECURITY: mounted where apiLimiter is, not on every path: no route outside
@@ -1389,6 +1401,10 @@ const filesTextSaveJsonParser = express.json({ limit: "6mb" });
 app.put(FILES_TEXT_SAVE_ROUTE, (req, res, next) =>
   req.deferLargeJsonBody ? filesTextSaveJsonParser(req, res, next) : next(),
 );
+const chunkDeleteJsonParser = express.json({ limit: "12mb", inflate: false });
+app.post(CHUNK_DELETE_ROUTE, (req, res, next) =>
+  req.deferLargeJsonBody ? chunkDeleteJsonParser(req, res, next) : next(),
+);
 
 // Per-item collection mutations are cheap to the panel, but each one writes
 // to Steam. Do not share their bucket with cookie extraction: a normal sync
@@ -1526,7 +1542,14 @@ async function findPanelBridgePath() {
   // and whitespace replaced (utils/bridgeFolderName.js), not after the name as typed.
   const bridgeFolder = bridgeFolderName(serverName);
 
-  const savedPath = (await getAllSettings())?.panelBridge?.bridgePath;
+  const allServers = await getServers();
+  const saved = (await getAllSettings())?.panelBridge;
+  const savedPath = savedBridgePathFor(saved, activeServer, allServers);
+  if (saved?.bridgePath && !savedPath) {
+    log.info(
+      `The saved bridge folder ${saved.bridgePath} is not known to belong to "${activeServer.name}"; looking for this server's own`,
+    );
+  }
 
   // Build list of possible paths - PZ Lua mod writes to Lua/panelbridge/
   const possiblePaths = [];
@@ -1562,8 +1585,10 @@ async function findPanelBridgePath() {
     const parentContents = safeReadDir(parentDir);
     for (const item of parentContents) {
       if (item.startsWith("Server_files") || item.match(/Server.*files/i)) {
+        const p = path.join(parentDir, item, "Lua", "panelbridge", bridgeFolder);
+        if (inOtherServersData(p, activeServer, allServers)) continue;
         possiblePaths.push({
-          p: path.join(parentDir, item, "Lua", "panelbridge", bridgeFolder),
+          p,
           source: `${item}/Lua`,
           priority: 2,
         });
@@ -1640,7 +1665,17 @@ export async function tryStartPanelBridge(trigger = "unknown") {
   }
 
   const settings = await getAllSettings();
-  if (settings?.panelBridgeSftpEnabled) {
+  let useSftp = Boolean(settings?.panelBridgeSftpEnabled);
+  if (useSftp) {
+    const activeServer = await getActiveServer();
+    if (activeServer && !sftpBridgeBelongsTo(settings, activeServer, await getServers())) {
+      useSftp = false;
+      log.info(
+        `The saved SFTP bridge is not known to belong to "${activeServer.name}" and is not used for it. If it does, save the SFTP settings again while this server is active.`,
+      );
+    }
+  }
+  if (useSftp) {
     try {
       const sftpConfig = {
         host: settings.panelBridgeSftpHost,
@@ -1719,6 +1754,10 @@ async function resyncPanelBridgeForActiveServer(trigger = "active-server-changed
   if (panelBridge.isRunning) {
     panelBridge.stop();
   }
+  // stop() leaves the SFTP connection and the folder of the previous server
+  // in place; POST /start would then run the bridge on it.
+  await panelBridge.stopSftp();
+  panelBridge.bridgePath = null;
   return tryStartPanelBridge(trigger);
 }
 
@@ -1920,7 +1959,11 @@ app.set("clearCorsBlockedOrigins", clearCorsBlockedOrigins);
 app.set("checkServerStatusNow", checkServerStatusNow);
 
 // Initialize update checker (needs io for socket events)
-const updateChecker = new UpdateChecker(io, { rconService, serverManager });
+const updateChecker = new UpdateChecker(io, {
+  rconService,
+  serverManager,
+  gameFolderRefusal: sharedGameFolderRefusal,
+});
 app.set("updateChecker", updateChecker);
 
 // Initialize panel self-update checker
@@ -2203,6 +2246,25 @@ app.post("/api/panel/restart", requireRole("admin"), async (req, res) => {
   const checker = req.app.get("panelUpdateChecker");
   const isPackaged = typeof process.pkg !== "undefined";
   const isWindows = process.platform === "win32";
+
+  // Run from source (Start.bat, npm start, npm run dev), nothing starts the
+  // panel again, and a copy it started itself would run on hidden behind that
+  // window. Refuse rather than stop it for good.
+  if (
+    !isPackaged &&
+    !isOrchestratedProcess({ existsSync: (target) => fs.existsSync(target) }) &&
+    !isLinuxPanelSupervisor() &&
+    !isWindowsPanelSupervisor() &&
+    !isPm2Process()
+  ) {
+    log.warn("Restart refused: the panel runs from source and nothing would start it again");
+    return res.status(409).json({
+      error:
+        "The panel runs from source, so nothing would start it again. Stop it and start it again where you started it.",
+      code: ErrorCode.PANEL_RESTART_NOT_SUPERVISED,
+    });
+  }
+
   const staged =
     checker && typeof checker.getStagedUpdate === "function"
       ? checker.getStagedUpdate()
@@ -2290,8 +2352,12 @@ app.post("/api/panel/restart", requireRole("admin"), async (req, res) => {
         // with anyone online. Stop the bridge before exiting so the session
         // actually closes first.
         if (panelBridge?.isRunning) panelBridge.stop();
-        // Exit code 75 tells Start.bat to apply the marker and relaunch.
-        setTimeout(() => process.exit(75), 500);
+        // Exit code 75 tells Start.bat to apply the marker and relaunch. The
+        // sessions stop() just closed are still waiting for their write.
+        setTimeout(async () => {
+          await flushWrites().catch(() => {});
+          process.exit(75);
+        }, 500);
         return;
       } catch (err) {
         // The Linux staged-update branch below resets this on every one of
@@ -3243,6 +3309,11 @@ io.on("connection", (socket) => {
   socket.on("subscribe:players", async () => {
     if (!(await socketHasCapability(socket, CAPABILITY_ROOMS.players))) return;
     socket.join("players");
+    // The room only hears changes: a page opened while nobody joins or leaves
+    // needs the current list.
+    if (playerBaselineReady && rconService.connected && lastAmbiguousPlayerNames === null) {
+      socket.emit("players:update", lastPlayerList);
+    }
   });
 
   // Subscribe to server-install progress (install:* and steamcmd:* events).
@@ -5120,7 +5191,13 @@ async function start() {
 
                     const maxPollAttempts = 60; // 5 minutes max
 
+                    const hasExited = createStartExitWatch(() => serverManager.getServerProcessDetails());
                     for (let i = 0; i < maxPollAttempts; i++) {
+                      if (await hasExited()) {
+                        log.warn("Auto-start: the server exited before its RCON was ready - no longer waiting for it");
+                        break;
+                      }
+
                       // Check port readiness
                       const portOpen = await rconService.checkPortOpen(
                         rconHost,
@@ -5253,8 +5330,10 @@ async function start() {
     // Retry logic for EADDRINUSE (nodemon restarts can overlap)
     let listenRetries = 0;
     const maxListenRetries = 5;
-    const listenWithRetry = () => {
-      httpServer.listen(listenPort, async () => {
+    const listenWithRetry = createListenAttempt(
+      httpServer,
+      () => listenPort,
+      async () => {
         const address = httpServer.address();
         const boundPort = address && typeof address === "object" ? address.port : listenPort;
         activePanelPort = boundPort;
@@ -5508,8 +5587,8 @@ async function start() {
             });
           }
         }
-      });
-    };
+      },
+    );
 
     httpServer.on("error", (err) => {
       if (err.code === "EADDRINUSE" && listenRetries < maxListenRetries) {

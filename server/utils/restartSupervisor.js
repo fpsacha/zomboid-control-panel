@@ -14,6 +14,11 @@ export function isWindowsPanelSupervisor({ platform = process.platform, env = pr
   return platform === "win32" && env.PANEL_SUPERVISOR_V === "2";
 }
 
+// pm2 starts its process again after any exit, 0 included.
+export function isPm2Process({ env = process.env } = {}) {
+  return env.pm_id !== undefined;
+}
+
 /**
  * Whether something outside this process (systemd, Docker, Podman) brings the
  * panel back after it exits: systemd sets INVOCATION_ID or NOTIFY_SOCKET for a

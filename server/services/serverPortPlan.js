@@ -3,7 +3,7 @@
 // one's ports.
 //
 // A Project Zomboid server binds three ports: DefaultPort (UDP), UDPPort
-// (UDP, always DefaultPort + 1 in the scripts and .ini the panel writes) and
+// (UDP, DefaultPort + 1 in the .ini the panel creates or moves the port of) and
 // RCONPort (TCP). Two servers that run at the same time can share none of
 // them. Profiles that never run together may share ports on purpose (one
 // port forward for alternating worlds), so a conflict here is something to

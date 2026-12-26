@@ -249,6 +249,9 @@ export const ErrorCode = Object.freeze({
   /** server/routes/serverFiles.js -- PUT /spawnregions, `spawnregions` isn't
    * an array. */
   SPAWNREGIONS_ARRAY_REQUIRED: "SPAWNREGIONS_ARRAY_REQUIRED",
+  /** server/routes/serverFiles.js -- PUT /spawnregions, the file on disk
+   * holds entries the form can't show and the save would delete. */
+  SPAWNREGIONS_NEEDS_RAW_EDITOR: "SPAWNREGIONS_NEEDS_RAW_EDITOR",
   /** server/routes/serverFiles.js (sites: GET /raw/:type, PUT /raw/:type)
    * -- `type` isn't one of ini/sandbox/spawnpoints/spawnregions. Identical
    * wording/meaning both sites, shared code. */
@@ -1368,13 +1371,13 @@ export const ErrorCode = Object.freeze({
   /** server/routes/modsSmart.js -- POST /autofix/restore, no "Fix everything" snapshot with that
    * id for the active server (the panel restarted, it expired, or another server is active). */
   MODS_AUTOFIX_SNAPSHOT_NOT_FOUND: "MODS_AUTOFIX_SNAPSHOT_NOT_FOUND",
-  /** server/routes/mods.js -- DELETE /ignored-pairs, modIdA/modIdB missing or fail MOD_ID_RE. Own
+  /** server/routes/mods.js -- DELETE /ignored-pairs, modIdA/modIdB missing or not a valid mod ID. Own
    * wording from MODS_IGNORED_PAIR_INVALID_IDS above (POST route's fuller
    * message) -- kept separate. */
   MODS_IGNORED_PAIR_IDS_REQUIRED: "MODS_IGNORED_PAIR_IDS_REQUIRED",
   /** server/routes/mods.js -- POST /ignored-pairs, addIgnoredModPair() returned falsy. */
   MODS_IGNORED_PAIR_INVALID: "MODS_IGNORED_PAIR_INVALID",
-  /** server/routes/mods.js -- POST /ignored-pairs, modIdA/modIdB missing or fail MOD_ID_RE. */
+  /** server/routes/mods.js -- POST /ignored-pairs, modIdA/modIdB missing or not a valid mod ID. */
   MODS_IGNORED_PAIR_INVALID_IDS: "MODS_IGNORED_PAIR_INVALID_IDS",
   /** server/routes/mods.js -- DELETE /ignored-pairs, no matching row to remove. */
   MODS_IGNORED_PAIR_NOT_FOUND: "MODS_IGNORED_PAIR_NOT_FOUND",
@@ -2899,6 +2902,13 @@ export const ErrorCode = Object.freeze({
    * anyone (dataDirRefusal()). */
   PANEL_DATA_FOLDER_REFUSED: "PANEL_DATA_FOLDER_REFUSED",
   /* --- end security audit 2026-10-28: data folders --- */
+  /** server/utils/paths.js setDataPaths() (POST /api/debug/paths) -- the panel
+   * runs in a container, where paths.config.json is lost with the container
+   * and the volumes decide where the data and logs folders are. */
+  PANEL_PATHS_FIXED_IN_CONTAINER: "PANEL_PATHS_FIXED_IN_CONTAINER",
+  /** server/index.js POST /api/panel/restart -- the panel runs from source
+   * with nothing that would start it again, so it is not stopped. */
+  PANEL_RESTART_NOT_SUPERVISED: "PANEL_RESTART_NOT_SUPERVISED",
 });
 
 /**

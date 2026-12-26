@@ -405,6 +405,10 @@
     "description": "¿Reemplazar el archivo actual por «{{filename}}»? Se perderán los cambios sin guardar de la configuración activa.",
     "confirmLabel": "Restaurar"
   },
+  "refreshConfirm": {
+    "title": "¿Recargar los archivos y descartar tus cambios?",
+    "description": "Actualizar vuelve a leer todos los archivos del disco. Se perderán los cambios sin guardar de esta página."
+  },
   "switchEditorConfirm": {
     "rawTitle": "¿Descartar los cambios sin guardar del texto plano?",
     "rawDescription": "El editor de texto plano tiene cambios sin guardar. Si continúas, se descartan y el archivo se vuelve a cargar desde el disco.",

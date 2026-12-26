@@ -53,6 +53,7 @@
   "SPAWNPOINTS_OBJECT_REQUIRED": "Spawnpunkte-Objekt erforderlich (nach Profession indiziert)",
   "SPAWNREGIONS_FILE_NOT_FOUND": "Spawnregionen-Datei nicht gefunden",
   "SPAWNREGIONS_ARRAY_REQUIRED": "Spawnregionen-Array erforderlich",
+  "SPAWNREGIONS_NEEDS_RAW_EDITOR": "Diese Spawnregionen-Datei enthält Einträge, die das Formular nicht anzeigen kann, und ein Speichern über das Formular würde sie löschen. Verwenden Sie stattdessen den Roh-Editor. Es wurde nichts geschrieben.",
   "RAW_FILE_INVALID_TYPE": "Ungültiger Dateityp",
   "FILE_NOT_FOUND": "Datei nicht gefunden",
   "RAW_CONTENT_STRING_REQUIRED": "Inhalt (String) erforderlich",
@@ -691,5 +692,7 @@
   "LOGIN_CORS_BLOCKED": "Die Verbindung wurde von der Origin-Richtlinie des Browsers blockiert. Setze bei der Ersteinrichtung hinter einem Reverse-Proxy CORS_ORIGINS in der Panel-Umgebung auf diese URL und starte das Panel neu. Öffne das Panel sonst über eine lokale Adresse oder eine Adresse im LAN; nach der Einrichtung verwaltest du die Origins unter Einstellungen > Fernzugriff.",
   "SETUP_FAILED": "Das Administratorkonto konnte nicht erstellt werden. Versuche es erneut.",
   "FOLDER_NETWORK_SHARE_REFUSED": "Dieser Ordner liegt auf einer Netzwerkfreigabe oder ist ein Windows-Gerätepfad. Wähle einen Ordner auf diesem Computer oder verbinde die Freigabe zuerst mit einem Laufwerksbuchstaben.",
-  "PANEL_DATA_FOLDER_REFUSED": "Der Datenordner des Panels kann weder sein Programmordner sein noch ein Ordner darin (außer seinem eigenen Datenordner), ein Ordner, der ihn enthält, oder ein Ordner, den das Panel an Webbrowser ausliefert. Wähle einen anderen Ordner."
+  "PANEL_DATA_FOLDER_REFUSED": "Der Datenordner des Panels kann weder sein Programmordner sein noch ein Ordner darin (außer seinem eigenen Datenordner), ein Ordner, der ihn enthält, oder ein Ordner, den das Panel an Webbrowser ausliefert. Wähle einen anderen Ordner.",
+  "PANEL_PATHS_FIXED_IN_CONTAINER": "In Docker bestimmen die Volumes des Panel-Containers, wo Daten und Protokolle liegen. Ein hier festgelegter Ordner ginge verloren, wenn der Container neu erstellt wird, was bei jedem Panel-Update passiert. Binde stattdessen einen anderen Host-Ordner unter /app/data oder /app/logs ein.",
+  "PANEL_RESTART_NOT_SUPERVISED": "Das Panel läuft aus dem Quellcode, deshalb würde es nach dem Beenden niemand wieder starten. Es läuft weiter. Beende es dort, wo du es gestartet hast, und starte es dort erneut."
 }

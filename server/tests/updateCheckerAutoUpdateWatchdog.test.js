@@ -65,7 +65,10 @@ function buildChecker() {
     getServerProcessDetails: vi.fn(async () => ({ running: false, scanFailed: false })),
     startServer: vi.fn(async () => ({ success: true })),
   };
-  return { checker: new UpdateChecker(io, { rconService, serverManager }), io, rconService, serverManager };
+  const checker = new UpdateChecker(io, { rconService, serverManager });
+  // No manifest there; a real read would not settle under fake timers.
+  checker.getInstalledBuildInfo = vi.fn(async () => null);
+  return { checker, io, rconService, serverManager };
 }
 
 const installPath = path.join(os.tmpdir(), "pz-install-watchdog-test");

@@ -30,6 +30,10 @@ function lift(startMarker, endMarker) {
 const limiterBlock = lift("const apiLimiter = rateLimit({", 'app.use("/api/", apiLimiter);');
 const parserBlock = lift('app.use("/api/debug/client-errors", express.json(', "appJsonParser(req, res, next)));");
 
+// The two routes with a larger body limit, whose parsers run after the login
+// check (a stand-in here: the "signed-in" header).
+const largeParserBlock = lift("const filesTextSaveJsonParser", "chunkDeleteJsonParser(req, res, next) : next(),");
+
 let server;
 let port;
 
@@ -40,7 +44,12 @@ beforeAll(async () => {
     next();
   };
   new Function("app", "rateLimit", limiterBlock)(app, rateLimit);
-  new Function("app", "express", parserBlock)(app, express);
+  new Function("app", "express", `
+    ${parserBlock}
+    app.use((req, res, next) => (req.headers["signed-in"] === "no" ? res.status(401).json({ parsed: req.body !== undefined }) : next()));
+    ${largeParserBlock});
+  `)(app, express);
+  app.post("/api/chunks/delete-chunks", (req, res) => res.json({ chunks: req.body?.chunks?.length }));
   app.use((req, res) => res.json({ limited: Boolean(req.limited), parsed: req.body !== undefined }));
   app.use((err, _req, res, _next) => res.status(err.status || 500).json({ error: err.type || "error" }));
   server = http.createServer(app);
@@ -103,5 +112,19 @@ describe("the app-wide JSON parser", () => {
     }
     const errors = await post("/api/debug/client-errors", zlib.gzipSync("{}"), { "content-encoding": "gzip" });
     expect(errors.status).toBe(415);
+  });
+
+  it("takes a deletion of the 100,000 chunks the route allows, after the login check only", async () => {
+    const chunks = Array.from({ length: 100_000 }, (_, i) => ({ file: `${1000 + (i % 900)}/${1000 + (i % 800)}.bin`, x: 1000 + (i % 900), y: 1000 + (i % 800), source: "chunkdata", cellX: 40, cellY: 40 }));
+    const body = JSON.stringify({ saveName: "s", chunks });
+    expect(body.length).toBeGreaterThan(1024 * 1024);
+
+    const res = await post("/api/chunks/delete-chunks", body);
+    expect(res).toEqual({ status: 200, body: { chunks: 100_000 } });
+
+    const signedOut = await post("/api/chunks/delete-chunks", JSON.stringify({ a: 1 }), { "signed-in": "no" });
+    expect(signedOut).toEqual({ status: 401, body: { parsed: false } });
+    // Every other route keeps the 1 MB limit.
+    expect((await post("/api/chunks/delete-region", body)).status).toBe(413);
   });
 });

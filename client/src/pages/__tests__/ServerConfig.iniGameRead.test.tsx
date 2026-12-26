@@ -99,7 +99,7 @@ describe('ServerConfig.tsx INI tab: values as the game reads them', () => {
     )).toBeInTheDocument()
   })
 
-  it('an unrelated save sends every untouched value exactly as loaded, spaces included', async () => {
+  it('an unrelated save leaves out every untouched value, stray spaces included', async () => {
     mockLoads({ PublicName: 'Mine', Public: ' true', MaxPlayers: ' 16' })
     renderIniTab('PublicName')
 
@@ -108,7 +108,7 @@ describe('ServerConfig.tsx INI tab: values as the game reads them', () => {
     await clickSave()
 
     await waitFor(() => expect(saveIni).toHaveBeenCalledTimes(1))
-    expect(saveIni).toHaveBeenCalledWith({ PublicName: 'Other', Public: ' true', MaxPlayers: ' 16' })
+    expect(saveIni).toHaveBeenCalledWith({ PublicName: 'Other' })
   })
 
   it('switching Public on sends "true", which the server writes as Public=true', async () => {

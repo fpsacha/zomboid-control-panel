@@ -55,6 +55,22 @@ describe('AutoUpdateResultBanner: live state and SteamCMD detail (GH #302)', () 
     render(<AutoUpdateResultBanner />)
     expect(await screen.findByText(en.autoUpdateResult.serverUp)).toBeInTheDocument()
   })
+  it('warns instead of a plain success when the update left the server down', async () => {
+    getStatus.mockResolvedValue(statusWith({ status: 'success', at: failed.at, dismissed: false, serverUp: false }))
+    const { rerender } = render(<AutoUpdateResultBanner serverRunning={false} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.autoUpdateResult.serverDown)
+    // Started since: the update itself did succeed.
+    rerender(<AutoUpdateResultBanner serverRunning />)
+    expect(screen.queryByText(en.autoUpdateResult.serverDown)).not.toBeInTheDocument()
+    expect(screen.getByText(en.autoUpdateResult.successTitle)).toBeInTheDocument()
+  })
+  it('names the running server that shares the game folder', async () => {
+    getStatus.mockResolvedValue(statusWith({
+      ...failed, reason: 'INSTALL_FOLDER_SHARED_SERVER_RUNNING', params: { name: 'Bravo' }, phase: 'not-started', serverUp: null,
+    }))
+    render(<AutoUpdateResultBanner />)
+    expect(await screen.findByText(/"Bravo" uses the same game folder/)).toBeInTheDocument()
+  })
   it('shows the SteamCMD error line', async () => {
     getStatus.mockResolvedValue(statusWith(failed))
     render(<AutoUpdateResultBanner serverRunning={null} />)
@@ -295,5 +311,16 @@ describe('AutoUpdateResultBanner live socket updates', () => {
 
     expect(socketHandlers.get('server:autoUpdateScheduled')?.size).toBe(0)
     expect(socketHandlers.get('server:autoUpdateComplete')?.size).toBe(0)
+  })
+
+  it('takes the scheduled notice away when the update is called off', async () => {
+    getStatus.mockResolvedValue(statusWith(null))
+    render(<AutoUpdateResultBanner />)
+    await waitFor(() => expect(getStatus).toHaveBeenCalledTimes(1))
+    act(() => { fireSocketEvent('server:autoUpdateScheduled', { warningMinutes: 5 }) })
+    expect(await screen.findByText(en.autoUpdateResult.scheduledTitle)).toBeInTheDocument()
+
+    act(() => { fireSocketEvent('server:autoUpdateCancelled', { serverId: 1, reason: 'disabled' }) })
+    expect(screen.queryByText(en.autoUpdateResult.scheduledTitle)).not.toBeInTheDocument()
   })
 })

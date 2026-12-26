@@ -286,6 +286,7 @@
   "deleteDialog": {
     "title": "¿Quitar servidor del panel?",
     "description": "Esto quitará «{{name}}» de la gestión del panel.",
+    "launcherFileNotDeletable": "Este servidor apunta a un archivo de inicio, no a una carpeta, así que el panel no puede eliminar sus archivos. Elimínalos en el host.",
     "alsoDeleteFilesLabel": "También eliminar los archivos del servidor",
     "alsoDeleteFilesDesc": "Esto eliminará permanentemente todos los archivos en:",
     "dataPathNestedWarningTitle": "Esto también eliminará la partida guardada del mundo",
@@ -316,6 +317,7 @@
     "selectBranch": "Seleccionar rama",
     "publicStable": "Pública (estable)",
     "currentBadge": "actual",
+    "branchUnknown": "El panel no puede saber qué rama tiene instalada este servidor. Elígela aquí: otra rama sustituye la versión del juego.",
     "branchHintDefault": "Selecciona la rama de Steam desde la que descargar",
     "branchDescriptions": {
       "public": "Versión estable actual. Recomendada para la mayoría de los servidores.",

@@ -53,6 +53,7 @@
   "SPAWNPOINTS_OBJECT_REQUIRED": "Se requiere un objeto de puntos de aparición (indexado por profesión)",
   "SPAWNREGIONS_FILE_NOT_FOUND": "No se encontró el archivo de regiones de aparición",
   "SPAWNREGIONS_ARRAY_REQUIRED": "Se requiere un array de regiones de aparición",
+  "SPAWNREGIONS_NEEDS_RAW_EDITOR": "Este archivo de regiones de aparición tiene entradas que el formulario no puede mostrar, y guardar desde el formulario las borraría. Usa el editor sin formato. No se escribió nada.",
   "RAW_FILE_INVALID_TYPE": "Tipo de archivo no válido",
   "FILE_NOT_FOUND": "No se encontró el archivo",
   "RAW_CONTENT_STRING_REQUIRED": "Se requiere una cadena de contenido",
@@ -693,5 +694,7 @@
   "LOGIN_CORS_BLOCKED": "El navegador bloqueó la conexión por su política de origen. Para la primera configuración detrás de un proxy inverso, define CORS_ORIGINS con esta URL en el entorno del panel y reinícialo. Si no, abre el panel desde una dirección local o de la red local; después de la configuración, gestiona los orígenes en Ajustes > Acceso remoto.",
   "SETUP_FAILED": "No pudimos crear la cuenta de administrador. Inténtalo de nuevo.",
   "FOLDER_NETWORK_SHARE_REFUSED": "Esta carpeta está en un recurso compartido de red o es una ruta de dispositivo de Windows. Elige una carpeta de este equipo, o asigna primero el recurso compartido a una letra de unidad.",
-  "PANEL_DATA_FOLDER_REFUSED": "La carpeta de datos del panel no puede ser su carpeta de programa, una carpeta dentro de ella (salvo su propia carpeta de datos), una carpeta que la contenga ni una carpeta que el panel sirve a los navegadores web. Elige otra carpeta."
+  "PANEL_DATA_FOLDER_REFUSED": "La carpeta de datos del panel no puede ser su carpeta de programa, una carpeta dentro de ella (salvo su propia carpeta de datos), una carpeta que la contenga ni una carpeta que el panel sirve a los navegadores web. Elige otra carpeta.",
+  "PANEL_PATHS_FIXED_IN_CONTAINER": "En Docker, los volúmenes del contenedor del panel deciden dónde se guardan sus datos y registros. Una carpeta elegida aquí se perdería al recrear el contenedor, algo que hace cada actualización del panel. Asigna en su lugar otra carpeta del equipo anfitrión a /app/data o /app/logs.",
+  "PANEL_RESTART_NOT_SUPERVISED": "El panel se ejecuta desde el código fuente, así que nada lo volvería a iniciar al detenerse. Sigue en marcha. Para reiniciarlo, detenlo y vuelve a iniciarlo donde lo iniciaste."
 }

@@ -5,6 +5,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { SocketContext } from '@/contexts/SocketContext'
 import { ConfirmProvider } from '@/contexts/ConfirmContext'
 import Servers from '../Servers'
+import { MASKED_SECRET } from '@/lib/maskedSecret'
 import { serversApi, serversDetectApi, dockerApi, configApi, updateApi } from '@/lib/api'
 import en from '../../locales/en/servers.json'
 
@@ -144,6 +145,16 @@ beforeEach(() => {
   updateGetStatus.mockReset().mockResolvedValue({} as never)
   update.mockReset().mockResolvedValue({ server: SERVER_TWO, warnings: [] } as never)
   toastSpy.mockClear()
+})
+
+it('saves an RCON password typed after the dots of the saved one', async () => {
+  getAll.mockResolvedValue({ servers: [makeRemoteServer({ rconPassword: MASKED_SECRET })] } as never)
+  renderServers()
+  await openEditDialogFor('Server One')
+  fireEvent.change(screen.getByDisplayValue(MASKED_SECRET), { target: { value: MASKED_SECRET + 'new-pass' } })
+  fireEvent.click(screen.getByRole('button', { name: /Save Changes/ }))
+  await waitFor(() => expect(update).toHaveBeenCalled())
+  expect(update.mock.calls[0][1]).toMatchObject({ rconPassword: 'new-pass' })
 })
 
 describe('Servers -- Edit Server duplicate detection (extends f557c795 to the update path)', () => {

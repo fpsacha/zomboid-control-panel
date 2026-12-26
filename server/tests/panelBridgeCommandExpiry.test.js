@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -63,6 +63,72 @@ describe('panelBridge.js _enqueueCommand expiresAt', () => {
     expect(window).toBeGreaterThanOrEqual(timeoutMs);
     // ...and only a few seconds longer, for the two hosts' clocks.
     expect(window).toBeLessThanOrEqual(timeoutMs + 10000);
+  });
+});
+
+// The mod answers these after scanning the squares around every player: about
+// 15 s with four online, so the 15 s default gave up on a change that was made.
+describe('the two slow utilities actions', () => {
+  it.each(['restoreUtilities', 'shutOffUtilities'])('%s gets 120 s, in expiresAt too', (action) => {
+    const { bridge } = enqueue();
+    expect(bridge.commandTimeoutFor(action)).toBe(120000);
+    expect(bridge.commandTimeoutFor('ping')).toBe(15000);
+    bridge._enqueueCommand('slow-1', action, {});
+    const payload = JSON.parse(fs.readFileSync(path.join(tmpDir, 'inbox', 'cmd-0000000002.json'), 'utf-8'));
+    expect(payload.expiresAt - payload.createdAt).toBeGreaterThanOrEqual(120000);
+  });
+
+  it('the caller waits that long too', async () => {
+    vi.useFakeTimers();
+    try {
+      const { bridge } = enqueue();
+      bridge.isRunning = true;
+      bridge.getConnectionDiagnostics = () => ({ canSendCommands: true });
+      const settled = vi.fn();
+      bridge.sendCommand('restoreUtilities', {}).catch(settled);
+      await vi.advanceTimersByTimeAsync(119000);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(settled).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+// commands.json, the fallback when a numbered write fails, is one file the mod
+// reads again and again and can't clear. A command left in it ran again on
+// every game server start.
+describe('commands.json', () => {
+  const read = () => JSON.parse(fs.readFileSync(path.join(tmpDir, 'commands.json'), 'utf-8')).commands;
+
+  it('entries expire like queued commands, and old ones are dropped on the next write', () => {
+    const { bridge } = enqueue();
+    const now = Date.now();
+    fs.writeFileSync(path.join(tmpDir, 'commands.json'), JSON.stringify({ commands: [
+      { id: 'no-expiry', action: 'airdrop' },
+      { id: 'past', action: 'airdrop', expiresAt: now - 1 },
+      { id: 'waiting', action: 'ping', expiresAt: now + 10000 },
+    ] }));
+    bridge._appendCommand(bridge.getCommandsFile(), 'new', 'ping', {});
+    expect(read().map((command) => command.id)).toEqual(['waiting', 'new']);
+    const window = read()[1].expiresAt - read()[1].timestamp;
+    expect(window).toBeGreaterThanOrEqual(15000);
+    expect(window).toBeLessThanOrEqual(25000);
+  });
+
+  it('is emptied when the bridge starts, in both places the mod reads it from', () => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'panelbridge-expiry-'));
+    const folders = [['Lua'], ['mod_storage', 'zcpb']].map((parts) => path.join(tmpDir, ...parts, 'panelbridge', 'srv'));
+    for (const folder of folders) {
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(path.join(folder, 'commands.json'), '{"commands":[{"id":"old","action":"airdrop"}]}');
+    }
+    const bridge = new PanelBridge();
+    bridge.configure(folders[1], true);
+    bridge.start();
+    bridge.stop();
+    for (const folder of folders) expect(fs.readFileSync(path.join(folder, 'commands.json'), 'utf-8')).toBe('');
   });
 });
 

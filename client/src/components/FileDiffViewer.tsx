@@ -1,8 +1,7 @@
 import { useState, useCallback, useRef, useEffect, memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, FileCode, ImageIcon, FileQuestion, Loader2, RotateCcw } from 'lucide-react'
-import { getAccessToken } from '@/lib/authToken'
-import { ApiError } from '@/lib/api'
+import { ApiError, apiFetch } from '@/lib/api'
 import { getUserErrorMessage } from '@/lib/errorMessage'
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string
@@ -117,37 +116,19 @@ export const FileDiffViewer = memo(function FileDiffViewer({ file, modAId, modBI
     setError(null)
     try {
       const params = new URLSearchParams({ file, modA: modAId, modB: modBId })
-      const token = getAccessToken()
-      const headers: HeadersInit = {}
-      if (token) headers['Authorization'] = `Bearer ${token}`
-      const res = await fetch(`/api/mods/conflicts/diff?${params}`, { headers, signal: controller.signal })
+      // No automatic retries: this row has its own Retry button.
+      const res = await apiFetch(`/mods/conflicts/diff?${params}`, { signal: controller.signal, retries: 0, timeout: 60000 })
       if (controller.signal.aborted) return
       if (!res.ok) {
-        // 2026-08-26: this fetch bypasses lib/api.ts's handleResponse(), so
-        // preserving status/code here is the only way getUserErrorMessage()
-        // below can translate this failure -- mods.js's conflicts/diff
-        // route already ships registered codes (MODS_CONFLICTS_DIFF_*) that
-        // a plain Error would have discarded before they ever reached it.
-        //
-        // 2026-09-08: deliberately NOT migrated to apiFetch()/handleResponse()
-        // like the auth-transport-parity sibling fix -- apiFetch's
-        // fetchWithRetry treats GET as retry-safe (3 automatic retries,
-        // exponential backoff up to ~7s total) with no way to opt out
-        // through its current public signature. This component already has
-        // its own manual "Retry" button for a user-initiated, on-demand
-        // fetch; stacking a silent multi-second auto-retry underneath it
-        // is a real UX regression (an error that used to surface instantly
-        // would sit for up to 7s first), not a straightforward win the way
-        // the auth-bootstrap migration was. Left as its own hand-rolled
-        // envelope; see the reported finding for whether apiFetch should
-        // grow a retries-override parameter instead.
+        // Keeps status and code, so getUserErrorMessage() below can translate
+        // the route's own codes (MODS_CONFLICTS_DIFF_*).
         const body = await res.json().catch(() => ({} as { error?: string; code?: string }))
         throw new ApiError(body.error || `HTTP ${res.status}`, { status: res.status, code: body.code })
       }
       const data = await res.json()
       setDiff(data)
     } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') return
+      if (controller.signal.aborted) return
       setError(getUserErrorMessage(e, t('failedToLoadDiff')))
     } finally {
       if (!controller.signal.aborted) setLoading(false)

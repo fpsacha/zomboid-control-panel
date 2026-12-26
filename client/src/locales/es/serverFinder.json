@@ -73,6 +73,7 @@
     "noServersDescUnreachable": "El panel no pudo acceder a la lista de servidores en absoluto. Comprueba la propia conexión de red del panel y luego intenta actualizar.",
     "noServersDescNoneResponded": "Se recibió una lista de servidores, pero ninguno respondió a tiempo. Esto es normal en un escaneo con mucha carga — intenta actualizar.",
     "noServersDescGenuinelyEmpty": "La lista de servidores respondió y ahora mismo está realmente vacía. Intenta actualizar en un momento.",
+    "noServersDescSteamFailed": "Steam no devolvió la lista de servidores ({{detail}}). Comprueba tu clave de API de Steam en Configuración y la conexión de red del panel, y vuelve a actualizar.",
     "noApiKeyTitle": "Falta la clave de API de Steam",
     "noApiKeyDesc": "Añade tu clave de API de Steam en Ajustes para cargar la lista pública de servidores de Project Zomboid.",
     "noMatchTitle": "Ningún servidor coincide con tus filtros",

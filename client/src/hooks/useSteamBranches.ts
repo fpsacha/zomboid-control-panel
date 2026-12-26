@@ -123,7 +123,8 @@ export function useSteamBranches<Op extends SteamBranchOperation>({
             const current = operationRef.current
             const candidates = [
               installed,
-              normalize(current?.server.branch),
+              // "stable" is the panel's own old name for public.
+              normalize(current?.server.branch).replace(/^stable$/, 'public'),
               normalize(current?.branch),
             ].filter(Boolean)
             for (const name of candidates) {
@@ -139,17 +140,14 @@ export function useSteamBranches<Op extends SteamBranchOperation>({
             }
             return [...fetched, ...extras]
           })
-          // Only reconcile the selected branch if it's truly unknown and not the
-          // installed/server branch. Never override what the server is actually running.
+          // Only reconcile a selected branch that is truly unknown, and only to
+          // the installed one. An empty selection stays empty: with no installed
+          // branch to go by, falling back to public would downgrade a beta install.
           setOperation((prev) => {
-            if (!prev) return prev
+            if (!prev || !prev.branch || prev.branch === installed) return prev
             const names = new Set(data.branches.map((b: { name: string }) => b.name))
-            const serverBranch = normalize(prev.server.branch)
-            if (prev.branch === installed) return prev
-            if (prev.branch === serverBranch) return prev
-            if (names.has(prev.branch)) return prev
-            const fallback = installed || serverBranch || (names.has('public') ? 'public' : data.branches[0]?.name)
-            return fallback ? { ...prev, branch: fallback } : prev
+            if (prev.branch === normalize(prev.server.branch) || names.has(prev.branch)) return prev
+            return { ...prev, branch: installed }
           })
         }
       } catch (error) {

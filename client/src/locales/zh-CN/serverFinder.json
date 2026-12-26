@@ -72,6 +72,7 @@
     "noServersDescUnreachable": "面板完全无法获取服务器列表。请检查面板自身的网络连接，然后重试刷新。",
     "noServersDescNoneResponded": "已收到服务器列表，但没有一台服务器及时响应。这在扫描负载较高时属于正常现象——请重试刷新。",
     "noServersDescGenuinelyEmpty": "服务器列表已返回，目前确实为空。请稍后重试刷新。",
+    "noServersDescSteamFailed": "Steam 没有返回服务器列表（{{detail}}）。请检查设置中的 Steam API 密钥和面板的网络连接，然后重试刷新。",
     "noApiKeyTitle": "缺少 Steam API 密钥",
     "noApiKeyDesc": "请在设置中添加 Steam API 密钥以加载 Project Zomboid 公共服务器列表。",
     "noMatchTitle": "没有符合筛选条件的服务器",

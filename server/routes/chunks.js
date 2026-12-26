@@ -1612,9 +1612,9 @@ router.post("/delete-chunks", requirePermission("chunks.manage"), async (req, re
       });
     }
 
-    // Cap chunk count explicitly. Express body-parser already rejects >1MB
-    // payloads with a cryptic PayloadTooLargeError; this check fires earlier
-    // and gives a clear message. 100k matches the region endpoint's cap.
+    // Cap chunk count explicitly, with a clear message. This route has its own
+    // body limit (CHUNK_DELETE_ROUTE in server/index.js), large enough for a
+    // selection over the cap to get here. 100k matches the region endpoint's.
     if (chunks.length > 100000) {
       return res.status(400).json({
         error: `Too many chunks (${chunks.length.toLocaleString()}). Maximum is 100,000 per request — split into smaller batches.`,

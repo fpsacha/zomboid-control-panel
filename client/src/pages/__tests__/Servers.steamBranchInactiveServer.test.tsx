@@ -11,7 +11,8 @@ import en from '../../locales/en/servers.json'
 // The game update check reads the ACTIVE server's install, so its installed
 // branch is that server's. Update / Verify on any other server used to
 // preselect it anyway: a server on `public` was offered (and, with one click,
-// switched to) the active server's `unstable`.
+// switched to) the active server's `unstable`. Its stored branch is no better:
+// it stays "stable" whatever is installed, so a beta server was offered public.
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
@@ -38,6 +39,7 @@ vi.mock('@/lib/api', async () => {
       discoverMounts: vi.fn(),
       steamVerify: vi.fn(),
       steamUpdate: vi.fn(),
+      getInstalledBranch: vi.fn(),
     },
     serversDetectApi: { ...actual.serversDetectApi, detect: vi.fn(), autoScan: vi.fn() },
     dockerApi: { ...actual.dockerApi, getStatus: vi.fn(), getStats: vi.fn() },
@@ -72,7 +74,7 @@ const baseServer = {
 
 const ACTIVE = { ...baseServer, id: 1, name: 'active-srv', installPath: '/srv/active', zomboidDataPath: '/srv/active/data', serverConfigPath: '/srv/active/data/Server/a.ini', isActive: true }
 const OTHER_PUBLIC = { ...baseServer, id: 2, name: 'other-srv', installPath: '/srv/other', zomboidDataPath: '/srv/other/data', serverConfigPath: '/srv/other/data/Server/b.ini', isActive: false }
-const OTHER_IWBUMS = { ...baseServer, id: 3, name: 'beta-srv', installPath: '/srv/beta', zomboidDataPath: '/srv/beta/data', serverConfigPath: '/srv/beta/data/Server/c.ini', isActive: false, branch: 'iwbums' }
+const OTHER_IWBUMS = { ...baseServer, id: 3, name: 'beta-srv', installPath: '/srv/beta', zomboidDataPath: '/srv/beta/data', serverConfigPath: '/srv/beta/data/Server/c.ini', isActive: false, branch: 'stable' }
 
 function setUpFixtures() {
   vi.mocked(serversApi.getAll).mockResolvedValue({ servers: [ACTIVE, OTHER_PUBLIC, OTHER_IWBUMS] } as never)
@@ -80,6 +82,9 @@ function setUpFixtures() {
   vi.mocked(serversApi.getRconStatuses).mockResolvedValue({ servers: [] } as never)
   vi.mocked(serversApi.discoverMounts).mockResolvedValue({ mounts: [] } as never)
   vi.mocked(serversApi.steamUpdate).mockResolvedValue({ success: true } as never)
+  vi.mocked(serversApi.getInstalledBranch).mockImplementation(async (id) => ({
+    branch: id === 2 ? 'public' : id === 3 ? 'iwbums' : null,
+  }))
   vi.mocked(dockerApi.getStatus).mockResolvedValue({ enabled: false, available: false, containers: [] } as never)
   vi.mocked(dockerApi.getStats).mockResolvedValue({ containers: {} } as never)
   vi.mocked(configApi.getAppSettings).mockResolvedValue({ settings: { steamcmdPath: '/opt/steamcmd' } } as never)
@@ -118,7 +123,7 @@ function renderServers() {
   )
 }
 
-async function startUpdateFor(serverName: string) {
+async function openUpdateFor(serverName: string) {
   const trigger = await screen.findByRole('button', { name: new RegExp(`options for ${serverName}`, 'i') })
   fireEvent.pointerDown(trigger, { button: 0, pointerId: 1 })
   fireEvent.click(trigger)
@@ -127,10 +132,18 @@ async function startUpdateFor(serverName: string) {
   await screen.findByRole('heading', { name: en.steamDialog.updateTitle })
   // Let the branch lookup settle before starting.
   await waitFor(() => expect(serverApi.getBranches).toHaveBeenCalled())
+  await waitFor(() => expect(screen.getByRole('combobox')).toBeEnabled())
+}
+
+async function startUpdateFor(serverName: string) {
+  await openUpdateFor(serverName)
   fireEvent.click(screen.getByRole('button', { name: en.steamDialog.startUpdate }))
   await waitFor(() => expect(serversApi.steamUpdate).toHaveBeenCalledTimes(1))
   return vi.mocked(serversApi.steamUpdate).mock.calls[0]
 }
+
+// jsdom has none; Radix's Select calls it when it opens.
+Element.prototype.scrollIntoView = vi.fn()
 
 afterEach(() => {
   cleanup()
@@ -138,7 +151,7 @@ afterEach(() => {
 })
 
 describe('Servers.tsx: Update / Verify preselects the branch of the server it is for', () => {
-  it('offers an inactive server with no saved branch `public`, not the active server\'s installed branch', async () => {
+  it('offers an inactive server on `public` that branch, not the active server\'s installed branch', async () => {
     setUpFixtures()
     renderServers()
     await screen.findByText('other-srv')
@@ -148,7 +161,7 @@ describe('Servers.tsx: Update / Verify preselects the branch of the server it is
     expect(call).toEqual(['/opt/steamcmd', '/srv/other', 'public'])
   })
 
-  it('offers an inactive server its own saved branch', async () => {
+  it('offers an inactive server its installed branch, not the stored one', async () => {
     setUpFixtures()
     renderServers()
     await screen.findByText('beta-srv')
@@ -156,6 +169,25 @@ describe('Servers.tsx: Update / Verify preselects the branch of the server it is
 
     const call = await startUpdateFor('beta-srv')
     expect(call).toEqual(['/opt/steamcmd', '/srv/beta', 'iwbums'])
+  })
+
+  it('makes the operator choose when the installed branch cannot be read', async () => {
+    setUpFixtures()
+    vi.mocked(serversApi.getInstalledBranch).mockResolvedValue({ branch: null })
+    renderServers()
+    await screen.findByText('other-srv')
+
+    await openUpdateFor('other-srv')
+    expect(screen.getByText(en.steamDialog.branchUnknown)).toBeInTheDocument()
+    expect(screen.getByRole('combobox')).toHaveTextContent(en.steamDialog.selectBranch)
+    const start = screen.getByRole('button', { name: en.steamDialog.startUpdate })
+    expect(start).toBeDisabled()
+
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' })
+    fireEvent.click(await screen.findByRole('option', { name: /unstable/i }))
+    await waitFor(() => expect(start).toBeEnabled())
+    fireEvent.click(start)
+    await waitFor(() => expect(serversApi.steamUpdate).toHaveBeenCalledWith('/opt/steamcmd', '/srv/other', 'unstable'))
   })
 
   it('still offers the active server the branch its install was built from', async () => {

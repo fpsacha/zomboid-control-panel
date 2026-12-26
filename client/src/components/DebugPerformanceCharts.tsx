@@ -17,6 +17,8 @@ export interface DebugPerformancePoint {
 
 interface DebugPerformanceChartsProps {
   performanceHistory: DebugPerformancePoint[]
+  /** The active server's warning and limit (lib/serversTogether's heapLines); null hides them. */
+  memoryLines?: { warnGB: number; limitGB: number } | null
 }
 
 function useChartColors() {
@@ -40,9 +42,10 @@ function useChartColors() {
   }, [theme])
 }
 
-function DebugPerformanceCharts({ performanceHistory }: DebugPerformanceChartsProps) {
-  const { t } = useTranslation('debugPerformanceCharts')
+function DebugPerformanceCharts({ performanceHistory, memoryLines }: DebugPerformanceChartsProps) {
+  const { t, i18n } = useTranslation('debugPerformanceCharts')
   const colors = useChartColors()
+  const gb = (value: number) => value.toLocaleString(i18n.language, { maximumFractionDigits: 1 })
 
   const hasPzData = performanceHistory.some(p => p.pzMemMB != null)
 
@@ -94,8 +97,8 @@ function DebugPerformanceCharts({ performanceHistory }: DebugPerformanceChartsPr
                 <XAxis dataKey="time" stroke={colors.axis} fontSize={12} minTickGap={30} />
                 <YAxis stroke={colors.axis} fontSize={12} unit=" MB" />
                 <RTooltip {...tooltipStyle} formatter={(value) => [`${value} MB`, t('pzServer')]} />
-                <ReferenceLine y={6000} stroke={colors.warn} strokeDasharray="4 4" strokeOpacity={0.6} label={{ value: t('warnLabel'), fill: colors.warn, fontSize: 10, position: 'insideTopRight' }} />
-                <ReferenceLine y={7600} stroke={colors.danger} strokeDasharray="4 4" strokeOpacity={0.7} label={{ value: t('limitLabel'), fill: colors.danger, fontSize: 10, position: 'insideTopRight' }} />
+                {memoryLines && <ReferenceLine y={memoryLines.warnGB * 1024} stroke={colors.warn} strokeDasharray="4 4" strokeOpacity={0.6} label={{ value: t('warnLabel', { gb: gb(memoryLines.warnGB) }), fill: colors.warn, fontSize: 10, position: 'insideTopRight' }} />}
+                {memoryLines && <ReferenceLine y={memoryLines.limitGB * 1024} stroke={colors.danger} strokeDasharray="4 4" strokeOpacity={0.7} label={{ value: t('limitLabel', { gb: gb(memoryLines.limitGB) }), fill: colors.danger, fontSize: 10, position: 'insideTopRight' }} />}
                 <Area type="monotone" dataKey="pzMemMB" stroke={colors.pz} fill={colors.pz} fillOpacity={0.3} name={t('pzServerMb')} connectNulls />
               </AreaChart>
             </ResponsiveContainer>

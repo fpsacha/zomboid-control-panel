@@ -72,6 +72,7 @@
     "noServersDescUnreachable": "面板完全無法取得伺服器列表。請檢查面板自身的網路連線，然後重試重新整理。",
     "noServersDescNoneResponded": "已收到伺服器列表，但沒有一臺伺服器及時響應。這在掃描負載較高時屬於正常現象——請重試重新整理。",
     "noServersDescGenuinelyEmpty": "伺服器列表已返回，目前確實為空。請稍後重試重新整理。",
+    "noServersDescSteamFailed": "Steam 沒有返回伺服器列表（{{detail}}）。請檢查設定中的 Steam API 金鑰和面板的網路連線，然後重試重新整理。",
     "noApiKeyTitle": "缺少 Steam API 金鑰",
     "noApiKeyDesc": "請在設定中新增 Steam API 金鑰以載入 Project Zomboid 公共伺服器列表。",
     "noMatchTitle": "沒有符合篩選條件的伺服器",

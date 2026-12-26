@@ -1037,6 +1037,7 @@
       "title": "RCON verbunden",
       "description": "Das Panel hat sich über RCON mit deinem Server verbunden."
     },
+    "rconNoAnswer": { "title": "RCON verbunden, aber Befehle schlagen fehl", "description": "Das Panel hat sich bei RCON angemeldet, aber der Server hat auf einen Testbefehl nicht geantwortet. Falls er noch startet, versuche es erneut, sobald er läuft." },
     "rconFailed": {
       "title": "RCON-Verbindung fehlgeschlagen",
       "fallback": "Das Panel konnte keine Verbindung zu RCON herstellen. Überprüfe Host, Port, Passwort und Firewall-Regeln."

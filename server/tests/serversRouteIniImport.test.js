@@ -135,6 +135,51 @@ describe("POST /auto-scan and POST /detect no longer return rconPassword", () =>
   });
 });
 
+describe("POST /auto-scan matches a start script to its own server", () => {
+  async function scanWith(serverNames, scripts) {
+    for (const name of serverNames) writeIni(tmpRoot, name, "RCONPort=27015\nDefaultPort=16261\n");
+    for (const script of ["StartServer64.bat", "start-server.sh", ...scripts]) {
+      fs.writeFileSync(path.join(tmpRoot, script), "");
+    }
+    const response = createResponse();
+    await runRoute(
+      "/auto-scan",
+      "post",
+      { body: { scanPath: tmpRoot }, user: { role: "admin" } },
+      response,
+    );
+    return Object.fromEntries(
+      response.json.mock.calls[0][0].detectedConfigs.map((config) => [
+        config.serverName,
+        config.matchedBatFile && path.basename(config.matchedBatFile),
+      ]),
+    );
+  }
+
+  // The match becomes the profile's launcher, so a wrong one starts another server.
+  it("never gives a server the script of one whose name contains it, or the reverse", async () => {
+    expect(
+      await scanWith(
+        ["DoomerZ", "DoomerZ2", "Doom"],
+        ["StartServer_DoomerZ.bat", "StartServer_DoomerZ2.bat"],
+      ),
+    ).toEqual({
+      DoomerZ: "StartServer_DoomerZ.bat",
+      DoomerZ2: "StartServer_DoomerZ2.bat",
+      Doom: null,
+    });
+  });
+
+  it("knows both Linux names, but not the game's own start-server-nosteam.sh", async () => {
+    expect(
+      await scanWith(
+        ["alpha", "beta", "nosteam"],
+        ["start-server_alpha.sh", "start-server-Beta.sh", "start-server-nosteam.sh"],
+      ),
+    ).toEqual({ alpha: "start-server_alpha.sh", beta: "start-server-Beta.sh", nosteam: null });
+  });
+});
+
 describe("POST / config.importIniFrom", () => {
   function importBody(overrides = {}) {
     return {

@@ -605,6 +605,10 @@
             "label": "RCON",
             "message": "伺服器離線——RCON 將在伺服器啟動後連線。"
           },
+          "warn": {
+            "label": "RCON 已斷開",
+            "message": "RCON 未連線。伺服器可能已離線，或者 RCON 位址、埠或密碼有誤。"
+          },
           "fail": {
             "label": "RCON 已斷開",
             "message": "伺服器正在執行，但 RCON 未連線。請檢查 RCON 埠和密碼。",
@@ -977,7 +981,11 @@
           },
           "skip": {
             "label": "模組心跳訊號",
-            "message": "伺服器離線——心跳訊號將在伺服器啟動後恢復。"
+            "message": "伺服器離線——心跳訊號將在伺服器啟動後恢復。",
+            "unknown": {
+              "label": "模組心跳訊號",
+              "message": "伺服器行程狀態未知——無法據此判斷心跳狀態。"
+            }
           },
           "fail": {
             "stale": {

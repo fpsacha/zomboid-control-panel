@@ -36,6 +36,7 @@ vi.mock('@/lib/api', async () => {
       getRconStatuses: vi.fn(),
       discoverMounts: vi.fn(),
       update: vi.fn(),
+      activateLifecycleProvider: vi.fn(),
     },
     serversDetectApi: { ...actual.serversDetectApi, detect: vi.fn(), autoScan: vi.fn() },
     dockerApi: { ...actual.dockerApi, getStatus: vi.fn() },
@@ -129,5 +130,45 @@ describe('Servers -- saving the edit dialog', () => {
     expect(id).toBe(7)
     expect(payload.name).toBe('Survival 2')
     expect('useUpnp' in payload).toBe(false)
+  })
+
+  it('activating a lifecycle provider keeps the other edits in the dialog', async () => {
+    // jsdom has none; Radix's Select calls it when it opens.
+    Element.prototype.scrollIntoView = vi.fn()
+    const local = { ...(SERVER as object), isRemote: false, installPath: '/srv/pz', zomboidDataPath: '/srv/old' }
+    getAll.mockResolvedValue({ servers: [local], lifecycleCapabilities: { supported: true } } as never)
+    vi.mocked(serversApi.activateLifecycleProvider).mockResolvedValue({
+      server: { ...local, lifecycleProvider: 'systemd' }, message: 'ok',
+    } as never)
+    renderServers()
+    await openEditDialogFor('Survival')
+    fireEvent.change(screen.getByDisplayValue('Survival'), { target: { value: 'Survival 2' } })
+    const provider = screen.getAllByRole('combobox').find((el) => el.textContent === en.editDialog.lifecycleDirect)!
+    fireEvent.keyDown(provider, { key: 'ArrowDown' })
+    fireEvent.click(await screen.findByRole('option', { name: 'systemd' }))
+    fireEvent.click(await screen.findByRole('button', { name: en.editDialog.lifecycleActivate }))
+    const confirmation = await screen.findByRole('alertdialog')
+    fireEvent.click(within(confirmation).getByRole('button', { name: en.editDialog.lifecycleActivate }))
+
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledWith(expect.objectContaining({ title: en.editDialog.lifecycleActivatedTitle })))
+    expect(screen.getByDisplayValue('Survival 2')).toBeInTheDocument()
+  })
+
+  it('clears the old config folder when the data folder changes, and only then', async () => {
+    const local = { ...(SERVER as object), isRemote: false, installPath: '/srv/pz', zomboidDataPath: '/srv/old', serverConfigPath: '/srv/old/Server' }
+    getAll.mockResolvedValue({ servers: [local] } as never)
+    renderServers()
+    await openEditDialogFor('Survival')
+    fireEvent.change(screen.getByDisplayValue('/srv/old'), { target: { value: '/srv/new' } })
+    fireEvent.click(screen.getByRole('button', { name: /Save Changes/ }))
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(update.mock.calls[0][1]).toMatchObject({ zomboidDataPath: '/srv/new', serverConfigPath: '' })
+
+    await waitFor(() => expect(screen.queryByRole('heading', { name: en.editDialog.title })).not.toBeInTheDocument())
+    await openEditDialogFor('Survival')
+    fireEvent.change(screen.getByDisplayValue('Survival'), { target: { value: 'Survival 2' } })
+    fireEvent.click(screen.getByRole('button', { name: /Save Changes/ }))
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2))
+    expect(update.mock.calls[1][1]).toMatchObject({ zomboidDataPath: '/srv/old', serverConfigPath: '/srv/old/Server' })
   })
 })

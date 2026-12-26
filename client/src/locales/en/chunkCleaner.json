@@ -162,6 +162,8 @@
     "liveVehicleCleanupNoPermissionDesc": "Chunks and their vehicle records were deleted. Removing already-loaded vehicles from the live server needs the bridge.command permission, which this role doesn't have -- an admin can grant it, or a stale vehicle will disappear on its own next time the area reloads.",
     "liveVehicleCleanupTooFragmentedTitle": "Live Vehicle Cleanup Skipped",
     "liveVehicleCleanupTooFragmentedDesc": "Chunks and their vehicle records were deleted. This selection was too scattered to sync live vehicles for -- a stale vehicle will disappear on its own next time the area reloads.",
+    "liveVehicleCleanupOtherSaveTitle": "Live Vehicle Cleanup Skipped",
+    "liveVehicleCleanupOtherSaveDesc": "This save could not be confirmed as the active server's own, so nothing was removed from the running server. The vehicle records in the selected save were still cleaned up.",
     "pathSavedServerDesc": "Saved to the active server config — the panel will use this path next time.",
     "pathSavedPanelDesc": "Saved to panel settings.",
     "pathSaveFailedTitle": "Could Not Save Path",

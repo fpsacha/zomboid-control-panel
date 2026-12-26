@@ -309,6 +309,21 @@ describe('routes/oidc.js: /callback', () => {
     expect(getDbSpy).not.toHaveBeenCalled();
   });
 
+  it('sends a link the provider rejected back to Users, where its error is shown', async () => {
+    const target = { id: 'user-42', username: 'alice', role: 'moderator', externalIdentities: [] };
+    vi.spyOn(dbModule, 'getDb').mockResolvedValue({
+      data: { users: [{ id: 'admin-1', username: 'admin', role: 'admin' }, target] },
+    });
+    const flow = await startLinkFlow('user-42');
+    provider.setNextIdToken({ claims: { nonce: 'wrong-nonce-entirely' } });
+
+    const res = makeRes();
+    await getHandler('get', '/callback')(callbackReq({ flow }), res);
+
+    expect(res.redirectedTo).toBe('/settings?tab=users&oidcError=link_failed');
+    expect(target.externalIdentities).toEqual([]);
+  });
+
   it('redirects with refused when the identity is not linked to any account on an already-initialized panel', async () => {
     const flow = await startLoginFlow();
     provider.setNextIdToken({ claims: { nonce: flow.nonce } });

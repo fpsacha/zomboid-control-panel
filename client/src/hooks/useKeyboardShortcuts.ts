@@ -26,7 +26,8 @@ function isInputFocused(): boolean {
   const tag = el.tagName.toLowerCase()
   if (tag === 'input' || tag === 'textarea' || tag === 'select') return true
   if ((el as HTMLElement).isContentEditable) return true
-  return false
+  // In a dropdown a typed character picks the entry that starts with it.
+  return el.closest('[role="combobox"], [role="listbox"], [role="menu"]') !== null
 }
 
 // A Radix Dialog/AlertDialog (e.g. Dashboard's Force-Stop/Wipe-Server

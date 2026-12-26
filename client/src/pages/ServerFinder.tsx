@@ -109,8 +109,11 @@ export function displayAddress(server: Pick<GameServer, 'ip' | 'port' | 'gamePor
 // 'no-servers-responded' used to all render as the same generic "no
 // servers found" -- three genuinely different next steps for the operator
 // collapsed into one unhelpful message.
-export function emptyServersDescKey(apiKeyConfigured: boolean, emptyReason?: string): string {
+// steamApiFailure comes first: with a key set, Steam's own refusal (a revoked
+// key, usually) is what the operator can fix, not the fallback's silence.
+export function emptyServersDescKey(apiKeyConfigured: boolean, emptyReason?: string, steamApiFailure?: string): string {
   if (!apiKeyConfigured) return 'emptyState.noApiKeyDesc'
+  if (steamApiFailure) return 'emptyState.noServersDescSteamFailed'
   if (emptyReason === 'master-unreachable') return 'emptyState.noServersDescUnreachable'
   if (emptyReason === 'no-servers-responded') return 'emptyState.noServersDescNoneResponded'
   if (emptyReason === 'no-servers-listed') return 'emptyState.noServersDescGenuinelyEmpty'
@@ -143,6 +146,7 @@ export default function ServerFinder() {
   // empty" from "we got a list but nothing on it replied", which used to
   // all render as the same generic "no servers found".
   const [emptyReason, setEmptyReason] = useState<string | undefined>(undefined)
+  const [steamApiFailure, setSteamApiFailure] = useState<string | undefined>(undefined)
   const [stats, setStats] = useState({ totalPlayers: 0, activeServers: 0, totalCapacity: 0 })
   const [currentPage, setCurrentPage] = useState(1)
   const { toast } = useToast()
@@ -207,6 +211,7 @@ export default function ServerFinder() {
       setCached(data.cached || false)
       setApiKeyConfigured(data.apiKeyConfigured !== false)
       setEmptyReason(data.emptyReason)
+      setSteamApiFailure(data.steamApiFailure)
       setStats({
         totalPlayers: data.totalPlayers || 0,
         activeServers: data.activeServers || 0,
@@ -776,7 +781,7 @@ export default function ServerFinder() {
                 <EmptyState
                   type="noResults"
                   title={apiKeyConfigured ? t('emptyState.noServersTitle') : t('emptyState.noApiKeyTitle')}
-                  description={t(emptyServersDescKey(apiKeyConfigured, emptyReason))}
+                  description={t(emptyServersDescKey(apiKeyConfigured, emptyReason, steamApiFailure), { detail: steamApiFailure })}
                 />
               ) : (
                 <EmptyState

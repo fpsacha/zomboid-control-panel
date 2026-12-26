@@ -53,6 +53,7 @@
   "SPAWNPOINTS_OBJECT_REQUIRED": "Objè pwen fè-parèt obligatwa (klase pa metye)",
   "SPAWNREGIONS_FILE_NOT_FOUND": "Fichye rejyon fè-parèt pa jwenn",
   "SPAWNREGIONS_ARRAY_REQUIRED": "Tablo rejyon fè-parèt obligatwa",
+  "SPAWNREGIONS_NEEDS_RAW_EDITOR": "Fichye rejyon fè-parèt sa a gen antre fòm nan pa ka montre, e si w sove nan fòm nan, sa ap efase yo. Sèvi ak editè brit la pito. Anyen pa ekri.",
   "RAW_FILE_INVALID_TYPE": "Tip dosye envalid",
   "FILE_NOT_FOUND": "Dosye pa jwenn",
   "RAW_CONTENT_STRING_REQUIRED": "Kontni tèks obligatwa",
@@ -691,5 +692,7 @@
   "LOGIN_CORS_BLOCKED": "Navigatè a bloke koneksyon an akòz règ orijin li. Pou premye konfigirasyon dèyè yon pwoksi envès, mete CORS_ORIGINS sou URL sa a nan anviwònman panèl la epi rekòmanse li. Sinon, louvri panèl la apati yon adrès lokal oswa LAN; apre konfigirasyon, jere orijin yo nan Paramèt > Aksè Adistans.",
   "SETUP_FAILED": "Nou pa t ka kreye kont administratè a. Eseye ankò.",
   "FOLDER_NETWORK_SHARE_REFUSED": "Dosye sa a sou yon pataj rezo oswa se yon chemen aparèy Windows. Chwazi yon dosye sou òdinatè sa a, oswa konekte pataj la ak yon lèt disk anvan.",
-  "PANEL_DATA_FOLDER_REFUSED": "Dosye done panèl la pa ka dosye pwogram li, yon dosye anndan li (eksepte pwòp dosye done li), yon dosye ki genyen li, oswa yon dosye panèl la bay navigatè entènèt yo. Chwazi yon lòt dosye."
+  "PANEL_DATA_FOLDER_REFUSED": "Dosye done panèl la pa ka dosye pwogram li, yon dosye anndan li (eksepte pwòp dosye done li), yon dosye ki genyen li, oswa yon dosye panèl la bay navigatè entènèt yo. Chwazi yon lòt dosye.",
+  "PANEL_PATHS_FIXED_IN_CONTAINER": "Nan Docker, se volim kontenè panèl la ki deside kote done ak jounal li yo ye. Yon dosye ou mete isit la ta pèdi lè kontenè a refèt, sa chak mizajou panèl la fè. Pito konekte yon lòt dosye sou òdinatè a ak /app/data oswa /app/logs.",
+  "PANEL_RESTART_NOT_SUPERVISED": "Panèl la ap mache apati kòd sous la, kidonk anyen pa t ap relanse l apre li kanpe. Li toujou ap mache. Pou redemare l, kanpe l epi relanse l kote ou te lanse l la."
 }

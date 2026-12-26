@@ -4,6 +4,10 @@ import os from "os";
 import path from "path";
 import { Readable } from "stream";
 import crypto from "crypto";
+import http from "http";
+import net from "net";
+import { once } from "events";
+import express from "express";
 
 // bug hunt 2026-09-05 (backup-restore-round-trip sweep, item #5): route
 // coverage for POST /upload's switch from express.raw() (fully buffered)
@@ -250,6 +254,72 @@ describe("POST /upload streams the body to disk", () => {
     await getUploadHandler()(req, response);
 
     expect(response.status).toHaveBeenCalledWith(413);
+  });
+});
+
+// Over a real connection: the refused upload used to be cut off before the
+// answer was sent, so the browser showed a network error without a reason.
+describe("a refused upload over a real HTTP connection", () => {
+  async function upload(chunks) {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "upload-route-"));
+    backupsPath = path.join(root, "backups");
+    fs.mkdirSync(backupsPath, { recursive: true });
+    getActiveServer.mockResolvedValue({ isRemote: false });
+
+    const panel = express();
+    panel.set("backupService", { getBackupsPath: async () => backupsPath });
+    panel.post("/upload", (req, res) => getUploadHandler()(req, res));
+    const server = http.createServer(panel);
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      // Like a browser: the answer is read once the whole body has been sent.
+      // (Node's own client stops sending as soon as an answer arrives.)
+      const body = Buffer.concat(chunks);
+      const socket = net.connect(server.address().port, "127.0.0.1");
+      await once(socket, "connect");
+      socket.pause();
+      socket.write(
+        "POST /upload HTTP/1.1\r\nHost: panel\r\nContent-Type: application/zip\r\n" +
+          `Content-Length: ${body.length}\r\nX-Backup-Filename: world.zip\r\n\r\n`,
+      );
+      await new Promise((resolve, reject) => {
+        socket.on("error", reject);
+        socket.write(body, (err) => (err ? reject(err) : resolve()));
+      });
+      const answer = await new Promise((resolve, reject) => {
+        let text = "";
+        socket.on("error", reject);
+        socket.on("data", (part) => {
+          text += part;
+          if (text.endsWith("}")) resolve(text);
+        });
+        socket.resume();
+      });
+      socket.destroy();
+      const [head, json] = answer.split("\r\n\r\n");
+      return { status: Number(head.split(" ")[1]), body: JSON.parse(json) };
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }
+
+  const rest = Array.from({ length: 64 }, () => Buffer.alloc(256 * 1024, 1));
+
+  it("answers a file that isn't a zip with its code", async () => {
+    const { status, body } = await upload([Buffer.from("not a zip"), ...rest]);
+    expect(status).toBe(400);
+    expect(body.code).toBe("BACKUP_UPLOAD_INVALID_ZIP_SIGNATURE");
+    await vi.waitFor(() => expect(fs.readdirSync(backupsPath)).toEqual([]));
+  });
+
+  it("answers a body that reaches the size limit with its code", async () => {
+    // The real 4 GB limit, lowered for this one upload.
+    streamUploadToFileMock.mockImplementationOnce((req, tmp) => realStreamUploadToFile(req, tmp, 100_000));
+    const { status, body } = await upload([Buffer.from([0x50, 0x4b, 0x03, 0x04]), ...rest]);
+    expect(status).toBe(413);
+    expect(body.code).toBe("BACKUP_UPLOAD_TOO_LARGE");
   });
 });
 

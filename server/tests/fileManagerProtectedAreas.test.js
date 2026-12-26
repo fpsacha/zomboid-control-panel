@@ -119,6 +119,15 @@ describe("areas and levels", () => {
     expect(rules("install", tree.install).classify("backups/x")).toBeNull();
   });
 
+  it("the 42.23 bridge folder, mod_storage/zcpb/panelbridge, is read-only too, at any depth", () => {
+    const data = rules("data", tree.data);
+    const bridgeIo = data.classify("Lua/panelbridge/servertest/commands.json");
+    expect(data.classify("mod_storage/zcpb/panelbridge/servertest/status.json.txt")).toEqual(bridgeIo);
+    expect(rules("install", tree.install).classify("Zomboid/mod_storage/zcpb/panelbridge/x")).toEqual(bridgeIo);
+    expect(data.protectedWithin("mod_storage")).toMatchObject(bridgeIo);
+    expect(data.classify("mod_storage/zcpb/other.txt")).toBeNull();
+  });
+
   it("Lua/panelbridge is read-only under the data and the install folder, at any depth", () => {
     expect(rules("data", tree.data).classify("Lua/panelbridge/servertest/commands.json")).toEqual({
       level: "readOnly",

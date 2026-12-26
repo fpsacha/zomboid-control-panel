@@ -279,7 +279,7 @@ describe('Mods.tsx: the Add Mod dialog tells a workshop-only add apart', () => {
       hasMultipleModIds: false,
       sources: [],
       isMap: false,
-      mapFolders: [],
+      mapFolders: ['Far Town'],
       isDownloaded: false,
       tags: [],
     } as never)
@@ -305,6 +305,9 @@ describe('Mods.tsx: the Add Mod dialog tells a workshop-only add apart', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: /^add /i }))
 
     await waitFor(() => expect(addModAdvanced).toHaveBeenCalledTimes(1))
+    // The server has no files to read the maps from yet: the dialog sends
+    // the ones it lists, or Map= never gets them.
+    expect(addModAdvanced).toHaveBeenCalledWith('123456789', undefined, true, ['Far Town'])
     await waitFor(() => expect(toastSpy).toHaveBeenCalled())
     const toast = toastSpy.mock.calls.at(-1)?.[0]
     expect(toast.title).toBe('Workshop ID Added')

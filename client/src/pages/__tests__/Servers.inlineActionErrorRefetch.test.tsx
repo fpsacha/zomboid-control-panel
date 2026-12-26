@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { Socket } from 'socket.io-client'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { SocketContext } from '@/contexts/SocketContext'
 import { ConfirmProvider } from '@/contexts/ConfirmContext'
@@ -51,6 +52,7 @@ vi.mock('@/lib/api', async () => {
       getRconStatuses: vi.fn(),
       discoverMounts: vi.fn(),
       activate: vi.fn(),
+      stop: vi.fn(),
     },
     dockerApi: {
       ...actual.dockerApi,
@@ -124,10 +126,10 @@ const SERVER_B = {
   dockerContainerName: 'docker-b',
 } as never
 
-function renderServers() {
+function renderServers(socket: Socket | null = null) {
   return render(
     <MemoryRouter>
-      <SocketContext.Provider value={null}>
+      <SocketContext.Provider value={socket}>
         <TooltipProvider>
           <ConfirmProvider>
             <Servers />
@@ -252,5 +254,35 @@ describe('Servers.tsx: a failed inline action refetches real state instead of le
 
     await waitFor(() => expect(toastSpy).toHaveBeenCalledWith(expect.objectContaining({ title: 'Container start failed' })))
     await assertRefetchHappened(() => dockerGetStatus.mock.calls.length, callsBefore)
+  })
+})
+
+describe('Servers.tsx: Stop acts on the server its dialog names', () => {
+  it('when another server became active while the dialog was open', async () => {
+    await setUpFixtures()
+    getStatus.mockResolvedValue({
+      servers: [{ id: 1, running: true, pid: '123', stateUnknown: false }],
+    } as never)
+    const handlers = new Map<string, Set<(data?: unknown) => void>>()
+    const socket = {
+      connected: true,
+      on: (event: string, handler: () => void) => { handlers.set(event, (handlers.get(event) ?? new Set()).add(handler)) },
+      off: (event: string, handler: () => void) => { handlers.get(event)?.delete(handler) },
+      emit: vi.fn(),
+    } as unknown as Socket
+    renderServers(socket)
+    fireEvent.click(await screen.findByRole('button', { name: en.card.stop }))
+    const dialog = await screen.findByRole('alertdialog')
+
+    getAll.mockClear().mockResolvedValue({
+      servers: [{ ...(SERVER_A as object), isActive: false }, { ...(SERVER_B as object), isActive: true }],
+    } as never)
+    await act(async () => { handlers.get('activeServerChanged')?.forEach((handler) => handler({})) })
+    await waitFor(() => expect(getAll).toHaveBeenCalled())
+    await act(async () => {})
+    fireEvent.click(within(dialog).getByRole('button', { name: en.card.stop }))
+
+    await waitFor(() => expect(vi.mocked(serversApi.stop)).toHaveBeenCalledWith(1))
+    expect(stop).not.toHaveBeenCalled()
   })
 })

@@ -17,6 +17,7 @@ import { createLogger } from "../utils/logger.js";
 import { sanitizeError } from "../utils/sanitize.js";
 import { getSetting, setSetting } from "../database/init.js";
 import { getDataPaths } from "../utils/paths.js";
+import { restrictSecretFileSync } from "../utils/secretFileAcl.js";
 import { DockerUpdateProxy } from "./dockerUpdateProxy.js";
 import { isContainerized } from "../utils/dockerDetect.js";
 import { stageUpdateBundle } from "./updateBundle.js";
@@ -169,6 +170,7 @@ export function createUpdateDataBackup(dataPaths, version, fsModule = fs) {
   }
   const tempPath = `${backupPath}.tmp`;
   fsModule.copyFileSync(dbPath, tempPath);
+  restrictSecretFileSync(tempPath); // Windows: a copy takes its folder's ACL
   try {
     fsModule.renameSync(tempPath, backupPath);
   } catch (error) {
@@ -1236,6 +1238,12 @@ export class PanelUpdateChecker {
     // is fine — this method is called often and must stay non-async.
     let version = journal.version || this._stagedVersionCache || null;
     if (!version) version = this.latestRelease?.version || null;
+    // Someone put a newer build in place by hand after this was downloaded:
+    // applying it at the next restart would take the panel back.
+    if (version && this.currentVersion && !this.isNewer(version, this.currentVersion)) {
+      log.debug(`Ignoring staged update v${version}: already running v${this.currentVersion}`);
+      return null;
+    }
     return { stagedPath, exePath, version, size, journalPath, journal };
   }
 

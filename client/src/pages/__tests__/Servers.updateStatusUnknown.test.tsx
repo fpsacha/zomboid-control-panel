@@ -387,3 +387,29 @@ describe('Servers.tsx: a live server:updateCheckFailed event updates lastError o
     expect(card.textContent).not.toMatch(/update status unknown/i)
   })
 })
+
+describe('Servers.tsx: another server becomes active', () => {
+  it('drops the previous server\'s update result', async () => {
+    getAll.mockResolvedValue({ servers: [ACTIVE_SERVER] } as never)
+    mockCommonServerFetches()
+    updateGetStatus.mockResolvedValue({
+      updateAvailable: {
+        updateAvailable: true,
+        installed: { buildId: '100', branch: 'public', lastUpdated: null },
+        latest: { buildId: '200', branch: 'public', timeUpdated: null, description: null },
+        lastCheck: new Date(0).toISOString(),
+      },
+      gameVersion: null,
+      lastCheck: new Date(0).toISOString(),
+      lastError: null,
+      intervalMinutes: 60,
+      isChecking: false,
+      lastAutoUpdateResult: null,
+    } as never)
+    const { socket, handlers } = fakeSocket()
+    renderServers(socket)
+    expect(await screen.findByText(/update available/i)).toBeInTheDocument()
+    await act(async () => { handlers['activeServerChanged']({ server: { id: 2 } }) })
+    expect(screen.queryByText(/update available/i)).not.toBeInTheDocument()
+  })
+})

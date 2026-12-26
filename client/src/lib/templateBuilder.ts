@@ -25,6 +25,9 @@ export const TEMPLATE_INI_EXCLUSIONS = [
   "Map",
   "DoLuaChecksum",
   "DiscordToken",
+  "ResetID",
+  "ServerPlayerID",
+  "Seed",
 ];
 
 export const TEMPLATE_SECRET_KEY_PATTERN = /password|secret|token|apikey|api_key|jwt|sessionid|loginsecure|cookie|webhook|recovery/i;

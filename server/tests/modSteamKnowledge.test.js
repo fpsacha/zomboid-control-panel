@@ -461,7 +461,8 @@ describe("fetchSteamKnowledge without a key (Workshop page fallback)", () => {
     });
     const { items, status } = await fetchSteamKnowledge(["1", "2"]);
     expect(status.failed).toBe(true);
-    expect(status.stale).toBe(true);
+    // Nothing old: what is missing is known/total's to say.
+    expect(status.stale).toBe(false);
     expect(items.get("1").requires).toBeNull();
     expect(typeof items.get("1").failedAt).toBe("number");
     expect(items.get("2").requires).toBeNull();
@@ -580,7 +581,7 @@ describe("budget", () => {
     const pageCalls = calls.pages.length;
     expect(pageCalls).toBeGreaterThan(0);
     expect(pageCalls).toBeLessThan(20);
-    expect(status.stale).toBe(true);
+    expect(status.stale).toBe(false);
     // budget aborts are not Steam failures
     expect(status.failed).toBe(false);
     const withRequires = [...items.values()].filter((e) => e.requires !== null);
@@ -598,7 +599,7 @@ describe("budget", () => {
     const started = Date.now();
     const { status } = await fetchSteamKnowledge(["1"], { budgetMs: 100 });
     expect(Date.now() - started).toBeLessThan(2000);
-    expect(status).toMatchObject({ source: "none", known: 0, total: 1, stale: true });
+    expect(status).toMatchObject({ source: "none", known: 0, total: 1, stale: false });
   });
 
   it("treats a per-request timeout as a failure", async () => {
@@ -733,7 +734,7 @@ describe("status, TTL and refresh", () => {
     expect(status).toEqual({
       source: "none",
       fetchedAt: null,
-      stale: true,
+      stale: false,
       failed: false,
       pending: false,
       known: 0,
@@ -770,6 +771,19 @@ describe("status, TTL and refresh", () => {
     expect(res.status.stale).toBe(false);
   });
 
+  // One removed or private item among the listed ones never gets an answer:
+  // the status line then read "(out of date)" for good, right after a refresh.
+  it("is not stale because one item was never answered for, and is once the data is old", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const t0 = new Date("2026-10-20T08:00:00Z").getTime();
+    vi.setSystemTime(t0);
+    fakeSteam({ details: { 1: details("One") }, pages: { 1: workshopPage("1", []), 2: () => htmlResponse("gone", 404) } });
+    const { status } = await fetchSteamKnowledge(["1", "2"]);
+    expect(status).toMatchObject({ total: 2, stale: false });
+    vi.setSystemTime(t0 + 13 * 60 * 60 * 1000);
+    expect(peekSteamKnowledge(["1", "2"]).status.stale).toBe(true);
+  });
+
   it("only fetches the stale half of an entry", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-20T08:00:00Z"));
@@ -779,7 +793,7 @@ describe("status, TTL and refresh", () => {
       pages: { 1: () => (pageOk ? htmlResponse(workshopPage("1", [])) : htmlResponse("x", 500)) },
     });
     let res = await fetchSteamKnowledge(["1"]);
-    expect(res.status.stale).toBe(true);
+    expect(res.status.stale).toBe(false);
     expect(res.status.known).toBe(1);
     pageOk = true;
     res = await fetchSteamKnowledge(["1"]);
@@ -803,7 +817,7 @@ describe("status, TTL and refresh", () => {
     vi.setSystemTime(t0 + 30_000);
     res = await fetchSteamKnowledge(["1", "2"], { refresh: true });
     expect(res.status.rateLimited).toBe(true);
-    expect(res.status).toMatchObject({ known: 1, total: 2, stale: true });
+    expect(res.status).toMatchObject({ known: 1, total: 2, stale: false });
     expect(calls.details).toHaveLength(1);
     expect(calls.pages).toHaveLength(1);
 

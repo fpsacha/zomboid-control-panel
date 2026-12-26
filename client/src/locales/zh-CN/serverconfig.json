@@ -394,6 +394,10 @@
     "description": "将当前文件替换为“{{filename}}”？实时配置中未保存的更改将丢失。",
     "confirmLabel": "恢复"
   },
+  "refreshConfirm": {
+    "title": "重新加载文件并放弃您的更改？",
+    "description": "刷新会从磁盘重新读取所有文件，此页面上未保存的更改将会丢失。"
+  },
   "switchEditorConfirm": {
     "rawTitle": "放弃未保存的原始编辑？",
     "rawDescription": "原始编辑器中有未保存的更改。继续将放弃这些更改，并从磁盘重新加载文件。",

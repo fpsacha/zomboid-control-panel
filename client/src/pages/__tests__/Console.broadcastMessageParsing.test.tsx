@@ -117,6 +117,14 @@ describe('Console.tsx: broadcast text is made safe for PZ\'s quote-tokenizing RC
     expect(box.value).toBe('Restart soon')
   })
 
+  it('calls a connection lost during a broadcast dropped, not unreachable', async () => {
+    execute.mockResolvedValue({ success: false, error: 'Game server is not running.', code: 'RCON_EXECUTE_DISCONNECTED' })
+    await openBroadcastAndType('Restart soon')
+    fireEvent.click(sendButton())
+    expect(await screen.findByText(enConsole.rcon.droppedTitle)).toBeInTheDocument()
+    expect(screen.queryByText(enConsole.rcon.hostUnreachableTitle)).not.toBeInTheDocument()
+  })
+
   it('refuses to send a message that is nothing but quotes', async () => {
     await openBroadcastAndType('""')
 

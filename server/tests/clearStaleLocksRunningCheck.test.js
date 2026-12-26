@@ -133,13 +133,14 @@ describe("debug.js POST /clear-stale-locks: an undetermined server state must re
       getServerProcessDetails: async () => ({ running: false, scanFailed: false }),
     });
 
-    // Called twice: once before the running-check (lock identity, resolves
+    // Called three times: once before the running-check (lock identity, resolves
     // null -> the lock is taken with no server id, same "no id available"
     // shape lifecycleCoordinator.js's own comment documents for a genuinely
-    // unresolved target) and once more past it, where the route's own
+    // unresolved target), once in resolveObservedServerRunning() (which server
+    // to ask about beyond the scan) and once more past it, where the route's own
     // "no active server" 400 stops it -- proving it got PAST the
     // running-check without needing a full save-folder fixture.
-    expect(getActiveServer).toHaveBeenCalledTimes(2);
+    expect(getActiveServer).toHaveBeenCalledTimes(3);
     expect(res.getStatusCode()).toBe(400);
   });
 });

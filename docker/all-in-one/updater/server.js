@@ -156,6 +156,16 @@ async function update(version) {
     const incomingSource = path.join(extractedDir, sourceEntry.name);
     await fs.access(path.join(incomingSource, "docker", "all-in-one", "Dockerfile"));
 
+    // This container runs as root. Left root-owned, the new source could not
+    // be replaced by the next bootstrap.sh run of the user who installed it.
+    try {
+      const owner = await fs.stat(BUILD_ROOT);
+      await run("chown", ["-R", `${owner.uid}:${owner.gid}`, incomingSource]);
+    } catch (error) {
+      // Some network shares refuse chown; that is no reason not to update.
+      console.warn(`[updater] could not give the new source the owner of ${BUILD_ROOT}: ${error.message}`);
+    }
+
     await fs.rm(backupSource, { recursive: true, force: true });
     await fs.rename(SOURCE_DIR, backupSource);
     await fs.rename(incomingSource, SOURCE_DIR);

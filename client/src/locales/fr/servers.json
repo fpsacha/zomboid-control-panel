@@ -286,6 +286,7 @@
   "deleteDialog": {
     "title": "Retirer le serveur du panneau ?",
     "description": "Ceci retirera « {{name}} » de la gestion du panneau.",
+    "launcherFileNotDeletable": "Ce serveur pointe vers un fichier de lancement et non vers un dossier : le panneau ne peut donc pas supprimer ses fichiers. Supprimez-les sur l'hôte.",
     "alsoDeleteFilesLabel": "Supprimer aussi les fichiers du serveur",
     "alsoDeleteFilesDesc": "Ceci supprimera définitivement tous les fichiers dans :",
     "dataPathNestedWarningTitle": "Ceci supprimera aussi la sauvegarde du monde",
@@ -316,6 +317,7 @@
     "selectBranch": "Sélectionner une branche",
     "publicStable": "Public (stable)",
     "currentBadge": "actuelle",
+    "branchUnknown": "Le panneau ne peut pas déterminer quelle branche est installée sur ce serveur. Choisissez-la ici : une autre branche remplace la version du jeu.",
     "branchHintDefault": "Sélectionnez la branche Steam depuis laquelle télécharger",
     "branchDescriptions": {
       "public": "Version stable actuelle. Recommandée pour la plupart des serveurs.",

@@ -2,7 +2,7 @@ import express from "express";
 import fs from "fs";
 import { createLogger } from "../utils/logger.js";
 const log = createLogger("API:Config");
-import { getAllSettings, getSetting, setSetting } from "../database/init.js";
+import { getActiveServer, getAllSettings, getSetting, setSetting } from "../database/init.js";
 import {
   sanitizeError,
   sanitizeErrorParams,
@@ -58,6 +58,21 @@ const SFTP_TARGET_SETTING_KEYS = [
   "panelBridgeSftpPort",
   "panelBridgeSftpUsername",
 ];
+
+// The server the saved SFTP bridge was set up for (utils/bridgeOwner.js).
+const SFTP_SERVER_ID_KEY = "panelBridgeSftpServerId";
+
+// Pointing the SFTP bridge somewhere else, or turning it on, sets it up for
+// the active server. A resent, unchanged value does not.
+async function setsUpSftpBridge(entries) {
+  for (const [key, value] of entries) {
+    if (key === "panelBridgeSftpEnabled" ? value !== true
+      : key !== "panelBridgeSftpBridgePath" && !SFTP_TARGET_SETTING_KEYS.includes(key)) continue;
+    const stored = await getSetting(key);
+    if (String(stored ?? "") !== String(value ?? "")) return true;
+  }
+  return false;
+}
 
 // SECURITY (2026-10-20): the saved SFTP password belongs to the saved host,
 // port and username (utils/sftpSavedTarget.js). A save that moves any of them
@@ -335,7 +350,7 @@ const maskSensitiveSettings = maskSensitiveObject;
 // "Trust new host key" (bridge.setup); listing them here would also have
 // the Settings page send its copy back on every Save. PUT already ignores
 // them, since they are not in VALID_SETTINGS_KEYS.
-const SERVER_MANAGED_SETTINGS = new Set([KNOWN_HOSTS_SETTING]);
+const SERVER_MANAGED_SETTINGS = new Set([KNOWN_HOSTS_SETTING, SFTP_SERVER_ID_KEY]);
 
 // SECURITY (2026-10-04, PR #193 review): GET /app-settings has no capability
 // gate -- the pages every role opens read a setting or two from it
@@ -1140,6 +1155,10 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
       );
     }
 
+    if (await setsUpSftpBridge(filtered)) {
+      await setSetting(SFTP_SERVER_ID_KEY, (await getActiveServer())?.id ?? null);
+    }
+
     for (const [key, value] of filtered) {
       if (
         key === "modCheckInterval" ||
@@ -1306,8 +1325,15 @@ router.post("/test-rcon", requirePermission("server.configure"), async (req, res
   try {
     const rconService = req.app.get("rconService");
 
-    // Try to connect
-    const connected = await rconService.connect();
+    // connect() throws when the login is refused and returns false when the
+    // port never opened. Both are "did not connect" here; the probe below
+    // tells them apart, as in /rcon/connect.
+    let connected;
+    try {
+      connected = await rconService.connect();
+    } catch {
+      connected = false;
+    }
 
     if (connected) {
       // Try a lightweight command to verify the connection is alive

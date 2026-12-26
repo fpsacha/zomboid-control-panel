@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import express from "express";
 import fs from "fs";
 import os from "os";
@@ -41,6 +41,7 @@ let baseUrl;
 let httpServer;
 let root;
 const emitted = [];
+const updateChecker = { onActiveServerChanged: vi.fn() };
 const ids = [];
 
 async function call(method, url) {
@@ -78,6 +79,7 @@ beforeAll(async () => {
     req.user = { id: "u-admin", username: "admin", role: "admin" };
     next();
   });
+  app.set("updateChecker", updateChecker);
   app.set("io", { emit: (event, payload) => emitted.push({ event, payload }) });
   app.use("/api/servers", serversRouter);
   await new Promise((resolve) => {
@@ -120,6 +122,8 @@ describe("activeServerChanged carries a summary, not the server record", () => {
     // The requester's own HTTP response still has the full (masked) record.
     expect(r.json.server.installPath).toBe(second.installPath);
     expectSummaryOnly(lastBroadcast().server, second);
+    // The game-update result on show was the previous server's.
+    expect(updateChecker.onActiveServerChanged).toHaveBeenCalled();
     await call("POST", `/api/servers/${first.id}/activate`);
   });
 

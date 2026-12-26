@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import i18n from '@/i18n'
+import { clearAccessToken, setAccessToken } from '@/lib/authToken'
 import { FileDiffViewer } from '../FileDiffViewer'
 
 const baseProps = {
@@ -104,6 +105,24 @@ describe('FileDiffViewer', () => {
     fireEvent.click(screen.getByRole('button', { name: /Recipes.lua/ }))
 
     expect(await screen.findByText(/diff service unavailable/)).toBeInTheDocument()
+  })
+
+  it('renews an expired sign-in instead of showing it as an error', async () => {
+    setAccessToken('expired-token')
+    let diffCalls = 0
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      if (String(input).includes('/api/auth/refresh')) return jsonResponse({ accessToken: 'fresh-token' })
+      diffCalls += 1
+      return diffCalls === 1 ? jsonResponse({ error: 'expired', code: 'TOKEN_EXPIRED' }, 401) : jsonResponse(textDiff())
+    })
+    try {
+      render(<FileDiffViewer {...baseProps} />)
+      fireEvent.click(screen.getByRole('button', { name: /Recipes.lua/ }))
+      expect(await screen.findByText('+1')).toBeInTheDocument()
+      expect(diffCalls).toBe(2)
+    } finally {
+      clearAccessToken()
+    }
   })
 
   it('Retry after a failure actually re-fetches, not a no-op button', async () => {

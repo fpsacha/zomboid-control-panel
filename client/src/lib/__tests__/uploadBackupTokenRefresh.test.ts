@@ -33,6 +33,8 @@ class FakeXhr {
     this.url = url
   }
   setRequestHeader(name: string, value: string) {
+    // A header value holds Latin-1 only, as in a browser.
+    if ([...value].some((char) => char.codePointAt(0)! > 0xff)) throw new TypeError('not a ByteString')
     this.headers[name] = value
   }
   send(body: any) {
@@ -207,5 +209,17 @@ describe('uploadBackup: a connection that stalls with no response gets aborted a
     xhr.respond(200, { success: true, name: 'save.zip', size: 400, message: 'uploaded' })
     const result = await uploadPromise
     expect(result.success).toBe(true)
+  })
+
+  it('sends a name with other than Latin letters the way the server stores it', async () => {
+    const uploadPromise = backupApi.uploadBackup(new File(['zip-bytes'], 'Сервер 1.zip'))
+    // Both ways out are looked at below; no unhandled rejection meanwhile.
+    uploadPromise.catch(() => {})
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(FakeXhr.instances).toHaveLength(1)
+    expect(FakeXhr.instances[0].headers['X-Backup-Filename']).toBe('______ 1.zip')
+    FakeXhr.instances[0].respond(409, { code: 'BACKUP_UPLOAD_NAME_CONFLICT', error: 'exists' })
+    await expect(uploadPromise).rejects.toMatchObject({ status: 409, code: 'BACKUP_UPLOAD_NAME_CONFLICT' })
   })
 })

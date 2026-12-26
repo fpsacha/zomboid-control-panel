@@ -67,7 +67,7 @@ import { codedActionResultFields, emitActionResult } from "./scheduler.js";
 import panelBridge from "../services/panelBridge.js";
 import { resolveObservedServerRunning } from "../utils/serverStatus.js";
 import { candidateIniPaths } from "../utils/zomboidPaths.js";
-import { serverHasWorldFolder } from "../utils/savesFolder.js";
+import { saveFolderBelongsToName, serverHasWorldFolder } from "../utils/savesFolder.js";
 import { adminPasswordStartScriptRefusal } from "../services/startScriptValues.js";
 import {
   ADMIN_PASSWORD_ENV,
@@ -127,6 +127,8 @@ import {
   suggestHostServersRoot,
 } from "../services/serverPortPlan.js";
 import { installDirKey } from "../services/bridgeDisk.js";
+import { buildLinuxSteamCmdEnv } from "../utils/steamCmdEnv.js";
+import { createStartExitWatch } from "../utils/startExitWatch.js";
 import { resolveInstallDir } from "../services/panelBridgeInstaller.js";
 import { isUnmanagedRemoteServer } from "../utils/serverStatusModel.js";
 import { parseExtraJvmArgs } from "../utils/extraJvmArgs.js";
@@ -273,45 +275,9 @@ function emitRawSteamCmdLine(io, event, type, text, extra) {
   io?.to("install").emit(event, { type, text, ...(extra || {}) });
 }
 
-// GH #147: a real user's SteamCMD install kept failing with "Missing file
-// permissions" (exit 8), then "Missing configuration" once he widened the
-// GAME install directory's own permissions — a permission change that MOVES
-// the error rather than fixing it means the first failure was real and the
-// thing widened wasn't what SteamCMD was actually complaining about. His own
-// log named it directly: `Redirecting stderr to
-// '/home/pzuser/Steam/logs/stderr.txt'` -- SteamCMD resolves its OWN client
-// state (login cache, depot/workshop staging, logs) from $HOME, entirely
-// separate from wherever `+force_install_dir` points the actual game files.
-// The panel's bundled systemd unit (zomboid-panel.service) sandboxes the
-// service with `ProtectHome=read-only`, which makes every write under
-// $HOME fail at the mount-namespace level regardless of the target's own
-// filesystem permissions -- chown/chmod on the install path can't touch it,
-// because the real blocker is a completely different path the install guide
-// never mentions (it only documents the `ReadWritePaths` trap for the GAME
-// install dir itself, not for SteamCMD's own home-relative state).
-// Redirecting HOME to a folder inside SteamCMD's own directory sidesteps
-// the sandboxed /home entirely -- that directory is already required to be
-// writable (SteamCMD downloads and updates itself there), so this needs no
-// unit-file edit from the user and no relaxing of ProtectHome.
-export function buildLinuxSteamCmdEnv(steamcmdBinDir) {
-  const steamHome = path.join(steamcmdBinDir, ".steamhome");
-  try {
-    fs.mkdirSync(steamHome, { recursive: true });
-  } catch (err) {
-    log.debug(
-      `Could not create SteamCMD HOME override at ${steamHome}: ${err.message}`,
-    );
-  }
-  const ldPaths = [
-    path.join(steamcmdBinDir, "linux32"),
-    path.join(steamcmdBinDir, "linux64"),
-    steamcmdBinDir,
-    process.env.LD_LIBRARY_PATH || "",
-  ]
-    .filter(Boolean)
-    .join(":");
-  return { ...process.env, LD_LIBRARY_PATH: ldPaths, HOME: steamHome };
-}
+// SteamCMD's Linux environment moved to utils/steamCmdEnv.js (the automatic
+// update needs it too); re-exported for the importers of this file.
+export { buildLinuxSteamCmdEnv };
 
 // Self-heal "SteamCMD not found": downloads, extracts and first-time
 // initializes SteamCMD into `installPath` on Linux, mirroring the same
@@ -907,7 +873,24 @@ export function isFirstBootMissingAdminPassword(activeServer) {
   // The folder may be spelled a little differently from the configured name
   // (backupService's getSavesPath() knows the same spellings): a server whose
   // world is there has booted, and must not be refused a start for it.
-  return !serverHasWorldFolder(activeServer.zomboidDataPath, activeServer.serverName);
+  return (
+    !serverHasWorldFolder(activeServer.zomboidDataPath, activeServer.serverName) ||
+    accountDatabaseGone(activeServer)
+  );
+}
+
+// A wipe that includes the accounts keeps the world folder but deletes
+// db/<name>.db, and the game then asks for an admin password as on a first
+// boot. Only when the db folder can be read and holds none for this name:
+// a folder that is missing or unreadable proves nothing.
+function accountDatabaseGone(server) {
+  try {
+    return !fs
+      .readdirSync(path.join(server.zomboidDataPath, "db"))
+      .some((file) => /\.db$/i.test(file) && saveFolderBelongsToName(file.slice(0, -3), server.serverName));
+  } catch {
+    return false;
+  }
 }
 
 // candidateIniPaths() moved to utils/zomboidPaths.js (services need it too);
@@ -2211,7 +2194,8 @@ export async function refreshLaunchTargetForLaunch(server, options = {}) {
 // confirms isRunning) and the Docker path (called immediately, since Docker's
 // own start action already confirms the container is up -- see the /start
 // handler's own comment).
-async function waitForRconAfterStart({ rconService, discordBot }) {
+// `serverManager` (native path) ends the wait once the server has exited.
+async function waitForRconAfterStart({ rconService, discordBot, serverManager = null }) {
   log.info("Waiting for RCON to be ready - starting port polling...");
 
   await rconService.loadConfig(); // Ensure clean config
@@ -2226,7 +2210,15 @@ async function waitForRconAfterStart({ rconService, discordBot }) {
   // Poll port for up to 5 minutes (300 seconds) - checking every 5 seconds
   const maxPollAttempts = 60;
 
+  const hasExited = createStartExitWatch(serverManager?.getServerProcessDetails?.bind(serverManager), {
+    seenRunning: true,
+  });
   for (let i = 0; i < maxPollAttempts; i++) {
+    if (await hasExited()) {
+      log.warn("The server exited before its RCON was ready - no longer waiting for it");
+      break;
+    }
+
     // 1. Check if port is open (if not already found)
     if (!portOpen) {
       portOpen = await rconService.checkPortOpen(rconHost, rconPort);
@@ -2389,7 +2381,7 @@ router.post("/start", requirePermission("server.control"), async (req, res) => {
     if (!managed.handled && isFirstBootMissingAdminPassword(activeServer)) {
       return res.status(400).json({
         error:
-          `${activeServer.name || activeServer.serverName} has never started before and has no admin password set. ` +
+          `${activeServer.name || activeServer.serverName} has no admin account yet and no admin password set. ` +
           `Project Zomboid needs one to create the admin account on first boot, or the server process hangs waiting ` +
           `for console input that will never come and crashes. Set an admin password for this server (My Servers → ` +
           `${activeServer.name || activeServer.serverName} → Admin Password), then try starting again.`,
@@ -2558,7 +2550,7 @@ router.post("/start", requirePermission("server.control"), async (req, res) => {
           }
           log.info("Server detected as running");
           rconHold = holdServerUntilRcon(lifecycleLock);
-          await waitForRconAfterStart({ rconService, discordBot: req.app.get("discordBot") });
+          await waitForRconAfterStart({ rconService, discordBot: req.app.get("discordBot"), serverManager });
           // Nudge for the running/unresponsive transition the instant
           // waitForRconAfterStart settles, rather than leaving it to the
           // periodic watchdog's own next tick (up to 10s later).
@@ -4414,6 +4406,9 @@ router.post("/install", requirePermission("server.install"), async (req, res) =>
                   "# Auto-generated by Zomboid Control Panel",
                   "# PZ will add remaining default settings on first server start",
                   `UPnP=${useUpnp ? "true" : "false"}`,
+                  // -port in the start script moves DefaultPort only; the game's own
+                  // UDPPort default is another server's when two run together.
+                  `UDPPort=${safeServerPort + 1}`,
                 ];
                 if (rconPassword) {
                   lines.push(`RCONPort=${safeRconPort}`, `RCONPassword=${rconPassword}`);
@@ -4960,6 +4955,9 @@ router.post("/quick-setup", requirePermission("server.install"), async (req, res
           "# Auto-generated by Zomboid Control Panel",
           "# PZ will add remaining default settings on first server start",
           `UPnP=${useUpnp ? "true" : "false"}`,
+          // -port in the start script moves DefaultPort only; the game's own
+          // UDPPort default is another server's when two run together.
+          `UDPPort=${safeServerPort + 1}`,
         ];
         if (rconPassword) {
           lines.push(`RCONPort=${safeRconPort}`, `RCONPassword=${rconPassword}`);
@@ -6377,7 +6375,7 @@ async function checkGameFolderServersStopped(target, sharing, actionLabel) {
     if (!sharedScan) sharedScan = new ServerManager().scanHostForServerProcesses();
     return sharedScan;
   };
-  for (const server of [target, ...others]) {
+  for (const server of [target, ...others].filter(Boolean)) {
     const scan = isManagedLifecycleProvider(server.lifecycleProvider) ? undefined : scanOnce();
     const notStoppedError = await checkSpecificServerStopped(server, actionLabel, { scan });
     if (!notStoppedError) continue;
@@ -6395,6 +6393,35 @@ async function checkGameFolderServersStopped(target, sharing, actionLabel) {
     return notStoppedError;
   }
   return null;
+}
+
+// A game port changed in the panel moves the UDPPort that belonged to the old
+// one (the port after it) along: the start script's -port changes DefaultPort
+// only. Any other UDPPort was set by hand and stays.
+export async function moveUdpPortInIni(serverConfigPath, serverName, oldPort, newPort) {
+  const iniPath = path.join(serverConfigPath, `${serverName}.ini`);
+  if (!fs.existsSync(iniPath)) return false;
+  return withFileLock(iniPath, async () => {
+    const { content, lineEnding } = withOriginalLineEnding(fs.readFileSync(iniPath, "utf-8"));
+    const current = /^[ \t]*UDPPort[ \t]*=[ \t]*(\d+)[ \t]*$/m.exec(content);
+    if (!current || Number(current[1]) !== oldPort + 1) return false;
+    writeFileAtomic(iniPath, restoreLineEnding(setIniKeyLine(content, "UDPPort", newPort + 1), lineEnding), {
+      encoding: "utf-8",
+      mode: 0o600,
+    });
+    return true;
+  });
+}
+
+// The refusal when another profile on `server`'s game folder is running (or
+// can't be read), else null: updateChecker.js's automatic update stops only
+// `server` itself.
+export async function sharedGameFolderRefusal(server) {
+  if (!server?.installPath) return null;
+  const others = (await serversUsingGameFolder(server.installPath)).filter(
+    (other) => String(other.id) !== String(server.id),
+  );
+  return others.length > 0 ? checkGameFolderServersStopped(null, others, "updating the game files") : null;
 }
 
 // Delete server files (used when removing a server from panel with file deletion)
@@ -7354,19 +7381,23 @@ router.get("/console-log/download", requirePermission("server.world_events"), as
 // How many errors the game has thrown, so the dashboard can stop being calm
 // while the server is screaming. Counted from the most recent "SERVER STARTED"
 // marker when one is present in the sampled tail, otherwise across the sample.
-let errorCountCache = { at: 0, value: null };
+let errorCountCache = { at: 0, folder: null, value: null };
 const ERROR_COUNT_TTL_MS = 20000;
 
 router.get("/console-log/error-count", requirePermission("server.world_events"), async (req, res) => {
   try {
     const now = Date.now();
-    if (errorCountCache.value && now - errorCountCache.at < ERROR_COUNT_TTL_MS) {
-      return res.json(errorCountCache.value);
-    }
-
     const activeServer = await getActiveServer();
     // PATHS-1: see the comment above GET /console-log.
     const zomboidDataPath = (await resolveConsoleLogFolder(activeServer)).folder;
+    // Per log folder: another server may have been made active since.
+    if (
+      errorCountCache.value &&
+      errorCountCache.folder === zomboidDataPath &&
+      now - errorCountCache.at < ERROR_COUNT_TTL_MS
+    ) {
+      return res.json(errorCountCache.value);
+    }
 
     if (!zomboidDataPath) {
       return res.json({ exists: false, count: 0, sinceStart: false });
@@ -7423,7 +7454,7 @@ router.get("/console-log/error-count", requirePermission("server.world_events"),
       truncated,
       lastModified: stats.mtime.toISOString(),
     };
-    errorCountCache = { at: now, value: payload };
+    errorCountCache = { at: now, folder: zomboidDataPath, value: payload };
     res.json(payload);
   } catch (error) {
     log.error(`Failed to count console log errors: ${error.message}`);

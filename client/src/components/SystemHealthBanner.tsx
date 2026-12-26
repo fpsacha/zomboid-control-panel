@@ -1,8 +1,8 @@
 import { useCallback, useContext, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ShieldAlert, HelpCircle, X } from 'lucide-react'
 import { SocketContext } from '@/contexts/SocketContext'
+import { useGuardedNavigate } from '@/contexts/UnsavedChangesContext'
 import { systemApi, type StorageHealth } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
@@ -57,7 +57,7 @@ export function SystemHealthBanner() {
   const [health, setHealth] = useState<StorageHealth | null>(null)
   const [dismissed, setDismissed] = useState(false)
   const socket = useContext(SocketContext)
-  const navigate = useNavigate()
+  const navigate = useGuardedNavigate()
 
   const refresh = useCallback(() => {
     systemApi.getStorageHealth().then((next) => {
@@ -135,7 +135,7 @@ export function SystemHealthBanner() {
       <div className="ms-auto flex items-center gap-1">
         <button
           type="button"
-          onClick={() => navigate('/debug')}
+          onClick={() => { void navigate('/debug') }}
           className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
           <HelpCircle className="h-3 w-3" aria-hidden="true" />

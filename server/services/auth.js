@@ -1022,9 +1022,15 @@ class AuthService {
    * new account to "admin" would be a privilege-escalation bug and silently
    * defaulting it to a low-privilege role is a decision that belongs to the
    * caller, not this function.
+   *
+   * `roleId` picks any role, custom ones included, and wins over `role`
+   * (one of the fixed names). Resolved and checked before anything is stored:
+   * a refused role leaves no account behind.
    */
-  async createUser(username, password, role, { actingUserId } = {}) {
-    return this._withMutex(async () => {
+  async createUser(username, password, role, { actingUserId, roleId } = {}) {
+    // withRoleMutex for the same reason as changeUserRoleById: the role must
+    // not be edited or deleted between the check below and the insert.
+    return this._withMutex(() => withRoleMutex(async () => {
       if (!username || !password) {
         throw new Error("Username and password are required");
       }
@@ -1050,8 +1056,15 @@ class AuthService {
 
       const isFirstUser = db.data.users.length === 0;
       let resolvedRole;
+      let chosenRole = null;
       if (isFirstUser) {
         resolvedRole = "admin";
+      } else if (roleId !== undefined) {
+        chosenRole = typeof roleId === "string" ? await getRoleById(roleId) : null;
+        if (!chosenRole) {
+          throw makeRoleError(ErrorCode.ROLE_NOT_FOUND, "That role does not exist.", 404);
+        }
+        resolvedRole = chosenRole.name;
       } else {
         if (!USER_ROLES.includes(role)) {
           throw new Error(`role must be one of: ${USER_ROLES.join(", ")}`);
@@ -1064,7 +1077,7 @@ class AuthService {
       // actingUserId exists yet either -- assertNoCapabilityEscalation
       // returns early on that alone regardless).
       if (!isFirstUser) {
-        const targetRole = await getRoleByName(resolvedRole);
+        const targetRole = chosenRole ?? await getRoleByName(resolvedRole);
         await assertNoCapabilityEscalation(actingUserId, delegableCapabilities(targetRole));
       }
 
@@ -1082,6 +1095,7 @@ class AuthService {
         username,
         password: hashedPassword,
         role: resolvedRole,
+        ...(chosenRole ? { roleId: chosenRole.id } : {}),
         createdAt: new Date().toISOString(),
         lastLogin: null,
       };
@@ -1095,8 +1109,13 @@ class AuthService {
       // and it would otherwise stay connected and keep every broadcast
       // after setup locked the HTTP side.
       if (isFirstUser) emitSessionRevoked({ scope: "all" });
-      return { id: user.id, username: user.username, role: user.role };
-    });
+      return {
+        id: user.id,
+        username: user.username,
+        role: user.role,
+        ...(chosenRole ? { roleId: chosenRole.id } : {}),
+      };
+    }));
   }
 
   /**

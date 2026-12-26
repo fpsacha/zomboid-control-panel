@@ -72,7 +72,7 @@ const noStagedUpdate = {
   },
 };
 
-const ENV_KEYS = ["PANEL_SUPERVISOR_V", "PANEL_PRESERVE_GAME_SERVERS", "INVOCATION_ID", "NOTIFY_SOCKET"];
+const ENV_KEYS = ["PANEL_SUPERVISOR_V", "PANEL_PRESERVE_GAME_SERVERS", "INVOCATION_ID", "NOTIFY_SOCKET", "pm_id"];
 let originalPkg;
 let originalPlatform;
 let savedEnv;
@@ -184,9 +184,26 @@ describe("plain Restart Panel of an unpackaged panel (the Docker image)", () => 
     expect(process.exit).toHaveBeenCalledWith(1);
   });
 
-  it("still exits 0 when nothing will restart it (a dev run)", async () => {
+  // It used to exit 0 here, and Restart Panel stopped a panel run from source
+  // for good. A respawned copy would run on hidden behind the first window.
+  it.each(["linux", "win32"])("refuses and keeps running when nothing would start it again (%s)", async (platform) => {
+    process.pkg = undefined;
+    setPlatform(platform);
+    const res = makeRes();
+
+    await getRestartHandler()(noStagedUpdate, res);
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ code: "PANEL_RESTART_NOT_SUPERVISED" }));
+    expect(spawnMock.fn).not.toHaveBeenCalled();
+    expect(process.exit).not.toHaveBeenCalled();
+  });
+
+  it("still exits under pm2, which starts it again", async () => {
     process.pkg = undefined;
     setPlatform("linux");
+    process.env.pm_id = "0";
 
     await restartAndWaitForExit();
 

@@ -53,6 +53,13 @@ describe("redactKnownSecrets() -- pure redaction logic", () => {
     expect(result).toBe("rcon=[REDACTED] discord=[REDACTED] sftp=[REDACTED]");
   });
 
+  it("a password that starts another one leaves none of the longer one readable, in either order", async () => {
+    const { redactKnownSecrets } = await import("../utils/discordMessageRedaction.js");
+    for (const secrets of [["zomboid", "zomboid123"], ["zomboid123", "zomboid"]]) {
+      expect(redactKnownSecrets("pw zomboid123, rcon zomboid", secrets)).toBe("pw [REDACTED], rcon [REDACTED]");
+    }
+  });
+
   it("empty/null secret values in the list are skipped, never treated as a match-everything wildcard", async () => {
     const { redactKnownSecrets } = await import("../utils/discordMessageRedaction.js");
     const result = redactKnownSecrets("completely ordinary text", ["", null, undefined]);

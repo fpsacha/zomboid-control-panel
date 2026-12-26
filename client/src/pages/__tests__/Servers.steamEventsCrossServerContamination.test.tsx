@@ -48,6 +48,7 @@ vi.mock('@/lib/api', async () => {
       discoverMounts: vi.fn(),
       steamVerify: vi.fn(),
       steamUpdate: vi.fn(),
+      getInstalledBranch: vi.fn(async () => ({ branch: 'public' })),
     },
     serversDetectApi: {
       ...actual.serversDetectApi,
@@ -175,6 +176,7 @@ async function openSteamDialogForServerA() {
   const menu = await openCardMenu('server-a')
   fireEvent.click(within(menu).getByRole('menuitem', { name: en.card.updateServer }))
   await screen.findByRole('heading', { name: en.steamDialog.updateTitle })
+  await waitFor(() => expect(screen.getByRole('button', { name: en.steamDialog.startUpdate })).toBeEnabled())
 }
 
 afterEach(() => {

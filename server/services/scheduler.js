@@ -17,6 +17,7 @@ import {
   describeSteamOperation,
   getStartBlockingSteamOperation,
 } from "./activeSteamOperations.js";
+import { isBridgeChatAction, sendBridgeChat } from "../utils/bridgeChat.js";
 import { createBackupIfChanged } from "../utils/configBackup.js";
 import { resolveObservedServerRunning, resolveServerPhase } from "../utils/serverStatus.js";
 import { isUnmanagedRemoteServer, resolveProvider } from "../utils/serverStatusModel.js";
@@ -896,7 +897,7 @@ export class Scheduler {
               "this task or switch the active server before it fires",
           );
         }
-        await this.executeBridgeAction(task.command);
+        await this.executeBridgeAction(task.command, rconService);
       } else {
         // commandKind === "raw": arbitrary RCON command, the same power
         // routes/rcon.js's POST /execute gates behind rcon.execute. A cron
@@ -1126,7 +1127,7 @@ export class Scheduler {
     }
   }
 
-  async executeBridgeAction(rawCommand) {
+  async executeBridgeAction(rawCommand, rconService = this.rconService) {
     // Strip the `bridge:` prefix, then split off optional JSON args.
     const body = rawCommand.slice("bridge:".length).trim();
     if (!body) throw new Error("bridge: action missing");
@@ -1162,6 +1163,11 @@ export class Scheduler {
     // the task's stored args.
     if (LIVE_SANDBOX_BRIDGE_ACTIONS.has(action)) {
       args = withWorldSandboxSnapshotFlag(args, await findActiveWorldSandboxSnapshot());
+    }
+
+    if (isBridgeChatAction(action)) {
+      return sendBridgeChat(panelBridge, action, args, async (text) =>
+        (await rconService?.serverMessage(text, { skipLog: true }))?.success === true);
     }
 
     // sendCommand()'s returned promise only ever resolves {success: true,

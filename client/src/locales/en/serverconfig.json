@@ -303,6 +303,10 @@
     "description": "Replace the current file with \"{{filename}}\"? Unsaved changes to the live config will be lost.",
     "confirmLabel": "Restore"
   },
+  "refreshConfirm": {
+    "title": "Reload the page's files and drop your changes?",
+    "description": "Refresh loads every file from disk again. Your unsaved changes on this page are discarded."
+  },
   "switchEditorConfirm": {
     "rawTitle": "Discard your unsaved raw edits?",
     "rawDescription": "The raw editor has unsaved changes. Continuing discards them and loads the file from disk.",

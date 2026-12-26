@@ -1057,6 +1057,7 @@
       "title": "RCON conectado",
       "description": "O painel se conectou ao seu servidor via RCON."
     },
+    "rconNoAnswer": { "title": "RCON conectado, mas os comandos falham", "description": "O painel entrou no RCON, mas o servidor não respondeu a um comando de teste. Se ele ainda estiver iniciando, tente de novo quando estiver no ar." },
     "rconFailed": {
       "title": "Falha na conexão RCON",
       "fallback": "O painel não conseguiu se conectar ao RCON. Verifique o host, a porta, a senha e as regras de firewall."

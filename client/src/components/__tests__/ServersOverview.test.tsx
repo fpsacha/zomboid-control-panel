@@ -184,6 +184,29 @@ describe('ServersOverview', () => {
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith({ title: 'Wait a moment', description: 'Restart of LNKAlive in progress.' }))
   })
 
+  it('calls a remote server stopped only when nothing answers there, and unknown otherwise', async () => {
+    prime([ALIVE, HOSTED])
+    const rconOf = (status: string) => getRconStatuses.mockResolvedValue({ servers: [{ id: 's3', status, players: null }] } as never)
+    rconOf('auth_failed')
+    renderOverview()
+    await screen.findByText('Hosted')
+    await waitFor(() => expect(getRconStatuses).toHaveBeenCalled())
+    expect(within(rowOf('Hosted')).getByText('Unknown')).toBeInTheDocument()
+
+    cleanup()
+    rconOf('unreachable')
+    renderOverview()
+    await waitFor(() => expect(within(rowOf('Hosted')).getByText('Stopped')).toBeInTheDocument())
+  })
+
+  it('holds the auto-start and restart boxes until the saved lists were read', async () => {
+    prime([ALIVE, OUTBREAK])
+    renderOverview({ autoStartLoaded: false })
+    await screen.findByText('LNK-OUTBREAK')
+    expect(within(rowOf('LNK-OUTBREAK')).getByRole('checkbox', { name: 'Restart if it goes down' })).toBeDisabled()
+    expect(within(rowOf('LNK-OUTBREAK')).getByRole('checkbox', { name: 'Start with the panel' })).toBeDisabled()
+  })
+
   it('stays out of the way with a single server', async () => {
     prime([ALIVE])
     const { onShownChange } = renderOverview()

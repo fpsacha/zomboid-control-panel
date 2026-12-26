@@ -3,7 +3,6 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_INI_EXCLUSIONS, TEMPLATE_SECRET_KEY_RE } from "../utils/templateSchema.js";
-import { USER_ROLES } from "../services/auth.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -71,26 +70,6 @@ describe("TEMPLATE_INI_EXCLUSIONS (client) vs DEFAULT_INI_EXCLUSIONS (server): p
     expect(match, "could not find TEMPLATE_SECRET_KEY_PATTERN in the client file").not.toBeNull();
     expect(match[1]).toBe(TEMPLATE_SECRET_KEY_RE.source);
     expect(match[2]).toBe(TEMPLATE_SECRET_KEY_RE.flags);
-  });
-});
-
-describe("LEGACY_USER_ROLES (client) vs USER_ROLES (server): parity", () => {
-  // client/src/pages/Users.tsx's own comment already explains why this
-  // exists: POST /api/auth/users only accepts one of these three legacy
-  // names (no roleId param at creation time). Nothing enforced the two
-  // staying in sync before this.
-  const CLIENT_PATH = "client/src/pages/Users.tsx";
-
-  it(`${CLIENT_PATH}'s LEGACY_USER_ROLES matches server's USER_ROLES exactly`, () => {
-    const clientList = extractArrayLiteral(CLIENT_PATH, "LEGACY_USER_ROLES");
-    expect(
-      clientList,
-      `could not find "const LEGACY_USER_ROLES = [...]" in ${CLIENT_PATH} -- the extraction regex needs updating, not this test relaxing`,
-    ).not.toBeNull();
-    expect(
-      clientList,
-      "client and server legacy-role lists have drifted apart -- POST /api/auth/users would reject a role the client dropdown still offers, or the dropdown would be missing one the server accepts",
-    ).toEqual(USER_ROLES);
   });
 });
 

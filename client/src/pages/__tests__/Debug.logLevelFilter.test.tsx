@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { Toaster } from '@/components/ui/toaster'
 import { ConfirmProvider } from '@/contexts/ConfirmContext'
 import Debug from '../Debug'
 import { apiFetch } from '@/lib/api'
@@ -76,5 +77,49 @@ describe('Diagnostics › Logs: one level filter with counts', () => {
     await waitFor(() => expect(screen.queryByText('Player joined')).not.toBeInTheDocument())
     expect(screen.getByText('RCON connection refused')).toBeInTheDocument()
     expect(within(filter).getByRole('radio', { name: /Errors/ })).toHaveAttribute('aria-checked', 'true')
+  })
+})
+
+function renderTab(search: string) {
+  mockedApiFetch.mockImplementation(async (endpoint: string) => jsonResponse(endpoint.startsWith('/debug/logs') ? { logs: LOGS } : {}))
+  return render(
+    <MemoryRouter initialEntries={[`/debug${search}`]}>
+      <TooltipProvider>
+        <ConfirmProvider>
+          <Debug />
+          <Toaster />
+        </ConfirmProvider>
+      </TooltipProvider>
+    </MemoryRouter>,
+  )
+}
+
+describe('Diagnostics: the Space shortcut', () => {
+  // fireEvent answers false when the handler took the key for itself.
+  it('pauses the log, but leaves Space to a focused button', async () => {
+    renderTab('?tab=logs')
+    await screen.findByText('Player joined')
+    expect(fireEvent.keyDown(document.body, { key: ' ' })).toBe(false)
+
+    const button = screen.getAllByRole('button')[0]
+    button.focus()
+    expect(document.activeElement).toBe(button)
+    expect(fireEvent.keyDown(button, { key: ' ' })).toBe(true)
+  })
+
+  it('does nothing outside the Logs tab', async () => {
+    renderTab('?tab=diagnostics')
+    await screen.findAllByRole('tab')
+    expect(fireEvent.keyDown(document.body, { key: ' ' })).toBe(true)
+  })
+})
+
+describe('Diagnostics › Logs: copy a line', () => {
+  it('says so when the clipboard refuses', async () => {
+    renderTab('?tab=logs')
+    const line = (await screen.findByText('Player joined')).closest('.group') as HTMLElement
+    // No Clipboard API and no execCommand in jsdom: copyText() answers false.
+    fireEvent.click(within(line).getByRole('button'))
+    expect(await screen.findByText('Copy failed')).toBeInTheDocument()
   })
 })

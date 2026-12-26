@@ -67,7 +67,6 @@
   "toasts": {
     "userCreatedTitle": "Cuenta creada",
     "userCreatedDescription": "{{username}} ya puede iniciar sesión como \"{{role}}\".",
-    "userCreatedRoleAssignFailedDescription": "{{username}} se creó como \"moderador\", pero no se pudo asignar \"{{role}}\": {{reason}}. Cámbialo desde Roles y Permisos.",
     "userDeletedTitle": "Cuenta eliminada",
     "userDeletedDescription": "{{username}} ya no puede iniciar sesión.",
     "actionFailedTitle": "La acción falló",

@@ -168,6 +168,61 @@ describe("createUser() -- refuses creating a user in a role that exceeds the cal
     });
     expect(user.role).toBe("admin");
   });
+
+  // 2026-12-25: roleId, so an account in a custom role is created in one step.
+  // It used to be created as moderator first and moved second: a delegate
+  // without moderator's capabilities was refused, and a failed second step
+  // left an account behind with a role nobody chose.
+  describe("with a roleId", () => {
+    const create = (roleId, actingUserId = "u-greeter", role = undefined) =>
+      authService.createUser("newbie", "Role-test-pass-91", role, { actingUserId, roleId });
+    const created = () => db.data.users.find((u) => u.username === "newbie");
+
+    beforeEach(() => {
+      // Holds users.manage, but not what moderator grants.
+      db.data.roles.push({ id: "role-greeter", name: "greeter", capabilities: ["users.manage"] }, { ...MEMBER_ROLE });
+      db.data.users.push({ id: "u-greeter", username: "greeter1", role: "greeter", roleId: "role-greeter" });
+    });
+
+    it("creates the account in the custom role, for a delegate who couldn't grant moderator", async () => {
+      await expect(create("role-member")).resolves.toMatchObject({ role: "member", roleId: "role-member" });
+      expect(created()).toMatchObject({ role: "member", roleId: "role-member" });
+    });
+
+    it("refuses a custom role wider than the caller's own, and leaves no account", async () => {
+      await expect(create("role-support")).rejects.toMatchObject({
+        code: ErrorCode.ROLE_GRANT_EXCEEDS_CALLER_CAPABILITIES,
+        status: 403,
+      });
+      expect(created()).toBeUndefined();
+    });
+
+    it("refuses the built-in admin role by id even when its stored row was narrowed", async () => {
+      db.data.roles.find((r) => r.id === "role-admin").capabilities = ["users.manage"];
+      await expect(create("role-admin")).rejects.toMatchObject({
+        code: ErrorCode.ROLE_GRANT_EXCEEDS_CALLER_CAPABILITIES,
+      });
+      expect(created()).toBeUndefined();
+    });
+
+    it.each([["unknown", "role-nope"], ["empty", ""], ["null", null], ["array", ["role-member"]], ["object", {}]])(
+      "refuses a roleId that is %s, never falling back to the role name, and leaves no account",
+      async (_label, roleId) => {
+        await expect(create(roleId, "u-admin", "admin")).rejects.toMatchObject({
+          code: ErrorCode.ROLE_NOT_FOUND,
+          status: 404,
+        });
+        expect(created()).toBeUndefined();
+      },
+    );
+
+    it("checks the roleId, not a harmless role name sent with it", async () => {
+      await expect(create("role-admin", "u-support", "moderator")).rejects.toMatchObject({
+        code: ErrorCode.ROLE_GRANT_EXCEEDS_CALLER_CAPABILITIES,
+      });
+      expect(created()).toBeUndefined();
+    });
+  });
 });
 
 describe("changeUserRoleById() -- self-change refusal and escalation guard", () => {

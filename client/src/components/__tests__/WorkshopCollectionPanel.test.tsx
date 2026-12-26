@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { WorkshopCollectionPanel } from '../WorkshopCollectionPanel'
 import { ConfirmProvider } from '@/contexts/ConfirmContext'
@@ -23,6 +23,14 @@ vi.mock('@/lib/api', async () => {
     },
   }
 })
+
+const socketHandlers = vi.hoisted(() => new Set<() => void>())
+const fakeSocket = vi.hoisted(() => ({
+  on: (event: string, handler: () => void) => { if (event === 'activeServerChanged') socketHandlers.add(handler) },
+  off: (_event: string, handler: () => void) => { socketHandlers.delete(handler) },
+}))
+vi.mock('@/contexts/SocketContext', () => ({ useSocket: () => fakeSocket }))
+const switchServer = () => act(async () => { socketHandlers.forEach((handler) => handler()) })
 
 const toastSpy = vi.fn()
 vi.mock('@/components/ui/use-toast', async () => {
@@ -63,19 +71,57 @@ beforeEach(() => {
   toastSpy.mockReset()
 })
 
-async function renderPanel(items: any[]) {
+async function renderPanel(items: any[], onServerModsChanged?: () => void) {
   collectionDiff.mockResolvedValue(baseDiff(items) as any)
   render(
     <MemoryRouter>
       <TooltipProvider>
         <ConfirmProvider>
-          <WorkshopCollectionPanel />
+          <WorkshopCollectionPanel onServerModsChanged={onServerModsChanged} />
         </ConfirmProvider>
       </TooltipProvider>
     </MemoryRouter>
   )
   await waitFor(() => expect(collectionDiff).toHaveBeenCalled())
 }
+
+describe('WorkshopCollectionPanel and the active server', () => {
+  const ON_SERVER = { workshopId: '111', name: 'Old Server Mod', status: 'to-add', inTracked: true, inCollection: false, inServer: true }
+  const removeFromServer = async () => {
+    await screen.findByText('Old Server Mod')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from server' }))
+    return screen.findByRole('alertdialog')
+  }
+  const batchRemove = vi.mocked(modsApi.batchRemove)
+
+  it('reads the list again when the active server changes', async () => {
+    await renderPanel([ON_SERVER])
+    await screen.findByText('Old Server Mod')
+    collectionDiff.mockResolvedValue(baseDiff([{ ...ON_SERVER, workshopId: '222', name: 'New Server Mod' }]) as any)
+    await switchServer()
+    expect(await screen.findByText('New Server Mod')).toBeInTheDocument()
+    expect(screen.queryByText('Old Server Mod')).toBeNull()
+  })
+
+  it('does not carry out on the new server what was asked about the old one', async () => {
+    batchRemove.mockReset().mockResolvedValue({ success: true } as any)
+    await renderPanel([ON_SERVER])
+    const dialog = await removeFromServer()
+    await switchServer()
+    await act(async () => { fireEvent.click(within(dialog).getAllByRole('button').at(-1)!) })
+    expect(batchRemove).not.toHaveBeenCalled()
+  })
+
+  it('tells the page when it changed the server\'s mods', async () => {
+    batchRemove.mockReset().mockResolvedValue({ success: true } as any)
+    const onServerModsChanged = vi.fn()
+    await renderPanel([ON_SERVER], onServerModsChanged)
+    const dialog = await removeFromServer()
+    fireEvent.click(within(dialog).getAllByRole('button').at(-1)!)
+    await waitFor(() => expect(batchRemove).toHaveBeenCalledWith(['111']))
+    await waitFor(() => expect(onServerModsChanged).toHaveBeenCalledTimes(1))
+  })
+})
 
 describe('WorkshopCollectionPanel', () => {
   it('takes Configure directly to the Mods settings tab', async () => {

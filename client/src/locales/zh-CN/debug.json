@@ -605,6 +605,10 @@
             "label": "RCON",
             "message": "服务器离线——RCON 将在服务器启动后连接。"
           },
+          "warn": {
+            "label": "RCON 已断开",
+            "message": "RCON 未连接。服务器可能已离线，或者 RCON 地址、端口或密码有误。"
+          },
           "fail": {
             "label": "RCON 已断开",
             "message": "服务器正在运行，但 RCON 未连接。请检查 RCON 端口和密码。",
@@ -977,7 +981,11 @@
           },
           "skip": {
             "label": "模组心跳信号",
-            "message": "服务器离线——心跳信号将在服务器启动后恢复。"
+            "message": "服务器离线——心跳信号将在服务器启动后恢复。",
+            "unknown": {
+              "label": "模组心跳信号",
+              "message": "服务器进程状态未知——无法据此判断心跳状态。"
+            }
           },
           "fail": {
             "stale": {

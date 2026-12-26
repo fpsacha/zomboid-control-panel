@@ -126,7 +126,7 @@ async function setUp() {
   // fix or of i18n) -- not this task's bug, out of scope to fix here, but a
   // non-empty array sidesteps it so this test can actually exercise the
   // literal-vs-translated-author fix.
-  getAppSettings.mockResolvedValue({ chatPresets: ['Test preset'] } as unknown as Awaited<ReturnType<typeof configApi.getAppSettings>>)
+  getAppSettings.mockResolvedValue({ settings: { chatPresets: ['Test preset'] } } as unknown as Awaited<ReturnType<typeof configApi.getAppSettings>>)
   getChatInfo.mockResolvedValue({ success: false } as Awaited<ReturnType<typeof panelBridgeApi.getChatInfo>>)
   sendToGeneralChat.mockResolvedValue(undefined as unknown as Awaited<ReturnType<typeof panelBridgeApi.sendToGeneralChat>>)
 }

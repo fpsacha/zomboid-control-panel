@@ -299,6 +299,7 @@
   "deleteDialog": {
     "title": "إزالة الخادم من اللوحة؟",
     "description": "سيؤدي هذا إلى إزالة \"{{name}}\" من إدارة اللوحة.",
+    "launcherFileNotDeletable": "يشير هذا الخادم إلى ملف تشغيل وليس إلى مجلد، لذلك لا تستطيع اللوحة حذف ملفاته. احذفها على الجهاز المضيف.",
     "alsoDeleteFilesLabel": "حذف ملفات الخادم أيضًا",
     "alsoDeleteFilesDesc": "سيؤدي هذا إلى حذف جميع الملفات نهائيًا في:",
     "dataPathNestedWarningTitle": "سيؤدي هذا أيضًا إلى حذف حفظ العالم",
@@ -329,6 +330,7 @@
     "selectBranch": "اختر فرعًا",
     "publicStable": "Public (مستقر)",
     "currentBadge": "الحالي",
+    "branchUnknown": "لا تستطيع اللوحة تحديد الفرع المثبّت على هذا الخادم. اختره هنا: اختيار فرع آخر يستبدل إصدار اللعبة.",
     "branchHintDefault": "اختر فرع Steam الذي تريد التنزيل منه",
     "branchDescriptions": {
       "public": "الإصدار المستقر الحالي. موصى به لمعظم الخوادم.",

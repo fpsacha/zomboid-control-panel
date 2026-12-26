@@ -109,9 +109,10 @@ function renderChunkCleaner() {
 
 function setUp() {
   vi.stubGlobal('ResizeObserver', NoopResizeObserver)
-  getResolvedActive.mockResolvedValue({ server: null })
+  // The bridge steps only run for the active server's own save.
+  getResolvedActive.mockResolvedValue({ server: { id: 's1', serverName: 'Ashenwood', isActive: true } as never })
   getSaves.mockResolvedValue({ saves: [testSave], debug: null })
-  getChunks.mockResolvedValue({ chunks: [testChunk], bounds: { minX: 0, maxX: 0, minY: 0, maxY: 0 }, isB42: false })
+  getChunks.mockResolvedValue({ chunks: [testChunk], bounds: { minX: 0, maxX: 0, minY: 0, maxY: 0 }, isB42: false, resolvedServerId: 's1' })
   getStats.mockResolvedValue(testStats)
   deleteChunks.mockResolvedValue({ deleted: 1, vehiclesDeleted: 0, errors: [] })
   sendCommand.mockImplementation((action: string) => {
@@ -167,8 +168,8 @@ describe('ChunkCleaner.tsx: chunks.manage gates the Delete flow', () => {
         true,
         false,
         // bug-hunt-2026-09-06: expectedServerId, threaded from the scan's
-        // own resolvedServerId (getChunks' mock here returns none, so null).
-        null,
+        // own resolvedServerId.
+        's1',
       ),
     )
   })

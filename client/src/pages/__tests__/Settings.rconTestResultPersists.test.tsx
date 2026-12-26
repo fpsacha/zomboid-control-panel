@@ -113,4 +113,14 @@ describe('Settings.tsx: RCON Test Connection result stays visible until the next
     await waitFor(() => expect(screen.getByText(/failed/i)).toBeInTheDocument())
     expect(screen.queryByText(/connected/i)).not.toBeInTheDocument()
   })
+
+  it('says "Failed" when RCON logs in but the server answers no command', async () => {
+    primeCommonMocks()
+    renderSettings()
+    const testButton = await screen.findByRole('button', { name: /test connection/i })
+    testRcon.mockResolvedValueOnce({ success: true, warning: true, message: 'Connected but command failed: timeout' } as never)
+    fireEvent.click(testButton)
+    await waitFor(() => expect(screen.getByText(/failed/i)).toBeInTheDocument())
+    expect(screen.queryByText(/^connected/i)).not.toBeInTheDocument()
+  })
 })

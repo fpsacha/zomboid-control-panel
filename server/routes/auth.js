@@ -10,6 +10,7 @@ import fs from "fs";
 import crypto from "crypto";
 import os from "os";
 import authService, { USER_ROLES, requireRole } from "../services/auth.js";
+import { assertNewPasswordPolicy } from "../services/passwordPolicy.js";
 import { createLogger } from "../utils/logger.js";
 import { escapeLogText } from "../utils/logText.js";
 import { sanitizeError, sanitizeErrorParams } from "../utils/sanitize.js";
@@ -54,6 +55,38 @@ const RESET_TOKEN_MAX_BYTES = 1024;
 // (GET /reset-status told them when one existed) and keep remote recovery
 // from ever working. A wrong token now changes nothing on disk.
 export const RESET_TOKEN_MIN_LENGTH = 32;
+
+// Put a claimed token file back under its own name, never over one that is
+// there now (throws EEXIST). Linux refuses a hard link to another account's
+// file (one `docker exec` wrote as root), and exFAT and some network shares
+// have no hard links: then it is copied, with its date, so its 24 hours
+// don't start again.
+function restoreClaimedResetToken(claimed, tokenPath) {
+  try {
+    fs.linkSync(claimed, tokenPath);
+    return;
+  } catch (error) {
+    if (error.code === "EEXIST") throw error;
+  }
+  const stat = fs.lstatSync(claimed);
+  if (!stat.isFile() || stat.size > RESET_TOKEN_MAX_BYTES) throw new Error("not a token file");
+  const bytes = fs.readFileSync(claimed);
+  const fd = fs.openSync(tokenPath, "wx", 0o600);
+  try {
+    fs.writeFileSync(fd, bytes);
+    fs.futimesSync(fd, stat.atime, stat.mtime);
+    fs.closeSync(fd);
+  } catch (error) {
+    try {
+      fs.closeSync(fd);
+    } catch {
+      /* closed already */
+    }
+    fs.rmSync(tokenPath, { force: true });
+    throw error;
+  }
+}
+
 const LOOPBACK_REMOTE_ADDRESSES = new Set([
   "127.0.0.1",
   "::1",
@@ -842,7 +875,9 @@ router.get("/users", requirePermission("users.manage"), async (req, res) => {
 
 /**
  * POST /api/auth/users
- * Create an additional account with an explicit role. Gated on
+ * Create an additional account with an explicit role: `roleId` (any role,
+ * custom ones included) or one of the fixed `role` names. A `roleId` that
+ * matches no role is refused, never replaced by `role`. Gated on
  * users.manage, consistent with GET /users and PATCH /users/:id/role
  * beside it — see the comment on GET /users for why this moved off
  * requireRole("admin"). Unlike /api/auth/setup, this does not auto-login
@@ -860,14 +895,14 @@ router.get("/users", requirePermission("users.manage"), async (req, res) => {
  */
 router.post("/users", requirePermission("users.manage"), requireLoginsOn, async (req, res) => {
   try {
-    const { username, password, role } = req.body || {};
+    const { username, password, role, roleId } = req.body || {};
     if (!isNonEmptyString(username) || !isNonEmptyString(password)) {
       return res.status(400).json({
         error: "Username and password are required",
         code: ErrorCode.AUTH_USERNAME_PASSWORD_REQUIRED,
       });
     }
-    if (!USER_ROLES.includes(role)) {
+    if (roleId === undefined && !USER_ROLES.includes(role)) {
       return res.status(400).json({
         error: `role must be one of: ${USER_ROLES.join(", ")}`,
         code: ErrorCode.AUTH_INVALID_ROLE,
@@ -875,8 +910,9 @@ router.post("/users", requirePermission("users.manage"), requireLoginsOn, async 
     }
     const user = await authService.createUser(username, password, role, {
       actingUserId: req.user?.userId,
+      roleId,
     });
-    log.info(`User created by admin: ${username} (role: ${role})`);
+    log.info(`User created by admin: ${username} (role: ${user.role})`);
     res.status(201).json({ success: true, user });
   } catch (error) {
     log.warn(`User creation failed: ${error.message}`);
@@ -1388,6 +1424,10 @@ router.post("/reset-password", resetLimiter, (req, res) => withFileLock(getReset
       return res.status(403).json(RESET_TOKEN_NOT_ACCEPTED);
     }
 
+    // Before the token is claimed, so a refused password doesn't use it up;
+    // after it matched, so the answer says nothing to someone without it.
+    assertNewPasswordPolicy(newPassword);
+
     // Claim the exact file before the asynchronous password change. A failed
     // cleanup cannot leave it active, and a new token supplied while bcrypt
     // runs must survive the cleanup of the previous one.
@@ -1410,7 +1450,7 @@ router.post("/reset-password", resetLimiter, (req, res) => withFileLock(getReset
     } catch (error) {
       // Restore the original file without overwriting an operator's replacement.
       try {
-        fs.linkSync(claimed, tokenState.tokenPath);
+        restoreClaimedResetToken(claimed, tokenState.tokenPath);
       } catch (restoreError) {
         if (restoreError.code !== "EEXIST") {
           removeClaim = false;

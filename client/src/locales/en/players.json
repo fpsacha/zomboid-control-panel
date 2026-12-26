@@ -41,7 +41,7 @@
     "onlineCaption_one": "player",
     "onlineCaption_other": "players",
     "rosterDetail": "Seen before, now offline",
-    "peakToday": "Peak Today",
+    "peakToday": "Peak Since Page Opened",
     "roster": "Roster",
     "rosterCaption": "seen",
     "rosterTip": "Players you've connected with before, now offline. Someone online right now isn't counted here until they disconnect — that's why this can read 0 while a player card is live above it.",

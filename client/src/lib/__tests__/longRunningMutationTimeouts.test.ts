@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { backupApi, dockerApi, serverApi, panelBridgeApi, BRIDGE_SLOW_ENUMERATION_TIMEOUT_MS } from "../api";
+import { backupApi, chunksApi, dockerApi, modsApi, serverApi, serversApi, serversDetectApi, panelBridgeApi, BRIDGE_SLOW_ENUMERATION_TIMEOUT_MS } from "../api";
 import { clearAccessToken } from "../authToken";
 
 // bug-hunt-2026-09-07 (Windows updater hardening lane, widened by god to a
@@ -69,6 +69,11 @@ describe("long-running mutation timeouts", () => {
     ["backupApi.createBackup", () => backupApi.createBackup()],
     ["backupApi.restoreBackup", () => backupApi.restoreBackup("save.zip")],
     ["serverApi.wipe", () => serverApi.wipe(["world"])],
+    // Each file is copied to the backup, then deleted, before the answer.
+    ["chunksApi.deleteChunks", () => chunksApi.deleteChunks("save", [])],
+    ["chunksApi.deleteRegion", () => chunksApi.deleteRegion("save", 0, 1, 0, 1)],
+    ["modsApi.collectionSync", () => modsApi.collectionSync()],
+    ["serversDetectApi.deleteFiles", () => serversDetectApi.deleteFiles("D:\\pz")],
   ];
 
   it.each(tenMinuteCases)(
@@ -89,6 +94,7 @@ describe("long-running mutation timeouts", () => {
   const threeMinuteCases: Array<[string, () => Promise<unknown>]> = [
     ["serverApi.stop", () => serverApi.stop()],
     ["serverApi.forceStop", () => serverApi.forceStop()],
+    ["serversApi.stop", () => serversApi.stop(2)],
     // POST /docker/containers/:id/:action answers once Docker is done: the
     // container's StopTimeout plus 30 s (60 s for a restart).
     ["dockerApi.runAction stop", () => dockerApi.runAction("pz", "stop", 1)],
@@ -171,5 +177,34 @@ describe("long-running mutation timeouts", () => {
     const rejection = expect(request).rejects.toMatchObject({ code: "TIMEOUT" });
     await vi.advanceTimersByTimeAsync(BRIDGE_SLOW_ENUMERATION_TIMEOUT_MS + 1000);
     await rejection;
+  });
+
+  // Over SFTP one bridge command may take 60 s; an import runs two. A false
+  // failure here gets the import repeated, which adds every item twice.
+  it.each([
+    ["exportCharacter", 61_000, () => panelBridgeApi.exportCharacter("Alice")],
+    ["importCharacter", 121_000, () => panelBridgeApi.importCharacter("Alice", {} as Parameters<typeof panelBridgeApi.importCharacter>[1])],
+  ] as const)("panelBridgeApi.%s outlasts the server's own limit", async (_name, delay, call) => {
+    vi.stubGlobal("fetch", slowFetchMock(delay));
+    const request = expect(call()).resolves.toMatchObject({ success: true });
+    await vi.advanceTimersByTimeAsync(delay);
+    await request;
+  });
+
+  // Every try starts its own SteamCMD on the server.
+  it("serverApi.getBranches waits past 15 seconds and asks only once", async () => {
+    const answered = slowFetchMock(40_000);
+    vi.stubGlobal("fetch", answered);
+    const request = expect(serverApi.getBranches("D:\\steamcmd")).resolves.toMatchObject({ success: true });
+    await vi.advanceTimersByTimeAsync(40_000);
+    await request;
+    expect(answered).toHaveBeenCalledTimes(1);
+
+    const hanging = slowFetchMock(10 * 60 * 1000);
+    vi.stubGlobal("fetch", hanging);
+    const failed = expect(serverApi.getBranches("D:\\steamcmd")).rejects.toMatchObject({ code: "TIMEOUT" });
+    await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
+    await failed;
+    expect(hanging).toHaveBeenCalledTimes(1);
   });
 });

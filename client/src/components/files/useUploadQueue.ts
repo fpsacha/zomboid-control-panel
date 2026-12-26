@@ -67,6 +67,9 @@ export function useUploadQueue({ describeError, onDrained, prepareRetry }: UseUp
   const pausedUntilRef = useRef<number | null>(null)
   const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const workedRef = useRef(false)
+  // Items whose "Try again" is still being checked: a second click must not
+  // start the same upload twice.
+  const retryingRef = useRef(new Set<string>())
   // Set when the page goes away: nothing starts after that.
   const disposedRef = useRef(false)
   const optionsRef = useRef({ describeError, onDrained, prepareRetry })
@@ -219,15 +222,19 @@ export function useUploadQueue({ describeError, onDrained, prepareRetry }: UseUp
   const retry = useCallback(async (id: string) => {
     const item = itemsRef.current.find((candidate) => candidate.id === id)
     if (!item || (item.status !== 'failed' && item.status !== 'cancelled')) return
+    if (retryingRef.current.has(id)) return
     const prepare = optionsRef.current.prepareRetry
     if (prepare) {
       let patch: Pick<UploadJob, 'overwriteEtag' | 'confirm'> | null
+      retryingRef.current.add(id)
       try {
         patch = await prepare(item)
       } catch (error) {
         update(id, { status: 'failed', error: optionsRef.current.describeError(error) })
         publish()
         return
+      } finally {
+        retryingRef.current.delete(id)
       }
       if (!patch || disposedRef.current) return
       update(id, patch)

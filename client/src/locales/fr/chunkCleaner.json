@@ -167,6 +167,8 @@
     "liveVehicleCleanupNoPermissionDesc": "Les chunks et leurs enregistrements de véhicules ont été supprimés. Retirer des véhicules déjà chargés du serveur en direct nécessite la permission bridge.command, que ce rôle ne possède pas -- un administrateur peut l'accorder, ou le véhicule obsolète disparaîtra de lui-même au prochain rechargement de la zone.",
     "liveVehicleCleanupTooFragmentedTitle": "Nettoyage des véhicules en direct ignoré",
     "liveVehicleCleanupTooFragmentedDesc": "Les chunks et leurs enregistrements de véhicules ont été supprimés. Cette sélection était trop dispersée pour synchroniser les véhicules en direct -- le véhicule obsolète disparaîtra de lui-même au prochain rechargement de la zone.",
+    "liveVehicleCleanupOtherSaveTitle": "Nettoyage des véhicules en direct ignoré",
+    "liveVehicleCleanupOtherSaveDesc": "Impossible de confirmer que cette sauvegarde est celle du serveur actif : rien n'a donc été retiré du serveur en cours d'exécution. Les enregistrements de véhicules de la sauvegarde sélectionnée ont bien été nettoyés.",
     "pathSavedServerDesc": "Enregistré dans la configuration du serveur actif — le panneau utilisera ce chemin la prochaine fois.",
     "pathSavedPanelDesc": "Enregistré dans les paramètres du panneau.",
     "pathSaveFailedTitle": "Impossible d'enregistrer le chemin",

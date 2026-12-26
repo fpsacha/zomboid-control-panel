@@ -72,6 +72,7 @@
     "noServersDescUnreachable": "Das Panel konnte die Serverliste gar nicht erreichen. Prüfe die eigene Netzwerkverbindung des Panels und aktualisiere dann erneut.",
     "noServersDescNoneResponded": "Eine Serverliste kam zurück, aber keiner dieser Server hat rechtzeitig geantwortet. Das ist bei einem stark ausgelasteten Scan normal — versuche es mit Aktualisieren erneut.",
     "noServersDescGenuinelyEmpty": "Die Serverliste hat geantwortet und ist im Moment tatsächlich leer. Versuche es in Kürze erneut mit Aktualisieren.",
+    "noServersDescSteamFailed": "Steam hat die Serverliste nicht geliefert ({{detail}}). Prüfe deinen Steam-API-Schlüssel in den Einstellungen und die Netzwerkverbindung des Panels und aktualisiere dann erneut.",
     "noApiKeyTitle": "Steam-API-Schlüssel fehlt",
     "noApiKeyDesc": "Füge deinen Steam-API-Schlüssel in den Einstellungen hinzu, um die öffentliche Serverliste von Project Zomboid zu laden.",
     "noMatchTitle": "Keine Server entsprechen deinen Filtern",

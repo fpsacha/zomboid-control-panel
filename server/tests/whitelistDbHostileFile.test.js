@@ -91,6 +91,16 @@ describe("server database with a hostile schema", () => {
     expect(out).toMatchObject({ available: false, accounts: [] });
   });
 
+  it("a `capabilities` VIEW is refused too", () => {
+    writeDb(
+      `CREATE TABLE role (id INTEGER, name TEXT); ${WHITELIST_TABLE};
+       CREATE VIEW capabilities AS ${ENDLESS} SELECT 'c' || n AS name, 7 AS role FROM c WHERE n < 0`,
+    );
+    const out = inChild("listServerRoleNames");
+    expect(out.timedOut).toBeUndefined();
+    expect(out).toMatchObject({ available: false, roleNames: [] });
+  });
+
   it("legit: plain tables still read", async () => {
     writeDb(
       `CREATE TABLE role (id INTEGER, name TEXT); ${WHITELIST_TABLE};

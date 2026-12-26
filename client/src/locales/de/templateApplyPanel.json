@@ -1,5 +1,8 @@
 {
   "appliedTitle": "Vorlage angewendet",
+  "partlyAppliedTitle": "Vorlage teilweise angewendet",
+  "notAppliedTitle": "Vorlage nicht angewendet",
+  "sandboxNotApplied": "Sandbox-Einstellungen wurden nicht angewendet: {{reason}}",
   "iniKeysUpdated_one": "{{count}} INI-Schlüssel wurde aktualisiert. ",
   "iniKeysUpdated_other": "{{count}} INI-Schlüssel wurden aktualisiert. ",
   "sandboxSettingsUpdated_one": "{{count}} Sandbox-Einstellung wurde aktualisiert. ",

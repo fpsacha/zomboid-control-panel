@@ -146,8 +146,10 @@ export async function collectKnownSecretValues() {
 export function redactKnownSecrets(text, secretValues) {
   if (typeof text !== "string" || !text || !secretValues?.length) return text;
   let result = text;
-  for (const secret of secretValues) {
-    if (!secret) continue;
+  // Longest first: a secret that is the start of a longer one would otherwise
+  // be replaced inside it and leave the longer one's end readable.
+  const longestFirst = secretValues.filter(Boolean).sort((a, b) => b.length - a.length);
+  for (const secret of longestFirst) {
     let escaped;
     try {
       escaped = JSON.stringify(secret).slice(1, -1);

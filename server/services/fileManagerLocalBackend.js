@@ -16,6 +16,7 @@ import { getOwnMountInfo } from "../utils/containerMountInfo.js";
 import { getDataPaths, getPanelProgramDir } from "../utils/paths.js";
 import { isPidAlive } from "../utils/pidLiveness.js";
 import { createLogger } from "../utils/logger.js";
+import { truncateUtf8 } from "../utils/truncateUtf8.js";
 import { installDirKey } from "./bridgeDisk.js";
 import {
   FM_LIMITS,
@@ -1103,7 +1104,7 @@ async function rename(r, newName) {
     if (same === null) same = CASE_FOLD && newName.toLowerCase() === oldName.toLowerCase();
     if (existing && !same) throw new FmError(ErrorCode.FM_EXISTS, undefined, { name: newName });
     if (existing) {
-      const tempName = `.${oldName.slice(0, 80)}.${CASE_TEMP_TAG}.${crypto.randomBytes(4).toString("hex")}${RENAME_TEMP_SUFFIX}`;
+      const tempName = `.${truncateUtf8(oldName, lfs.TEMP_HINT_MAX_BYTES)}.${CASE_TEMP_TAG}.${crypto.randomBytes(4).toString("hex")}${RENAME_TEMP_SUFFIX}`;
       const tempPath = path.join(parentAbs, tempName);
       try {
         lfs.renamePath(r.abs, tempPath);

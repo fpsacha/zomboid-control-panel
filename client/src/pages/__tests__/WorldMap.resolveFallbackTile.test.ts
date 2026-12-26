@@ -18,7 +18,7 @@ describe("resolveFallbackTile", () => {
     const lookup = vi.fn(() => undefined);
     const request = vi.fn();
 
-    const result = resolveFallbackTile(13, 101, 57, lookup, request, 8);
+    const result = resolveFallbackTile(13, 101, 57, lookup, request, 8, 1024);
 
     expect(result).toBeNull();
     // Without a fix, this is exactly the state that produced GH#109: the
@@ -32,7 +32,7 @@ describe("resolveFallbackTile", () => {
     );
     const request = vi.fn();
 
-    const result = resolveFallbackTile(13, 101, 57, lookup, request, 8);
+    const result = resolveFallbackTile(13, 101, 57, lookup, request, 8, 1024);
 
     expect(result).not.toBeNull();
     expect(result?.parentLevel).toBe(12);
@@ -49,7 +49,7 @@ describe("resolveFallbackTile", () => {
     const lookup = vi.fn(() => parentImg);
     const request = vi.fn();
 
-    const result = resolveFallbackTile(13, 101, 57, lookup, request, 8);
+    const result = resolveFallbackTile(13, 101, 57, lookup, request, 8, 1024);
 
     expect(result).toEqual(
       expect.objectContaining({
@@ -70,7 +70,7 @@ describe("resolveFallbackTile", () => {
     });
     const request = vi.fn();
 
-    const result = resolveFallbackTile(13, 101, 57, lookup, request, 8);
+    const result = resolveFallbackTile(13, 101, 57, lookup, request, 8, 1024);
 
     expect(result?.parentLevel).toBe(11);
     expect(result?.img).toBe(grandparentImg);
@@ -80,7 +80,7 @@ describe("resolveFallbackTile", () => {
     const lookup = vi.fn(() => undefined);
     const request = vi.fn();
 
-    resolveFallbackTile(5, 10, 6, lookup, request, 8);
+    resolveFallbackTile(5, 10, 6, lookup, request, 8, 1024);
 
     // level 5 -> only k=1..5 are valid (Math.min(level, maxFallbackLevels))
     expect(request).toHaveBeenCalledTimes(5);
@@ -92,7 +92,7 @@ describe("resolveFallbackTile", () => {
     const lookup = vi.fn(() => undefined);
     const request = vi.fn();
 
-    resolveFallbackTile(20, 1000, 1000, lookup, request, 3);
+    resolveFallbackTile(20, 1000, 1000, lookup, request, 3, 1024);
 
     expect(request).toHaveBeenCalledTimes(3);
   });
@@ -101,7 +101,7 @@ describe("resolveFallbackTile", () => {
     const lookup = vi.fn(() => undefined);
     const request = vi.fn();
 
-    resolveFallbackTile(2, 3, 1, lookup, request, 8);
+    resolveFallbackTile(2, 3, 1, lookup, request, 8, 1024);
 
     // level 2 -> only k=1,2 make sense (parentLevel 1, then 0)
     expect(request).toHaveBeenCalledTimes(2);
@@ -132,5 +132,13 @@ describe("conservativeRenderedMaxLevel", () => {
     for (const maxLevel of [10, 15, 21, 22, 30]) {
       expect(conservativeRenderedMaxLevel(maxLevel)).toBeLessThan(maxLevel);
     }
+  });
+
+  it("measures from the tile size when the ancestor is cut off at the map's edge", () => {
+    // 300 px wide instead of 1024: a quarter tile is still 256 px, not 75.
+    const edge = fakeImg(300, 1024);
+    const result = resolveFallbackTile(13, 101, 57, (level: number) => (level === 11 ? edge : undefined), vi.fn(), 8, 1024);
+
+    expect(result).toMatchObject({ srcX: 256, srcY: 256, srcW: 256, srcH: 256 });
   });
 });

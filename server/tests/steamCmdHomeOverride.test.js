@@ -25,6 +25,13 @@ vi.mock("../database/init.js", () => ({
   getActiveServer: vi.fn(async () => null),
 }));
 
+const dataDir = path.join(os.tmpdir(), `zcp-steamhome-data-${process.pid}`);
+vi.mock("../utils/paths.js", async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, getDataPaths: () => ({ ...actual.getDataPaths(), dataDir }) };
+});
+afterEach(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+
 describe("buildLinuxSteamCmdEnv redirects SteamCMD's HOME away from the sandboxed real $HOME", () => {
   let tempRoot;
 
@@ -74,7 +81,21 @@ describe("buildLinuxSteamCmdEnv redirects SteamCMD's HOME away from the sandboxe
     expect(env.PATH).toBe(process.env.PATH);
   });
 
-  it("does not throw when the target directory can't be created -- SteamCMD still gets an env object to run with", async () => {
+  // A distribution's SteamCMD in /usr/games: HOME used to name the folder
+  // that could not be created there.
+  it("uses a folder in the panel's data directory when SteamCMD's own can't be written", async () => {
+    const { buildLinuxSteamCmdEnv } = await import("../routes/server.js");
+    // A file where the folder's parent should be: mkdir fails for real.
+    const notADir = path.join(tempRoot, "games");
+    fs.writeFileSync(notADir, "");
+
+    const env = buildLinuxSteamCmdEnv(notADir);
+
+    expect(env.HOME).toBe(path.join(dataDir, "steamhome"));
+    expect(fs.statSync(env.HOME).isDirectory()).toBe(true);
+  });
+
+  it("does not throw when no directory can be created -- SteamCMD keeps the panel's own HOME", async () => {
     const { buildLinuxSteamCmdEnv } = await import("../routes/server.js");
     const mkdirSpy = vi
       .spyOn(fs, "mkdirSync")
@@ -86,7 +107,7 @@ describe("buildLinuxSteamCmdEnv redirects SteamCMD's HOME away from the sandboxe
     expect(() => {
       env = buildLinuxSteamCmdEnv(path.join(tempRoot, "unwritable"));
     }).not.toThrow();
-    expect(env.HOME).toBe(path.join(tempRoot, "unwritable", ".steamhome"));
+    expect(env.HOME).toBe(process.env.HOME);
 
     mkdirSpy.mockRestore();
   });

@@ -8,6 +8,9 @@
     "sandboxSettingsUpdated_many"
   ],
   "appliedTitle": "Шаблон застосовано",
+  "partlyAppliedTitle": "Шаблон застосовано частково",
+  "notAppliedTitle": "Шаблон не застосовано",
+  "sandboxNotApplied": "Налаштування Sandbox не застосовано: {{reason}}",
   "iniKeysUpdated_one": "Оновлено ключів INI: {{count}}. ",
   "iniKeysUpdated_other": "Оновлено ключів INI: {{count}}. ",
   "sandboxSettingsUpdated_one": "Оновлено налаштувань Sandbox: {{count}}. ",

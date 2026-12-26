@@ -22,7 +22,7 @@ export function isBackupArchiveName(name) {
 // filesystems, at which point Array.prototype.sort's stability falls back
 // to readdir()'s order -- unrelated to creation order -- and the brand-new
 // backup can be mistaken for the oldest and pruned instead of a genuinely
-// older one. Falls back to birthtime only for names the panel didn't
+// older one. Falls back to the file's mtime only for names the panel didn't
 // create this way (uploaded-*.zip, hand-copied files) -- there is no
 // better signal for those, and they're already exempt from automatic
 // pruning regardless.
@@ -44,9 +44,25 @@ export function backupSortKey(fileName, stats) {
     return { key: match[1], suffix: match[2] ? parseInt(match[2], 10) : 1 };
   }
   return {
-    key: stats.birthtime.toISOString().replace(/[:.]/g, "-").slice(0, 23),
+    key: stats.mtime.toISOString().replace(/[:.]/g, "-").slice(0, 23),
     suffix: 1,
   };
+}
+
+// When a backup was made: the time in its own name, else its mtime. Never
+// birthtime: file systems without one (some network and FUSE mounts) can
+// report 1970, and "delete older than N days" then took every backup, today's
+// included. The name's time is UTC (toISOString()), so it is read back as UTC.
+export function backupCreatedAt(fileName, stats) {
+  const match = fileName.match(BACKUP_TIMESTAMP_RE);
+  if (match) {
+    const [day, time] = match[1].split("T");
+    const [hours, minutes, seconds, ms] = time.split("-");
+    const created = new Date(`${day}T${hours}:${minutes}:${seconds}.${ms}Z`);
+    // A hand-made name can hold digits that are no date.
+    if (!Number.isNaN(created.getTime())) return created;
+  }
+  return stats.mtime;
 }
 
 // The safety copies the panel takes immediately before it replaces or deletes

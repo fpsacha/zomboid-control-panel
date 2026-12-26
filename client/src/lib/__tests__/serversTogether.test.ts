@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ServerInstance } from '@/lib/api'
-import { formatGb, heapOfServers, portConflicts } from '@/lib/serversTogether'
+import { formatGb, heapLines, heapOfServers, portConflicts } from '@/lib/serversTogether'
 
 // What servers that run together share: the machine's memory and its ports.
 
@@ -11,6 +11,17 @@ function server(id: string, extra: Partial<ServerInstance> = {}): ServerInstance
 describe('heapOfServers()', () => {
   it('adds up their maximum memory', () => {
     expect(heapOfServers([server('a', { maxMemory: 8 }), server('b', { maxMemory: 6 })])).toBe(14)
+  })
+})
+
+describe('heapLines()', () => {
+  it('follows the server\'s own maximum memory', () => {
+    expect(heapLines(8)).toEqual({ warnGB: 6, limitGB: 7.6 })
+    expect(heapLines(16)).toEqual({ warnGB: 12, limitGB: 15.2 })
+  })
+
+  it('is null while the maximum is unknown', () => {
+    for (const unknown of [null, undefined, 0, Number.NaN]) expect(heapLines(unknown)).toBeNull()
   })
 })
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import RolesPermissions from '../RolesPermissions'
 import { permissionsApi, usersApi, type CapabilityGroup, type RoleInfo } from '@/lib/api'
@@ -138,5 +138,31 @@ describe('RolesPermissions -- concurrent capability toggles on one role', () => 
         'unchecked',
       )
     })
+  })
+  it.each(['before', 'after'])('a refused second toggle keeps the first one, answered %s it', async (order) => {
+    let resolveFirst!: (value: { role: RoleInfo }) => void
+    let rejectSecond!: (error: Error) => void
+    updateRole
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve }))
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectSecond = reject }))
+      .mockResolvedValueOnce({ role: { ...role, capabilities: [] } })
+    renderRolesPermissions()
+
+    const box = (name: string) => screen.findByRole('checkbox', { name: 'Test Role: ' + name + ' Capability' })
+    const alphaBox = await box('Alpha')
+    const betaBox = await box('Beta')
+    fireEvent.click(alphaBox)
+    fireEvent.click(betaBox)
+    await waitFor(() => expect(updateRole).toHaveBeenCalledTimes(2))
+    const saveFirst = () => act(async () => resolveFirst({ role: { ...role, capabilities: ['beta.cap'] } }))
+    const refuseSecond = () => act(async () => rejectSecond(new Error('refused')))
+    if (order === 'before') { await saveFirst(); await refuseSecond() } else { await refuseSecond(); await saveFirst() }
+
+    expect(await box('Alpha')).toHaveAttribute('data-state', 'unchecked')
+    expect(await box('Beta')).toHaveAttribute('data-state', 'checked')
+    // The next toggle must not send the revoked capability again.
+    fireEvent.click(await box('Beta'))
+    await waitFor(() => expect(updateRole).toHaveBeenCalledTimes(3))
+    expect((updateRole.mock.calls[2][1] as { capabilities: string[] }).capabilities).toEqual([])
   })
 })

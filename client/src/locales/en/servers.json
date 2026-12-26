@@ -285,6 +285,7 @@
   "deleteDialog": {
     "title": "Remove Server from Panel?",
     "description": "This will remove \"{{name}}\" from the panel management.",
+    "launcherFileNotDeletable": "This server points at a launcher file, not a folder, so the panel can't delete its files. Delete them on the host.",
     "alsoDeleteFilesLabel": "Also delete server files",
     "alsoDeleteFilesDesc": "This will permanently delete all files in:",
     "dataPathNestedWarningTitle": "This will also delete the world save",
@@ -315,6 +316,7 @@
     "selectBranch": "Select branch",
     "publicStable": "Public (Stable)",
     "currentBadge": "current",
+    "branchUnknown": "The panel can't tell which branch this server has installed. Choose it here: another branch replaces the game version.",
     "branchHintDefault": "Select the Steam branch to download from",
     "branchDescriptions": {
       "public": "Current stable release. Recommended for most servers.",

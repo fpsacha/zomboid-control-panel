@@ -37,6 +37,7 @@ vi.mock('@/lib/api', async () => {
       getAppSettings: vi.fn(),
       updateAppSettings: vi.fn(),
       reloadCorsDiagnostics: vi.fn(),
+      getCorsDiagnostics: vi.fn(),
       testRcon: vi.fn(),
     },
     panelUpdateApi: { ...actual.panelUpdateApi, getStatus: vi.fn(), preflight: vi.fn(), check: vi.fn(), getApplyLog: vi.fn() },
@@ -76,6 +77,8 @@ function primeCommonMocks() {
     ok: true, blockers: [], warnings: [], blockerDetails: [], warningDetails: [],
     info: { isPackaged: true, platform: 'win32', updateMode: 'direct', restartAssessment: { gameServers: 'preserved', requiresConfirmation: false }, temporaryDirectory: 'C:/tmp', applyLogPath: 'C:/tmp/log.txt' },
   } as never)
+  vi.mocked(configApi.getCorsDiagnostics).mockResolvedValue({ diagnostics: null } as never)
+  vi.mocked(configApi.getCorsDiagnostics).mockResolvedValue({ diagnostics: null } as never)
   getAllServers.mockResolvedValue({ servers: [] } as never)
 }
 
@@ -155,6 +158,19 @@ describe('Settings.tsx: Access tab CORS actions are gated on diagnostics.manage'
     fireEvent.click(reloadButton)
     await new Promise((r) => setTimeout(r, 0))
     expect(reloadCorsDiagnostics).not.toHaveBeenCalled()
+  })
+})
+
+describe('Settings.tsx: access diagnostics are read only with diagnostics.manage', () => {
+  it('never asks for them, and disables Refresh, for a role without it', async () => {
+    mockCan = (cap) => cap !== 'diagnostics.manage'
+    primeCommonMocks()
+
+    renderSettings('access')
+    const refresh = await screen.findByRole('button', { name: /refresh diagnostics/i })
+    expect(refresh).toBeDisabled()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(vi.mocked(configApi.getCorsDiagnostics)).not.toHaveBeenCalled()
   })
 })
 

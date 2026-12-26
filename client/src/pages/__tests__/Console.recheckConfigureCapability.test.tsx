@@ -4,6 +4,7 @@ import { ConfirmProvider } from '@/contexts/ConfirmContext'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import Console from '../Console'
 import { rconApi, serversApi, configApi, type ServerInstance } from '@/lib/api'
+import enConsole from '../../locales/en/console.json'
 import { MemoryRouter } from 'react-router-dom'
 
 // bug-hunt-2026-09-18 (round 19, client-vs-server permission gate sweep):
@@ -120,5 +121,21 @@ describe('Console.tsx: Recheck is gated on server.configure, not rcon.execute', 
 
     const recheckButton = await screen.findByRole('button', { name: /recheck/i })
     expect(recheckButton).not.toBeDisabled()
+  })
+})
+
+describe('Console.tsx: a dropped connection without server.configure', () => {
+  it('leaves the command box usable: Recheck, the only other way back, is off limits', async () => {
+    mockCan = (capability) => capability !== 'server.configure'
+    await setUp()
+    vi.mocked(rconApi.execute).mockResolvedValue({ success: false, error: 'Game server is not running.', code: 'RCON_EXECUTE_DISCONNECTED' })
+    renderConsole()
+    await openRconTab()
+
+    const input = await screen.findByLabelText(/rcon command input/i)
+    fireEvent.change(input, { target: { value: 'players' } })
+    fireEvent.click(screen.getByRole('button', { name: /execute command/i }))
+    await screen.findByText(enConsole.rcon.offline)
+    expect(input).toBeEnabled()
   })
 })

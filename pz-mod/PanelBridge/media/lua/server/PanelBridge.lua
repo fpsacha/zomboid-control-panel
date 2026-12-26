@@ -1936,7 +1936,20 @@ function PanelBridge.flushLeaderboard(force)
 
     store.flushSeq = (tonumber(store.flushSeq) or 0) + 1
     local filename = LEADERBOARD_FILES[(store.flushSeq % 2 == 1) and 1 or 2]
-    if not PanelBridge.writeFile(filename, encodeLeaderboardStore(store)) then return false end
+    local written = PanelBridge.writeFile(filename, encodeLeaderboardStore(store))
+    if written then
+        -- The game's writer hides write errors (a full disk): read it back.
+        -- Unreadable says nothing about the write, so that counts as written.
+        local readOk, saved = pcall(PanelBridge.readFile, filename)
+        if readOk and type(saved) == "string" then
+            written = saved:sub(-#LEADERBOARD_END_MARKER) == LEADERBOARD_END_MARKER
+        end
+    end
+    if not written then
+        -- Try this copy again next time; the other one is still good.
+        store.flushSeq = store.flushSeq - 1
+        return false
+    end
     PanelBridge.leaderboardDirty = false
     if PanelBridge.leaderboardLegacyPending then
         local removed = pcall(function() ModData.remove(LEADERBOARD_LEGACY_MODDATA_KEY) end)
@@ -3319,6 +3332,9 @@ handlers.getStats = function(args)
         detectedVersion = PanelBridge.detectedVersion
     }
 end
+
+-- Defined with the chat handlers; checkAPI needs the name before that.
+local getChatSystem
 
 -- Check API availability
 handlers.checkAPI = function(args)
@@ -5224,29 +5240,52 @@ handlers.getLeaderboard = function(args)
         end
     end
 
-    local killAudit = {}
+    -- Only the newest entries, oldest of them first. This runs on the game
+    -- thread at every read of the page: copying and sorting every player's
+    -- entries to keep 100 of them froze a server with 200 players for over
+    -- half a second. An entry too old to make the list costs one comparison.
+    local newest = {}
     for _, record in pairs(store.players) do
         if type(record) == "table" and type(record.killAudit) == "table" then
-            for _, entry in ipairs(record.killAudit) do
-                table.insert(killAudit, {
-                    username = record.username,
-                    at = entry.at,
-                    source = entry.source,
-                    kind = entry.kind,
-                    previousKills = entry.previousKills,
-                    currentKills = entry.currentKills,
-                    addedKills = entry.addedKills,
-                    allTimeBefore = entry.allTimeBefore,
-                    allTimeAfter = entry.allTimeAfter,
-                })
+            local audit = record.killAudit
+            for i = #audit, 1, -1 do
+                local entry = audit[i]
+                if type(entry) == "table" then
+                    local at = tonumber(entry.at) or 0
+                    local count = #newest
+                    if count < MAX_LEADERBOARD_KILL_AUDIT_DIAGNOSTICS then
+                        local slot = count + 1
+                        while slot > 1 and newest[slot - 1].at > at do
+                            newest[slot] = newest[slot - 1]
+                            slot = slot - 1
+                        end
+                        newest[slot] = { at = at, username = record.username, entry = entry }
+                    elseif at > newest[1].at then
+                        local slot = 1
+                        while slot < count and newest[slot + 1].at <= at do
+                            newest[slot] = newest[slot + 1]
+                            slot = slot + 1
+                        end
+                        newest[slot] = { at = at, username = record.username, entry = entry }
+                    end
+                end
             end
         end
     end
-    table.sort(killAudit, function(left, right)
-        return (tonumber(left.at) or 0) < (tonumber(right.at) or 0)
-    end)
-    while #killAudit > MAX_LEADERBOARD_KILL_AUDIT_DIAGNOSTICS do
-        table.remove(killAudit, 1)
+    local killAudit = {}
+    for i, item in ipairs(newest) do
+        local entry = item.entry
+        killAudit[i] = {
+            username = item.username,
+            at = entry.at,
+            source = entry.source,
+            kind = entry.kind,
+            previousKills = entry.previousKills,
+            currentKills = entry.currentKills,
+            addedKills = entry.addedKills,
+            allTimeBefore = entry.allTimeBefore,
+            allTimeAfter = entry.allTimeAfter,
+        }
     end
 
     local sweep = PanelBridge.leaderboardSweep
@@ -5315,7 +5354,9 @@ local function serializeInventory(container, depth, maxItems, currentCount)
                     fullType = item:getFullType(),
                     type = item:getType(),
                     name = item:getName(),
-                    count = PanelBridge.safeGet(item, "getCount", 1),
+                    -- One entry per object, and an object is one unit;
+                    -- getCount() says 5 for a nail (readSheetInventoryEntry).
+                    count = 1,
                     isFavorite = PanelBridge.safeGet(item, "isFavorite", false),
                     isEquipped = PanelBridge.safeGet(item, "isEquipped", false)
                 }
@@ -5371,15 +5412,31 @@ local function getPlayerPerks(player)
     local xpOk, xp = pcall(function() return player:getXp() end)
     if not xpOk or not xp then return perks, "player:getXp() failed or returned nil" end
 
-    -- Known perks from PerkFactory
+    -- The game's skills by id; the import looks them up in Perks by that name.
     local perkNames = {
         "Fitness", "Strength",
         "Sprinting", "Lightfoot", "Nimble", "Sneak",
-        "Axe", "Blunt", "SmallBlunt", "LongBlade", "ShortBlade", "Spear", "Maintenance",
+        "Axe", "Blunt", "SmallBlunt", "LongBlade", "SmallBlade", "Spear", "Maintenance",
         "Woodwork", "Cooking", "Farming", "Doctor", "Electricity", "MetalWelding",
         "Mechanics", "Tailoring", "Aiming", "Reloading",
-        "Fishing", "Trapping", "PlantScavenging"
+        "Fishing", "Trapping", "PlantScavenging",
+        "Husbandry", "Butchering", "Carving", "FlintKnapping", "Masonry",
+        "Pottery", "Glassmaking", "Tracking", "Blacksmith"
     }
+    -- And the ones mods add, which the game puts in Perks under their id. A
+    -- perk whose parent is None is a category, not a skill.
+    pcall(function()
+        local known = {}
+        for _, perkName in ipairs(perkNames) do known[perkName] = true end
+        local perkList = PerkFactory.PerkList
+        for i = 0, perkList:size() - 1 do
+            local perkId = perkList:get(i):getId()
+            local parent = perkList:get(i):getParent()
+            if parent and parent:getId() ~= "None" and not known[perkId] then
+                table.insert(perkNames, perkId)
+            end
+        end
+    end)
 
     local failures = 0
     for _, perkName in ipairs(perkNames) do
@@ -6368,6 +6425,15 @@ local function clampImportNumber(value, default, minValue, maxValue)
     return n
 end
 
+-- Tells the player's game about an item the server put in their inventory, the
+-- way vanilla does (ClientCommands.lua). AddItem alone sends nothing, and
+-- sendPlayerExtraInfo carries the cheat flags only: the item showed up after
+-- the next login. The item is there either way, so a failure is not an error.
+local function sendNewItemToClients(container, item)
+    if type(sendAddItemToContainer) ~= "function" then return end
+    pcall(function() sendAddItemToContainer(container, item) end)
+end
+
 -- Import/restore player data (skills and inventory)
 handlers.importPlayerData = function(args)
     local username = args.username
@@ -6391,6 +6457,7 @@ handlers.importPlayerData = function(args)
         perks = 0,
         items = 0
     }
+    local truncated = false
 
     -- Restore perks/skills. getXp() was a bare call here -- a throw would
     -- have taken the whole handler down with it, including the inventory
@@ -6490,6 +6557,7 @@ handlers.importPlayerData = function(args)
                 for _, itemData in ipairs(itemList) do
                     if totalAdded >= MAX_ITEMS or attempts >= MAX_ADD_ATTEMPTS
                         or entriesSeen >= MAX_ENTRIES then
+                        truncated = true
                         break
                     end
                     entriesSeen = entriesSeen + 1
@@ -6499,8 +6567,17 @@ handlers.importPlayerData = function(args)
                         local ok, result = pcall(function()
                             -- Clamp to prevent server freeze
                             local count = math.floor(clampImportNumber(itemData.count, 1, 0, 100))
+                            -- An export (only those carry both flags) lists
+                            -- one object per entry; bridges up to 1.7.81
+                            -- wrote getCount() there, 5 for every nail.
+                            if type(itemData.isFavorite) == "boolean" and type(itemData.isEquipped) == "boolean" then
+                                count = math.min(count, 1)
+                            end
                             for c = 1, count do
-                                if totalAdded >= MAX_ITEMS or attempts >= MAX_ADD_ATTEMPTS then break end
+                                if totalAdded >= MAX_ITEMS or attempts >= MAX_ADD_ATTEMPTS then
+                                    truncated = true
+                                    break
+                                end
                                 attempts = attempts + 1
                                 local newItem = container:AddItem(itemData.fullType)
                                 if not newItem then break end
@@ -6550,6 +6627,9 @@ handlers.importPlayerData = function(args)
                                             addItems(subContainer, itemData.contents, depth + 1)
                                         end
                                     end
+                                    -- Last, so it goes out complete. A bag
+                                    -- takes its contents along.
+                                    if depth == 1 then sendNewItemToClients(container, newItem) end
                                     totalAdded = totalAdded + 1
                                     restored.items = restored.items + 1
                                 end
@@ -6561,17 +6641,14 @@ handlers.importPlayerData = function(args)
             end
 
             addItems(inventory, data.inventory, 1)
-
-            -- Network sync
-            pcall(function()
-                if sendPlayerExtraInfo then sendPlayerExtraInfo(player) end
-            end)
         end
     end
 
     return true, {
-        message = "Player data imported",
-        restored = restored
+        message = truncated and "Player data imported up to the item limit; items may be missing"
+            or "Player data imported",
+        restored = restored,
+        truncated = truncated
     }
 end
 
@@ -7332,7 +7409,7 @@ end
 -- ChatServer (zombie.network.chat.ChatServer) = SERVER-SIDE chat API
 -- On B42 dedicated servers this class exists in Java but is NOT exposed to Lua.
 -- The function returns nil in that case — chat then falls through to RCON on the backend.
-local function getChatSystem()
+getChatSystem = function()
     local result = {}
     -- Try multiple access patterns for ChatServer
     local ChatServerClass = resolveJavaClass("ChatServer", "zombie.network.chat.ChatServer")
@@ -7388,26 +7465,10 @@ handlers.sendToServerChat = function(args)
         if ok then
             return true, { message = "Message sent to server chat", isAlert = isAlert, method = "ChatServer" }
         end
-        -- ChatServer exists but send failed — fall through to player:Say
     end
 
-    -- Fallback: Say to each player (shows as overhead text only, not in chat window)
-    local ok3, sent3 = pcall(function()
-        local players = getOnlinePlayers()
-        local playerList = players and collectJavaCollection(players, "Online player list")
-        if playerList and #playerList > 0 then
-            for _, p in ipairs(playerList) do
-                if p then p:Say(message) end
-            end
-            return true
-        end
-        return false
-    end)
-    if ok3 and sent3 then
-        return true, { message = "Message sent via player:Say (overhead text only)", isAlert = isAlert, method = "player:Say" }
-    end
-
-    -- No ChatServer and no players online — tell backend to use RCON
+    -- No ChatServer: the panel sends it by RCON. Never player:Say, which on a
+    -- dedicated server draws on the server's own screen and sends no packet.
     return false, nil, "useRCON"
 end
 
@@ -7429,25 +7490,6 @@ handlers.sendToAdminChat = function(args)
         if ok then
             return true, { message = "Message sent to admin chat", method = "ChatServer" }
         end
-    end
-
-    -- Fallback: Say to each admin player (overhead text only)
-    local ok3, sent3 = pcall(function()
-        local players = getOnlinePlayers()
-        local playerList = players and collectJavaCollection(players, "Online player list")
-        if playerList and #playerList > 0 then
-            for _, p in ipairs(playerList) do
-                local accessLevel = PanelBridge.tryGet(p, "getAccessLevel")
-                if p and accessLevel and accessLevel ~= "" then
-                    p:Say("[ADMIN] " .. message)
-                end
-            end
-            return true
-        end
-        return false
-    end)
-    if ok3 and sent3 then
-        return true, { message = "Message sent via player:Say (admin, overhead text only)", method = "player:Say" }
     end
 
     return false, nil, "useRCON"
@@ -7479,22 +7521,6 @@ handlers.sendToGeneralChat = function(args)
         end
     end
 
-    -- Fallback: Say to each player with author prefix (overhead text only)
-    local ok3, sent3 = pcall(function()
-        local players = getOnlinePlayers()
-        local playerList = players and collectJavaCollection(players, "Online player list")
-        if playerList and #playerList > 0 then
-            for _, p in ipairs(playerList) do
-                if p then p:Say("[" .. author .. "] " .. message) end
-            end
-            return true
-        end
-        return false
-    end)
-    if ok3 and sent3 then
-        return true, { message = "Message sent via player:Say (overhead text only)", author = author, method = "player:Say" }
-    end
-
     return false, nil, "useRCON"
 end
 
@@ -7507,7 +7533,7 @@ handlers.getChatInfo = function(args)
             "adminChat - Messages visible only to admins",
             "generalChat - General chat with custom author name"
         },
-        note = "Chat handlers try native ChatServer API first, then player:Say, then signal backend to use RCON",
+        note = "Chat handlers try the native ChatServer API, then signal the panel to use RCON",
         chatServerAvailable = chat ~= nil and chat.server ~= nil,
         rconFallback = chat == nil or chat.server == nil
     }
@@ -8729,6 +8755,7 @@ handlers.giveItem = function(args)
         end)
         if ok and item then
             added = added + 1
+            sendNewItemToClients(inventory, item)
         elseif not ok then
             lastError = tostring(item)
         end
@@ -8737,14 +8764,6 @@ handlers.giveItem = function(args)
     if added == 0 then
         return false, nil, "Failed to add item '" .. itemType .. "'" .. (lastError and (": " .. lastError) or ". Item type may not exist.")
     end
-
-    -- Network sync so client sees the new items
-    PanelBridge.invoke(player, "sendObjectChange", "inventory")
-    pcall(function()
-        if sendPlayerExtraInfo then
-            sendPlayerExtraInfo(player)
-        end
-    end)
 
     PanelBridge.info("Gave items", { username = username, itemType = itemType, count = added })
     return true, {
@@ -8805,7 +8824,7 @@ handlers.airdrop = function(args)
     local z = 0 -- always ground level
     local preset = args.preset -- "military", "medical", etc.
     local customItems = args.items -- custom item list (array of {itemType, count})
-    local announce = args.announce ~= false -- default true
+    -- args.announce is the panel's: it tells the players by RCON.
     local attractZombies = args.attractZombies ~= false -- default true
     local soundRadius = math.min(math.max(tonumber(args.soundRadius) or 150, 10), 500)
 
@@ -8907,17 +8926,6 @@ handlers.airdrop = function(args)
     if attractZombies then
         pcall(function()
             addSound(nil, x, y, z, soundRadius, 200)
-        end)
-    end
-
-    -- Announce to all players
-    if announce then
-        pcall(function()
-            local presetName = preset and (preset:sub(1,1):upper() .. preset:sub(2)) or "Custom"
-            local msg = "[AIRDROP] " .. presetName .. " supply drop at coordinates " .. x .. ", " .. y .. "!"
-            if sendServerMessage then
-                sendServerMessage(msg)
-            end
         end)
     end
 
@@ -11173,7 +11181,8 @@ function PanelBridge.processCommands()
     -- of every tick. See the race note above before building on this path.
     local nowMs = getTimestampMs()
     local commands = nil
-    if nowMs - PanelBridge.lastLegacyCheck >= PanelBridge.LEGACY_COMMANDS_INTERVAL then
+    if nowMs < PanelBridge.lastLegacyCheck
+        or nowMs - PanelBridge.lastLegacyCheck >= PanelBridge.LEGACY_COMMANDS_INTERVAL then
         PanelBridge.lastLegacyCheck = nowMs
         commands = PanelBridge.readJSON("commands.json")
     end
@@ -11186,11 +11195,15 @@ function PanelBridge.processCommands()
 
     local deferredCommands = nil
 
-    -- Clear commands file immediately after reading to minimise the race window
-    -- where Node writes a new command between our read and our (old) post-loop clear.
-    -- processedIds dedup ensures commands are never processed twice even if the Lua
-    -- mod re-reads a file that Node repopulated in the gap.
-    PanelBridge.clearFile("commands.json")
+    -- The mod can't clear this file (see clearFile), and processedIds is empty
+    -- after a restart, so an old entry would run again. Panels up to 2026.12.4
+    -- wrote no expiresAt here: give those one from their own timestamp, past
+    -- the longest time such a panel waits for an answer (60 s over SFTP).
+    for _, cmd in ipairs(commands.commands) do
+        if type(cmd) == "table" and cmd.expiresAt == nil and type(cmd.timestamp) == "number" then
+            cmd.expiresAt = cmd.timestamp + 65000
+        end
+    end
 
     for idx, cmd in ipairs(commands.commands) do
         if scannedCount >= PanelBridge.MAX_COMMANDS_PER_TICK then
@@ -11334,8 +11347,9 @@ function PanelBridge.onTick()
         PanelBridge.error("Tick error in processActiveJob", { error = tostring(jobErr) })
     end
 
-    -- Check for commands
-    if now - PanelBridge.lastCheck >= PanelBridge.CHECK_INTERVAL then
+    -- Check for commands. A clock that went back counts as due, here and
+    -- below: nothing would run until it caught up otherwise.
+    if now < PanelBridge.lastCheck or now - PanelBridge.lastCheck >= PanelBridge.CHECK_INTERVAL then
         PanelBridge.lastCheck = now
         local success, err = pcall(PanelBridge.processCommands)
         if not success then
@@ -11349,7 +11363,7 @@ function PanelBridge.onTick()
     end
 
     -- Update status periodically
-    if now - PanelBridge.lastStatusUpdate >= PanelBridge.STATUS_INTERVAL then
+    if now < PanelBridge.lastStatusUpdate or now - PanelBridge.lastStatusUpdate >= PanelBridge.STATUS_INTERVAL then
         PanelBridge.lastStatusUpdate = now
         pcall(PanelBridge.updateStatus)
     end
@@ -11472,8 +11486,6 @@ function PanelBridge.onServerStarted()
     -- Write initial status
     PanelBridge.updateStatus()
 
-    -- Clear old commands and results
-    PanelBridge.clearFile("commands.json")
     -- Retired in v1.7.10 (see flushResults): wipe any results.json left
     -- behind by a pre-retirement mod version so it doesn't linger forever
     -- as stale, endlessly-reprocessed (though harmlessly deduped) content.

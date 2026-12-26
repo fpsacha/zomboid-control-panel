@@ -368,7 +368,9 @@ router.get("/callback", async (req, res) => {
     claims = await handleOidcCallback(currentUrl, flow);
   } catch (error) {
     log.warn(`OIDC callback rejected: ${escapeLogText(error.message)}`);
-    return res.redirect("/?oidcError=invalid_token");
+    // Only the login page reads an error on "/": the admin who was linking
+    // is signed in and would see nothing there.
+    return res.redirect(isLinkFlow ? "/settings?tab=users&oidcError=link_failed" : "/?oidcError=invalid_token");
   }
 
   if (isLinkFlow) {

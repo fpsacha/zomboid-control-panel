@@ -73,7 +73,7 @@ vi.mock("@/lib/api", async () => {
       downloadSteamCmd: vi.fn(),
       quickSetup: vi.fn(),
     },
-    serversApi: { ...actual.serversApi, create: vi.fn(), activate: vi.fn() },
+    serversApi: { ...actual.serversApi, create: vi.fn(), activate: vi.fn(), getActive: vi.fn(), start: vi.fn() },
   };
 });
 
@@ -299,8 +299,21 @@ describe("ServerSetup.tsx: Start Server Now (shared by both post-install complet
     const startButton = await reachQuickPostCreate();
 
     expect(startButton).not.toBeDisabled();
+    vi.mocked(serversApi.getActive).mockResolvedValue({ server: { id: 1 } } as never);
     fireEvent.click(startButton);
     await waitFor(() => expect(start).toHaveBeenCalled());
+    expect(serversApi.start).not.toHaveBeenCalled();
+  });
+
+  it("starts the server just created, even when another one was made active since", async () => {
+    mockCan = () => true;
+    const startButton = await reachQuickPostCreate();
+    vi.mocked(serversApi.getActive).mockResolvedValue({ server: { id: 9 } } as never);
+    vi.mocked(serversApi.start).mockResolvedValue({ success: true } as never);
+    start.mockClear();
+    fireEvent.click(startButton);
+    await waitFor(() => expect(serversApi.start).toHaveBeenCalledWith(1));
+    expect(start).not.toHaveBeenCalled();
   });
 
   // Not a gating case, but the same flow: the profile Quick Setup creates used

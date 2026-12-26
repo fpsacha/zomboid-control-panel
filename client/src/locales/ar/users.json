@@ -67,7 +67,6 @@
   "toasts": {
     "userCreatedTitle": "تم إنشاء الحساب",
     "userCreatedDescription": "أصبح بإمكان {{username}} تسجيل الدخول بدور \"{{role}}\".",
-    "userCreatedRoleAssignFailedDescription": "أُنشئ الحساب {{username}} بدور \"moderator\"، لكن تعيين \"{{role}}\" فشل: {{reason}}. غيّره من الأدوار والصلاحيات.",
     "userDeletedTitle": "تمت إزالة الحساب",
     "userDeletedDescription": "لم يعد بإمكان {{username}} تسجيل الدخول.",
     "actionFailedTitle": "فشل الإجراء",

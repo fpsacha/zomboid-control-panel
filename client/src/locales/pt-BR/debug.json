@@ -610,6 +610,10 @@
             "label": "RCON",
             "message": "O servidor está offline — o RCON vai se conectar quando ele iniciar."
           },
+          "warn": {
+            "label": "RCON desconectado",
+            "message": "O RCON não está conectado. O servidor pode estar offline, ou o endereço, a porta ou a senha RCON podem estar incorretos."
+          },
           "fail": {
             "label": "RCON desconectado",
             "message": "O servidor está em execução, mas o RCON não está conectado. Verifique a porta e a senha RCON.",
@@ -982,7 +986,11 @@
           },
           "skip": {
             "label": "Heartbeat do mod",
-            "message": "O servidor está offline — o heartbeat volta quando ele iniciar."
+            "message": "O servidor está offline — o heartbeat volta quando ele iniciar.",
+            "unknown": {
+              "label": "Heartbeat do mod",
+              "message": "O estado do processo do servidor é desconhecido — não é possível deduzir dele o estado do sinal de atividade."
+            }
           },
           "fail": {
             "stale": {

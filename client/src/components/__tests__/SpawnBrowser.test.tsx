@@ -217,3 +217,30 @@ describe('SpawnBrowser -- fits a phone', () => {
     expect(compact).toMatch(/@media not all and \(min-width: 640px\) \{[^}]*\{ flex-basis: 100%/)
   })
 })
+
+describe('SpawnBrowser -- keyboard', () => {
+  it('Enter on another button does not give the selected item; Enter in the search box still does', async () => {
+    const { onSpawn } = await renderItems({ playerName: 'Aurélie' })
+    fireEvent.click(screen.getByText('Café Empañada'))
+    // fireEvent returns false when the default action (the button press) was
+    // cancelled.
+    expect(fireEvent.keyDown(screen.getByRole('button', { name: 'Increase quantity' }), { key: 'Enter' })).toBe(true)
+    expect(onSpawn).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+    await waitFor(() => expect(onSpawn).toHaveBeenCalledWith('Base.EmpanadaCafe', 1))
+  })
+
+  it('the first Escape clears the search, the next one closes', async () => {
+    const onOpenChange = vi.fn()
+    render(<SpawnBrowser mode="items" open onOpenChange={onOpenChange} playerName="" onSpawn={vi.fn()} />)
+    await screen.findByText('Café Empañada')
+    const search = screen.getByRole('textbox')
+    fireEvent.change(search, { target: { value: 'axe' } })
+    fireEvent.keyDown(search, { key: 'Escape' })
+    expect(search).toHaveValue('')
+    expect(onOpenChange).not.toHaveBeenCalled()
+    fireEvent.keyDown(search, { key: 'Escape' })
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+})

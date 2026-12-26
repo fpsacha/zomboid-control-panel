@@ -67,7 +67,6 @@
   "toasts": {
     "userCreatedTitle": "账户已创建",
     "userCreatedDescription": "{{username}} 现在可以以「{{role}}」身份登录。",
-    "userCreatedRoleAssignFailedDescription": "{{username}} 已创建为「moderator」，但分配「{{role}}」角色失败：{{reason}}。请在「角色与权限」中修改。",
     "userDeletedTitle": "账户已移除",
     "userDeletedDescription": "{{username}} 已无法登录。",
     "actionFailedTitle": "操作失败",

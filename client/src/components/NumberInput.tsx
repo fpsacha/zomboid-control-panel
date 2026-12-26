@@ -69,6 +69,9 @@ export function NumberInput({ value, onChange, clamp, min, max, className, id, d
       }}
       onBlur={(e) => {
         focused.current = false
+        // A clamped value may differ from what was typed, and it changed
+        // while the field was focused: show the one in use.
+        if (Number.isFinite(value)) setText(String(value))
         onBlur?.(e)
       }}
       onWheel={onWheel}

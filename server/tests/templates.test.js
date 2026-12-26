@@ -549,6 +549,28 @@ describe("previewTemplate / applyTemplate", () => {
     expect(ini).toContain("PauseEmpty=true");
   });
 
+  it("a template saved before the world IDs were excluded neither shows nor writes them", async () => {
+    fs.writeFileSync(
+      path.join(dir, "TestServer.ini"),
+      "PauseEmpty=false\nResetID=111\nServerPlayerID=222\nSeed=mine\n",
+    );
+    const old = createTemplate({ name: "Old" });
+    userTemplates.push({
+      ...old,
+      meta: { ...old.meta, id: "old-ids" },
+      iniExclusions: ["RCONPassword"],
+      serverIni: { PauseEmpty: true, ResetID: "999", ServerPlayerID: "999", Seed: "theirs" },
+    });
+
+    const preview = await templateService.previewTemplate("old-ids", "server-1");
+    expect(preview.diff.serverIni.map((change) => change.key)).toEqual(["PauseEmpty"]);
+
+    await templateService.applyTemplate("old-ids", "server-1");
+    const ini = fs.readFileSync(path.join(dir, "TestServer.ini"), "utf-8");
+    expect(ini).toContain("PauseEmpty=true");
+    expect(ini).toContain("ResetID=111\nServerPlayerID=222\nSeed=mine");
+  });
+
   it("skips unknown INI keys instead of appending imported settings", async () => {
     const template = createTemplate({
       name: "Unknown key",

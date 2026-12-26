@@ -41,7 +41,7 @@
     "onlineCaption_one": "玩家",
     "onlineCaption_other": "玩家",
     "rosterDetail": "曾出現，目前離線",
-    "peakToday": "今日最高人數",
+    "peakToday": "開啟頁面後的最高人數",
     "roster": "名冊",
     "rosterCaption": "曾出現",
     "rosterTip": "以前連線過、目前離線的玩家。當前線上的玩家在斷開連線前不計入此數字——這就是為什麼上方明明有一張線上玩家卡片，這裡卻可能顯示為 0。",

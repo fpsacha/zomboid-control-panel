@@ -285,6 +285,7 @@
   "deleteDialog": {
     "title": "从面板中移除服务器？",
     "description": "这将把「{{name}}」从面板管理中移除。",
+    "launcherFileNotDeletable": "此服务器指向的是启动文件而不是文件夹，因此面板无法删除其文件。请在主机上删除。",
     "alsoDeleteFilesLabel": "同时删除服务器文件",
     "alsoDeleteFilesDesc": "这将永久删除以下位置的所有文件：",
     "dataPathNestedWarningTitle": "这也会删除世界存档",
@@ -315,6 +316,7 @@
     "selectBranch": "选择分支",
     "publicStable": "公共版（稳定）",
     "currentBadge": "当前",
+    "branchUnknown": "面板无法确定此服务器安装的是哪个分支。请在此选择：选择其他分支会替换游戏版本。",
     "branchHintDefault": "选择要下载的 Steam 分支",
     "branchDescriptions": {
       "public": "当前稳定版本。推荐大多数服务器使用。",

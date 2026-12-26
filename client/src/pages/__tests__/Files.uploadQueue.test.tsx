@@ -190,6 +190,24 @@ describe('Files: "Try again" after the state changed since the batch was checked
     expect(await screen.findByText(enFiles.upload.done)).toBeInTheDocument()
   })
 
+  it('a double click sends the file once', async () => {
+    preflightThen({ file: { willReplace: false }, required: [], details: undefined })
+    let sent = 0
+    FakeXhr.respond = (request: XhrRequest) => {
+      sent += 1
+      if (sent === 1) request.xhr.finish(500, { error: 'x' })
+      // The rest stay in flight, as a real upload would for a while.
+    }
+    const button = await uploadAndFail()
+    fireEvent.click(button)
+    fireEvent.click(button)
+    await waitFor(() => expect(FakeXhr.requests.length).toBeGreaterThanOrEqual(2))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    })
+    expect(FakeXhr.requests).toHaveLength(2)
+  })
+
   it('the file appeared: it asks to replace it and sends the new version\'s etag', async () => {
     preflightThen({ file: { willReplace: true, currentEtag: 's:9-9' }, required: ['overwrite'], details: { overwrite: { names: ['b.txt'] } } })
     FakeXhr.respond = (request: XhrRequest) => {

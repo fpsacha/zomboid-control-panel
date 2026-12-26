@@ -438,6 +438,20 @@ export const KNOWN_RCON_REJECTIONS = [
     describe: () => "No such user. They must be currently connected for this command.",
   },
   {
+    // TeleportToCommand / TeleportPlayerCommand: the named player is not
+    // connected. Their success text puts the name first ("<name> teleported
+    // to ..."), so a player whose own name starts with these words is ruled
+    // out by that text.
+    pattern: /^Can't find player (?!.* teleport(?:ed)? to ).+$/i,
+    describe: (text) => `${text}. They must be currently connected for this command.`,
+  },
+  {
+    // TeleportToCommand without a player name: it moves the caller, and RCON
+    // has no character in the game. Bare, non-interpolated literal.
+    pattern: /^\s*Error\s*$/i,
+    describe: () => "The game answered \"Error\" and did not run the command.",
+  },
+  {
     // setaccesslevel (GameServer.changeRole): bad username argument.
     // Bounded by the fixed `Invalid username "` prefix and the closing
     // `"` immediately after the name, both literal PZ text -- setaccesslevel's
@@ -1825,6 +1839,7 @@ export class RconService extends EventEmitter {
           return {
             success: false,
             error: friendlyError,
+            code: this.getRconDisconnectCode(errorMsg),
             commandSent:
               commandSent &&
               !writeNeverSent &&
@@ -1866,6 +1881,7 @@ export class RconService extends EventEmitter {
               return {
                 success: false,
                 error: retryMsg,
+                code: this.getRconDisconnectCode(retryError.message),
                 commandSent:
                   !retryError.rconNeverSent &&
                   !/^RCON not connected$/i.test(retryError.message.trim()),

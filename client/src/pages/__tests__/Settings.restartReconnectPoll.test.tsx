@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { Toaster } from '@/components/ui/toaster'
 import { SocketContext } from '@/contexts/SocketContext'
 import type { Socket } from 'socket.io-client'
 import Settings from '../Settings'
-import { configApi, panelUpdateApi, serverApi } from '@/lib/api'
+import { ApiError, configApi, panelUpdateApi, serverApi } from '@/lib/api'
 
 // bug-hunt-2026-09-07 (client silent-failure lane, update-failure-states
 // pass -- the exact incident this was written for, Charon/Discord, v1.2.16,
@@ -74,6 +75,7 @@ function renderSettings(socket: Socket) {
       <SocketContext.Provider value={socket}>
         <TooltipProvider>
           <Settings />
+          <Toaster />
         </TooltipProvider>
       </SocketContext.Provider>
     </MemoryRouter>,
@@ -199,6 +201,31 @@ describe('Settings.tsx: restartPanelWithReconnect polls for the panel to come ba
   // the fake clock and adds real wall-clock overhead across ~40-60 cycles
   // over the 3-minute span this test crosses -- needs more than the default
   // 60s test timeout to actually finish, not because anything is hung.
+  it('says why a panel run from source is not restarted, and stops waiting', async () => {
+    getAppSettings.mockResolvedValue({ settings: { panelPort: '3001' } })
+    preflight.mockResolvedValue({
+      ok: true, blockers: [], warnings: [], blockerDetails: [], warningDetails: [],
+      info: { isPackaged: true, platform: 'win32', updateMode: 'direct', restartAssessment: { gameServers: 'preserved', requiresConfirmation: false }, temporaryDirectory: 'C:/tmp', applyLogPath: 'C:/tmp/log.txt' },
+    })
+    getStatus.mockResolvedValue({
+      currentVersion: '1.2.15', updateAvailable: true, latestVersion: '1.2.16',
+      releaseUrl: null, releaseNotes: null, publishedAt: null,
+      isChecking: false, isDownloading: false, downloadProgress: 0,
+      lastCheck: null, lastError: null, updateMode: 'direct',
+      stagedUpdate: { version: '1.2.16', path: 'C:/panel/update.new.exe' },
+      lastApplyResult: null,
+    })
+    restartPanel.mockRejectedValue(new ApiError('refused', { status: 409, code: 'PANEL_RESTART_NOT_SUPERVISED' }))
+
+    const { socket } = createFakeSocket()
+    renderSettings(socket)
+    ;(await screen.findByRole('button', { name: 'Restart and Apply Update' })).click()
+    ;(await screen.findByRole('button', { name: 'Restart and apply' })).click()
+
+    expect((await screen.findAllByText(/runs from source, so nothing would start it again/)).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/hasn't come back/i)).toBeNull()
+  }, 60_000)
+
   it('shows an in-app "hasn\'t come back" message instead of navigating when health checks never succeed', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const restoreLocation = stubLocation()

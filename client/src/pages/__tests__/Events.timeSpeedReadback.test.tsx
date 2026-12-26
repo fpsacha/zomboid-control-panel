@@ -116,7 +116,7 @@ describe('Events -- time speed slider reflects the server\'s real multiplier ins
   // 10000)`, created inside its mount effect, is the fake, controllable
   // one -- a real interval created before switching timer systems stays on
   // the real clock and can't be advanced this way) and driving a full poll
-  // tick across the 2500ms dirty window markTimeSpeedDirty() opens on
+  // tick across the hold markTimeSpeedDirty() opens on
   // click, then asserting the display survived it.
   it('does not clobber an in-progress drag with a poll tick', async () => {
     getGameTime.mockResolvedValue({
@@ -133,22 +133,11 @@ describe('Events -- time speed slider reflects the server\'s real multiplier ins
       await act(async () => { await vi.advanceTimersByTimeAsync(0) })
       expect(screen.getByText('10x')).toBeTruthy()
 
-      // Advance to 8000ms of the interval's 10000ms period (set at mount)
-      // BEFORE clicking, so the 2500ms dirty window the click is about to
-      // open (8000 + 2500 = 10500) still covers the poll scheduled for
-      // exactly 10000 -- clicking at t=0 instead would let the window
-      // expire at 2500, long before the 10000 poll, and prove nothing.
-      await act(async () => { await vi.advanceTimersByTimeAsync(8000) })
+      // The edit waits for "apply speed", so it has to outlive more than one
+      // 10 s poll: each of these reads multiplier 10 back from the game.
       act(() => { fireEvent.click(screen.getByRole('button', { name: '24×' })) })
       expect(screen.getByText('24x')).toBeTruthy()
-
-      // Cross the next scheduled 10s bridge poll (fires at t=10000) --
-      // still inside the dirty window (open until t=10500). The poll's own
-      // getGameTime resolves with multiplier: 10 again (same mock), so if
-      // Events.tsx:1339's `Date.now() >= timeSpeedDirtyUntilRef.current`
-      // guard were missing or broken, this is exactly where it would show:
-      // the display would revert to 10x under our own feet mid-interaction.
-      await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(21000) })
 
       expect(screen.getByText('24x')).toBeTruthy()
       expect(screen.queryByText('10x')).not.toBeInTheDocument()

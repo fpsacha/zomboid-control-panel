@@ -1,4 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 // 2026-09-04, overnight bug hunt (Angela's fence: panelBridge*):
 // trackPlayerActivity()'s connect/disconnect diffing (against
@@ -80,6 +83,76 @@ describe("PanelBridge closes out player sessions when the mod goes offline or th
 
     expect(recordPlayerSession).toHaveBeenCalledWith("Carol", "disconnect");
     expect(bridge.previousPlayers.size).toBe(0);
+  });
+
+  // A stopped or crashed server leaves its status file behind, so neither the
+  // failure branch above nor stop() runs: the sessions stayed open and the
+  // downtime counted as playtime.
+  it("markServerExited() disconnects every tracked player", () => {
+    const bridge = new PanelBridge();
+    bridge.previousPlayers = new Set(["Alice"]);
+    bridge.modStatus = { alive: true, version: "1.0", players: ["Alice"] };
+
+    bridge.markServerExited();
+    bridge.markServerExited();
+
+    expect(recordPlayerSession.mock.calls).toEqual([["Alice", "disconnect"]]);
+  });
+
+  describe("a status file that stops changing", () => {
+    let dir;
+    const age = (ms) => {
+      const time = new Date(Date.now() - ms);
+      fs.utimesSync(path.join(dir, "status.json"), time, time);
+    };
+    function bridgeWithAlice() {
+      fs.writeFileSync(
+        path.join(dir, "status.json"),
+        JSON.stringify({ version: "1.0", playerCount: 1, players: ["Alice"] }),
+      );
+      const bridge = new PanelBridge();
+      bridge.configure(dir, true);
+      bridge.checkModStatus();
+      recordPlayerSession.mockClear();
+      return bridge;
+    }
+    beforeEach(() => {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-offline-"));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    it("disconnects them once it is too old, and connects them again when it is written again", () => {
+      const bridge = bridgeWithAlice();
+      vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ["Date"] });
+      bridge.checkModStatus();
+      expect(recordPlayerSession.mock.calls).toEqual([["Alice", "disconnect"]]);
+
+      age(0);
+      bridge.checkModStatus();
+      expect(recordPlayerSession.mock.calls[1]).toEqual(["Alice", "connect"]);
+    });
+
+    it("disconnects them when it is first read again already too old", () => {
+      const bridge = bridgeWithAlice();
+      age(60_000);
+      bridge.checkModStatus();
+      expect(recordPlayerSession.mock.calls).toEqual([["Alice", "disconnect"]]);
+    });
+
+    it("waits for the suspend correction after the host slept", () => {
+      const bridge = bridgeWithAlice();
+      bridge.lastHeartbeatAt = Date.now();
+      vi.useFakeTimers({ now: Date.now() + 3_600_000, toFake: ["Date"] });
+      bridge.checkModStatus();
+      expect(recordPlayerSession).not.toHaveBeenCalled();
+      bridge.lastHeartbeatAt = Date.now(); // checkHeartbeat() ran
+      vi.setSystemTime(Date.now() + 1000);
+      bridge.checkModStatus();
+      expect(recordPlayerSession.mock.calls).toEqual([["Alice", "disconnect"]]);
+    });
   });
 
   it("stop() with no tracked players is a clean no-op (control)", () => {

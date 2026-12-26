@@ -199,15 +199,23 @@ function localDirectoryHeader(name, date) {
   return header;
 }
 
+// A directory has no sizes to escape, so it only needs the ZIP64 field when
+// the archive has already grown past what a 32-bit offset can hold.
+function zip64OffsetExtra(offset) {
+  return Buffer.concat([writeUInt16(1), writeUInt16(8), writeUInt64(offset)]);
+}
+
 function centralHeader({ name, date, method, crc, compressedSize, size, offset, directory }) {
   const nameBytes = Buffer.from(name, "utf8");
-  const extra = directory
-    ? Buffer.alloc(0)
-    : zip64Extra(size, compressedSize, offset);
+  const farDirectory = directory && offset >= 0xffffffff;
+  const zip64 = !directory || farDirectory;
+  let extra = Buffer.alloc(0);
+  if (farDirectory) extra = zip64OffsetExtra(offset);
+  else if (!directory) extra = zip64Extra(size, compressedSize, offset);
   const header = Buffer.alloc(46 + nameBytes.length + extra.length);
   writeUInt32(0x02014b50).copy(header, 0);
-  writeUInt16(directory ? 20 : ZIP64_VERSION).copy(header, 4);
-  writeUInt16(directory ? 20 : ZIP64_VERSION).copy(header, 6);
+  writeUInt16(zip64 ? ZIP64_VERSION : 20).copy(header, 4);
+  writeUInt16(zip64 ? ZIP64_VERSION : 20).copy(header, 6);
   writeUInt16(UTF8_FLAG | (directory ? 0 : DATA_DESCRIPTOR_FLAG)).copy(header, 8);
   writeUInt16(method).copy(header, 10);
   writeUInt16(date.dosTime).copy(header, 12);
@@ -221,7 +229,9 @@ function centralHeader({ name, date, method, crc, compressedSize, size, offset, 
   writeUInt16(0).copy(header, 34);
   writeUInt16(0).copy(header, 36);
   writeUInt32(directory ? ((0o40755 << 16) | 0x10) : (0o100644 << 16)).copy(header, 38);
-  writeUInt32(directory ? 0 : 0xffffffff).copy(header, 42);
+  // Every entry, directories included, must point at its own local header:
+  // 7-Zip and unzip reject the whole archive when two entries share one (#346).
+  writeUInt32(zip64 ? 0xffffffff : offset).copy(header, 42);
   nameBytes.copy(header, 46);
   extra.copy(header, 46 + nameBytes.length);
   return header;

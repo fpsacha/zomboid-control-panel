@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import crypto from "crypto";
+import fs from "fs";
 
 // 2026-09-08, god-dispatched follow-up to the SAN fix (f43fa1c6): checking
 // mere PRESENCE of a SubjectAltName let the self-heal miss the actual
@@ -34,7 +35,7 @@ vi.mock("os", async (importOriginal) => {
   };
 });
 
-const { loadOrCreateCerts } = await import("../utils/certs.js");
+const { getCertPaths, loadOrCreateCerts } = await import("../utils/certs.js");
 
 function ifaceSet(addresses) {
   const result = {};
@@ -81,6 +82,36 @@ describe("loadOrCreateCerts() self-heal checks SAN coverage of CURRENT addresses
     expect(new crypto.X509Certificate(second.cert).subjectAltName).toContain(
       "IP Address:100.64.1.2",
     );
+  });
+
+  it("a new address that is the start of a covered one still triggers regeneration", () => {
+    networkInterfacesMock.mockReturnValue(ifaceSet(["10.0.0.12"]));
+    loadOrCreateCerts(null, null);
+    networkInterfacesMock.mockReturnValue(ifaceSet(["10.0.0.1"]));
+    const second = loadOrCreateCerts(null, null);
+    expect(new crypto.X509Certificate(second.cert).subjectAltName.split(", ")).toContain("IP Address:10.0.0.1");
+  });
+
+  it("renews a certificate that has expired or is about to, and keeps one that isn't", () => {
+    networkInterfacesMock.mockReturnValue(ifaceSet(["192.168.1.50"]));
+    const first = loadOrCreateCerts(null, null);
+    const validTo = Date.parse(new crypto.X509Certificate(first.cert).validTo);
+    const day = 24 * 60 * 60 * 1000;
+    try {
+      vi.useFakeTimers({ toFake: ["Date"], now: validTo - 31 * day });
+      expect(loadOrCreateCerts(null, null).cert.toString()).toBe(first.cert.toString());
+
+      vi.setSystemTime(validTo - 29 * day);
+      const early = loadOrCreateCerts(null, null);
+      expect(early.cert.toString()).not.toBe(first.cert.toString());
+
+      vi.setSystemTime(Date.parse(new crypto.X509Certificate(early.cert).validTo) + day);
+      const renewed = loadOrCreateCerts(null, null);
+      expect(Date.parse(new crypto.X509Certificate(renewed.cert).validTo)).toBeGreaterThan(Date.now());
+    } finally {
+      vi.useRealTimers();
+      fs.rmSync(getCertPaths().certDir, { recursive: true, force: true });
+    }
   });
 
   it("no interface changes at all -- still reused, the existing behaviour this fix must not disturb", () => {

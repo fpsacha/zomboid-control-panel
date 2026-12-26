@@ -58,6 +58,7 @@ vi.mock('@/lib/api', async () => {
       delete: vi.fn(),
       steamVerify: vi.fn(),
       steamUpdate: vi.fn(),
+      getInstalledBranch: vi.fn(async () => ({ branch: 'public' })),
       start: vi.fn(),
     },
     serversDetectApi: {
@@ -368,7 +369,7 @@ describe('Servers.tsx: capability gating', () => {
     await screen.findByText('server-a')
 
     await openSteamDialogForServerA()
-    expect(screen.getByRole('button', { name: en.steamDialog.startUpdate })).not.toBeDisabled()
+    await waitFor(() => expect(screen.getByRole('button', { name: en.steamDialog.startUpdate })).not.toBeDisabled())
 
     // Fixed 2026-08-27 (stock-role hunt): this button used to stay fully
     // clickable regardless of permission -- only the confirm dialog's own
@@ -452,7 +453,7 @@ describe('Servers.tsx: capability gating', () => {
     fireEvent.click(screen.getByRole('button', { name: en.clearInstallDialog.clearFolder }))
     await waitFor(() => expect(deleteFiles).toHaveBeenCalledTimes(1))
 
-    expect(screen.getByRole('button', { name: en.steamDialog.startUpdate })).not.toBeDisabled()
+    await waitFor(() => expect(screen.getByRole('button', { name: en.steamDialog.startUpdate })).not.toBeDisabled())
     fireEvent.click(screen.getByRole('button', { name: en.steamDialog.startUpdate }))
     await waitFor(() => expect(steamUpdate).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(deleteFiles).toHaveBeenCalledTimes(1))

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiFetch } from '../api'
+import { apiFetch, authApi, usersApi } from '../api'
 import { clearAccessToken, setAccessToken } from '../authToken'
 
 // Authentication replay and transport retries are deliberately separate.
@@ -110,5 +110,65 @@ describe('fetchWithRetry: TOKEN_EXPIRED allows exactly one authentication replay
         value: originalLocation,
       })
     }
+  })
+
+  describe('the account routes under /api/auth/', () => {
+    const originalLocation = window.location
+    const reload = vi.fn()
+    beforeEach(() => {
+      reload.mockClear()
+      Object.defineProperty(window, 'location', { configurable: true, value: { ...originalLocation, reload } })
+    })
+    afterEach(() => {
+      Object.defineProperty(window, 'location', { configurable: true, value: originalLocation })
+    })
+
+    function stub(refresh: () => Response, target: (call: number) => Response) {
+      const calls = { refresh: 0, target: 0 }
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).includes('/api/auth/refresh')) {
+          calls.refresh++
+          return refresh()
+        }
+        calls.target++
+        return target(calls.target)
+      }))
+      return calls
+    }
+    const expired = () => jsonResponse(401, { code: 'TOKEN_EXPIRED', error: 'expired' })
+    const renewed = () => jsonResponse(200, { accessToken: 'fresh-token' })
+
+    it('renews an expired sign-in and replays once', async () => {
+      const calls = stub(renewed, (call) => (call === 1 ? expired() : jsonResponse(200, { users: [] })))
+      await expect(usersApi.list()).resolves.toEqual({ users: [] })
+      expect(calls).toEqual({ refresh: 1, target: 2 })
+      expect(reload).not.toHaveBeenCalled()
+    })
+
+    it('still reports a wrong current password as that, before and after a renewal', async () => {
+      const wrong = () => jsonResponse(400, { code: 'CURRENT_PASSWORD_INCORRECT', error: 'Current password is incorrect' })
+      let calls = stub(renewed, wrong)
+      await expect(authApi.changePassword('x', 'yyyyyyyy')).rejects.toMatchObject({ status: 400, code: 'CURRENT_PASSWORD_INCORRECT' })
+      expect(calls).toEqual({ refresh: 0, target: 1 })
+
+      calls = stub(renewed, (call) => (call === 1 ? expired() : wrong()))
+      await expect(authApi.changePassword('x', 'yyyyyyyy')).rejects.toMatchObject({ status: 400, code: 'CURRENT_PASSWORD_INCORRECT' })
+      expect(calls).toEqual({ refresh: 1, target: 2 })
+      expect(reload).not.toHaveBeenCalled()
+    })
+
+    it('a failed renewal is tried once and reloads once', async () => {
+      const calls = stub(() => jsonResponse(401, { code: 'INVALID_REFRESH_TOKEN', error: 'Invalid refresh token' }), expired)
+      await expect(authApi.changePassword('x', 'yyyyyyyy')).rejects.toMatchObject({ status: 401 })
+      expect(calls).toEqual({ refresh: 1, target: 1 })
+      expect(reload).toHaveBeenCalledTimes(1)
+    })
+
+    it('a refused sign-in is not taken for an expired session', async () => {
+      const calls = stub(renewed, () => jsonResponse(401, { error: 'Invalid username or password' }))
+      expect((await apiFetch('/auth/login', { method: 'POST' })).status).toBe(401)
+      expect(calls).toEqual({ refresh: 0, target: 1 })
+      expect(reload).not.toHaveBeenCalled()
+    })
   })
 })

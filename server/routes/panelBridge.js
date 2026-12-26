@@ -69,7 +69,14 @@ import {
   validateRemoteConfigTransport,
 } from "../services/remoteConfigFiles.js";
 import { ErrorCode } from "../utils/errorCodes.js";
+import {
+  bridgeChatNeedsRcon,
+  isBridgeChatAction,
+  runBridgeEventSequence,
+  sendBridgeChat,
+} from "../utils/bridgeChat.js";
 import { bridgeFolderName } from "../utils/bridgeFolderName.js";
+import { inOtherServersData, sftpBridgeBelongsTo } from "../utils/bridgeOwner.js";
 import {
   HostKeyTrustError,
   getHostKeyRefusal,
@@ -99,6 +106,24 @@ const SFTP_SETTING_KEYS = {
 };
 
 const SFTP_LOG_PATH_KEY = "panelBridgeSftpLogPath";
+// The server the saved SFTP bridge was set up for (utils/bridgeOwner.js).
+const SFTP_SERVER_ID_KEY = "panelBridgeSftpServerId";
+
+// The bridge folder and the active server it was chosen for, so that it is
+// never used for another one (utils/bridgeOwner.js).
+async function saveBridgePath(bridgePath) {
+  const server = await getActiveServer();
+  await setSetting("panelBridge", server ? { bridgePath, serverId: server.id } : { bridgePath });
+}
+
+// Entering a local folder for a server ends its SFTP bridge; still enabled,
+// the next panel start would go back to it.
+async function endSavedSftpBridge() {
+  const settings = await getAllSettings();
+  if (!settings?.[SFTP_SETTING_KEYS.enabled]) return;
+  if (!sftpBridgeBelongsTo(settings, await getActiveServer(), await getServers())) return;
+  await setSetting(SFTP_SETTING_KEYS.enabled, false);
+}
 
 function savedSftpCredentials(settings) {
   return {
@@ -720,6 +745,17 @@ router.post("/auto-configure", requirePermission("bridge.setup"), async (req, re
       }
     }
 
+    // The panel runs one bridge, the active server's.
+    if (serverId) {
+      const activeServer = await getActiveServer();
+      if (activeServer && String(activeServer.id) !== String(targetServer.id)) {
+        return res.status(409).json({
+          error: "This server is not the active server.",
+          code: ErrorCode.PANELBRIDGE_DELIVERY_NOT_ACTIVE_SERVER,
+        });
+      }
+    }
+
     const serverName = targetServer.serverName || targetServer.name;
     if (!serverName) {
       return res.status(400).json({
@@ -736,6 +772,7 @@ router.post("/auto-configure", requirePermission("bridge.setup"), async (req, re
     // Pattern: Server_Data/DoomerZ_B42 (install) + Server_files_B42 (runtime data via -cachedir)
     const possiblePaths = [];
     const searchedLocations = [];
+    const allServers = await getServers();
 
     // Helper to safely read directory contents
     const safeReadDir = (dirPath) => {
@@ -750,6 +787,7 @@ router.post("/auto-configure", requirePermission("bridge.setup"), async (req, re
     const addPath = (p, source, priority = 10) => {
       // Avoid duplicates
       if (possiblePaths.some((pp) => pp.path === p)) return;
+      if (inOtherServersData(p, targetServer, allServers)) return;
 
       const initFile = path.join(p, ".init");
       const statusTime = bridgeStatusTime(p);
@@ -877,6 +915,7 @@ router.post("/auto-configure", requirePermission("bridge.setup"), async (req, re
     // DON'T create the directory - the PZ mod will create it when it runs
     // Just configure the bridge to watch this path
 
+    await bridge.stopSftp();
     // Stop bridge first if already running so watcher/poller restarts on new path
     if (bridge.isRunning) {
       bridge.stop();
@@ -948,6 +987,7 @@ router.get("/scan-server/:serverId", requirePermission("bridge.setup"), async (r
     const bridgeFolder = bridgeFolderName(serverName);
 
     const possiblePaths = [];
+    const allServers = await getServers();
 
     // Helper to safely read directory contents
     const safeReadDir = (dirPath) => {
@@ -961,6 +1001,7 @@ router.get("/scan-server/:serverId", requirePermission("bridge.setup"), async (r
     // Helper to add path with metadata
     const addPath = (p, source, priority = 10) => {
       if (possiblePaths.some((pp) => pp.path === p)) return;
+      if (inOtherServersData(p, targetServer, allServers)) return;
 
       const initFile = path.join(p, ".init");
       const statusTime = bridgeStatusTime(p);
@@ -1143,7 +1184,8 @@ router.post("/configure", requirePermission("bridge.setup"), async (req, res) =>
     bridge.start();
     // Persist so index.js's findPanelBridgePath() restore (settings.panelBridge.bridgePath)
     // finds this again after a panel restart instead of falling through to auto-detect.
-    await setSetting("panelBridge", { bridgePath });
+    await saveBridgePath(bridgePath);
+    await endSavedSftpBridge();
     res.json({
       success: true,
       message: "Bridge configured and started",
@@ -1200,7 +1242,8 @@ router.post("/configure-direct", requirePermission("bridge.setup"), async (req, 
     // finds this again after a panel restart -- this route is the manual escape hatch for
     // when auto-detect can't find the bridge on its own, so it's the one case that can't
     // self-heal without this.
-    await setSetting("panelBridge", { bridgePath: configuredPath });
+    await saveBridgePath(configuredPath);
+    await endSavedSftpBridge();
     res.json({
       success: true,
       message: "Bridge configured with manual path and started",
@@ -1293,6 +1336,7 @@ router.post("/sftp/configure", requirePermission("bridge.setup"), async (req, re
       const value = field === "enabled" ? true : config[field];
       if (value !== undefined) await setSetting(key, value);
     }
+    await setSetting(SFTP_SERVER_ID_KEY, (await getActiveServer())?.id ?? null);
     res.json({ success: true, bridgePath: cachePath, transport: bridge.getStatus().transport });
   } catch (error) {
     const refusal = sftpPasswordRefusal(error);
@@ -1862,8 +1906,16 @@ router.post("/command", requireBridgeCommandUnlessGmToolsOnly, async (req, res) 
     log.info(
       `POST /command: action=${action} args=${JSON.stringify(sendArgs).substring(0, 200)}`,
     );
-    const result = await bridge.sendCommand(action, sendArgs);
+    const sendRcon = async (text) => (await trySendViaRcon(req, text)) !== null;
+    let result = isBridgeChatAction(action)
+      ? await sendBridgeChat(bridge, action, sendArgs, sendRcon)
+      : action === "runEventSequence"
+        ? await runBridgeEventSequence(bridge, sendArgs, sendRcon)
+        : await bridge.sendCommand(action, sendArgs);
     const durationMs = Date.now() - startTime;
+    if (action === "airdrop" && sendArgs.announce !== false) {
+      result = { ...result, data: { ...result?.data, announced: await announceAirdrop(req, sendArgs) } };
+    }
     log.debug(`POST /command: action=${action} completed in ${durationMs}ms`);
     logBridgeCommand(action, sendArgs, result, true, durationMs).catch(() => {});
     // { path, refreshed } when the world has a map_sand.bin: refreshed says
@@ -2748,10 +2800,10 @@ router.post("/message", requirePermission("server.world_events"), async (req, re
       });
   }
   try {
-    const result = await bridge.sendCommand("sendToServerChat", {
+    const result = await sendBridgeChat(bridge, "sendToServerChat", {
       message,
       isAlert: true,
-    });
+    }, async (text) => (await trySendViaRcon(req, text)) !== null);
     res.json(result);
   } catch (error) {
     res.status(500).json({ error: sanitizeError(error.message) });
@@ -4521,6 +4573,22 @@ router.get("/chat/info", requirePermission("server.world_events"), async (req, r
   }
 });
 
+// The game has no Lua call a dedicated server could announce a drop with, so
+// the mod can't do it (its own attempt is a no-op): RCON does. Default on, as
+// in the mod's airdrop handler. False when it could not be sent; the crate is
+// already on the ground, so that never fails the request.
+async function announceAirdrop(req, { x, y, preset, items }) {
+  // The mod drops the preset's items only when no list is given.
+  const name = preset && !items?.length ? preset[0].toUpperCase() + preset.slice(1) : "Custom";
+  const text = `[AIRDROP] ${name} supply drop at coordinates ${Math.floor(x)}, ${Math.floor(y)}!`;
+  try {
+    return (await trySendViaRcon(req, text)) !== null;
+  } catch (error) {
+    log.warn(`Airdrop announcement failed: ${sanitizeError(error.message)}`);
+    return false;
+  }
+}
+
 // Helper: try sending a chat message via RCON servermsg
 async function trySendViaRcon(req, text) {
   const rconService = req.app.get("rconService");
@@ -4666,10 +4734,12 @@ router.post("/chat/alert", requirePermission("server.world_events"), async (req,
     // alert had actually been delivered. Try bridge first when an alert is
     // actually requested; RCON remains the fallback, same as before.
     if (alert && bridge.isRunning) {
+      // A bridge that can't send it rejects ("useRCON" from the mod, or a
+      // timeout): RCON below, as /chat/admin and /chat/general do.
       const result = await bridge.sendCommand("sendToServerChat", {
         message,
         alert: true,
-      });
+      }).catch(() => null);
       // 2026-08-30, panelbridge-total-audit-2026-08-30 (Finding B): chat/admin
       // and chat/general both check data.method !== "player:Say" here to
       // detect the alert API silently degrading to plain overhead-text
@@ -4702,8 +4772,11 @@ router.post("/chat/alert", requirePermission("server.world_events"), async (req,
       const result = await bridge.sendCommand("sendToServerChat", {
         message,
         alert,
+      }).catch((error) => {
+        if (!bridgeChatNeedsRcon({ success: false, error: error?.message })) throw error;
+        return null;
       });
-      return res.json(result);
+      if (result && !bridgeChatNeedsRcon(result)) return res.json(result);
     }
     return res
       .status(400)

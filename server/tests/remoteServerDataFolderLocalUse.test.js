@@ -228,4 +228,16 @@ describe("the console-log routes for a remote server whose data folder is a fold
     expect(log.json.exists).toBe(true);
     expect(log.json.lines).toContain("local line");
   });
+
+  // The count is kept for 20 s; it was kept across a switch of server too.
+  it("count the errors of the server that is active now", async () => {
+    fs.writeFileSync(path.join(realData, "server-console.txt"), "SERVER STARTED\nERROR[General] boom\n");
+    await db.setActiveServer(localId);
+    const local = await call("GET", "/api/server/console-log/error-count");
+    expect(local.json).toMatchObject({ exists: true, count: 1 });
+
+    await db.setActiveServer(remoteId);
+    const remote = await call("GET", "/api/server/console-log/error-count");
+    expect(remote.json).toMatchObject({ exists: false, count: 0 });
+  });
 });

@@ -140,6 +140,47 @@ describe("RconService.execute(): the code actually reaches the response object c
     });
   });
 
+  // The Console's own path: POST /rcon/execute never asks for a retry.
+  it("attaches RCON_EXECUTE_DISCONNECTED when the connection drops and no retry was asked for", async () => {
+    const service = new RconService();
+    service.connected = true;
+    service.serverStarting = false;
+    service.client = {
+      execute: vi.fn().mockRejectedValue(new Error("read ECONNRESET")),
+    };
+
+    const result = await service.execute("players", { skipLog: true });
+
+    expect(result).toMatchObject({
+      success: false,
+      code: ErrorCode.RCON_EXECUTE_DISCONNECTED,
+      transportError: true,
+    });
+  });
+
+  it("attaches RCON_EXECUTE_DISCONNECTED when the retry after a reconnect fails too", async () => {
+    const service = new RconService();
+    service.connected = true;
+    service.serverStarting = false;
+    const client = {
+      execute: vi.fn().mockRejectedValue(new Error("read ECONNRESET")),
+    };
+    service.client = client;
+    service.reconnect = vi.fn(async () => {
+      service.connected = true;
+      service.client = client;
+      return true;
+    });
+
+    const result = await service.execute("players", {
+      skipLog: true,
+      retryOnConnectionError: true,
+    });
+
+    expect(client.execute).toHaveBeenCalledTimes(2);
+    expect(result.code).toBe(ErrorCode.RCON_EXECUTE_DISCONNECTED);
+  });
+
   it("attaches null (not RCON_EXECUTE_DISCONNECTED) for a real authentication failure reaching the main catch block", async () => {
     const service = new RconService();
     service.connected = true;

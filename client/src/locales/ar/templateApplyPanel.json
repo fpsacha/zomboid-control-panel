@@ -14,6 +14,9 @@
     "sandboxSettingsUpdated_zero"
   ],
   "appliedTitle": "تم تطبيق القالب",
+  "partlyAppliedTitle": "تم تطبيق القالب جزئيًا",
+  "notAppliedTitle": "لم يتم تطبيق القالب",
+  "sandboxNotApplied": "لم يتم تطبيق إعدادات sandbox: {{reason}}",
   "iniKeysUpdated_one": "تم تحديث {{count}} مفتاح INI. ",
   "iniKeysUpdated_other": "مفاتيح INI المُحدَّثة: {{count}}. ",
   "sandboxSettingsUpdated_one": "تم تحديث {{count}} إعداد sandbox. ",

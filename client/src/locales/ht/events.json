@@ -335,8 +335,6 @@
     "y": "y",
     "z": "z",
     "zTip": "Etaj bilding lan, se pa yon wotè — 0 se etaj tè a, chif ki pi wo se yon etaj anlè.",
-    "teleportSelf": "teleporte tèt ou",
-    "teleportSelfTitle": "Teleporte tèt ou (admin dwe nan jwèt la)",
     "teleportTarget": "teleporte {{target}}",
     "targetFallback": "sib",
     "teleportPlayerTitle": "Teleporte jwè chwazi a nan kowòdone",

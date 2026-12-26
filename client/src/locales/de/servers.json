@@ -285,6 +285,7 @@
   "deleteDialog": {
     "title": "Server aus dem Panel entfernen?",
     "description": "Dies entfernt „{{name}}“ aus der Panelverwaltung.",
+    "launcherFileNotDeletable": "Dieser Server verweist auf eine Startdatei statt auf einen Ordner, daher kann das Panel seine Dateien nicht löschen. Lösche sie auf dem Host.",
     "alsoDeleteFilesLabel": "Auch Serverdateien löschen",
     "alsoDeleteFilesDesc": "Dies löscht endgültig alle Dateien in:",
     "dataPathNestedWarningTitle": "Dadurch wird auch der Welt-Spielstand gelöscht",
@@ -315,6 +316,7 @@
     "selectBranch": "Branch auswählen",
     "publicStable": "Public (Stabil)",
     "currentBadge": "aktuell",
+    "branchUnknown": "Das Panel kann nicht erkennen, welcher Branch auf diesem Server installiert ist. Wähle ihn hier aus: Ein anderer Branch ersetzt die Spielversion.",
     "branchHintDefault": "Wähle den Steam-Branch aus, von dem heruntergeladen werden soll",
     "branchDescriptions": {
       "public": "Aktuelle stabile Version. Empfohlen für die meisten Server.",

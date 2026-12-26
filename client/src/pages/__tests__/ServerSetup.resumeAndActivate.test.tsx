@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { SocketContext } from '@/contexts/SocketContext'
 import type { Socket } from 'socket.io-client'
 import ServerSetup, { INSTALL_INFLIGHT_KEY } from '../ServerSetup'
-import { serverApi, serversApi } from '@/lib/api'
+import { configApi, serverApi, serversApi } from '@/lib/api'
 import enServerSetup from '../../locales/en/serverSetup.json'
 import enServers from '../../locales/en/servers.json'
 
@@ -33,6 +33,7 @@ vi.mock('@/lib/api', async () => {
     // resolve) instead of firing install:complete cold, or the fixed filter
     // (correctly) drops their fake broadcast as an unrecognized install.
     serverApi: { ...actual.serverApi, install: vi.fn() },
+    configApi: { ...actual.configApi, getAppSettings: vi.fn(async () => ({ settings: {} })) },
   }
 })
 
@@ -122,6 +123,7 @@ beforeEach(() => {
   create.mockReset()
   activate.mockReset()
   install.mockReset()
+  vi.mocked(configApi.getAppSettings).mockResolvedValue({ settings: {} } as never)
   toastSpy.mockClear()
 })
 
@@ -212,6 +214,58 @@ describe('ServerSetup -- resume banner for an install left running by a previous
     // path field carries the marker's value forward instead of starting blank.
     await waitFor(() => expect(screen.queryByRole('list', { name: enServers.addServer.listLabel })).not.toBeInTheDocument())
     expect(screen.getByDisplayValue('/srv/pz-continue')).toBeInTheDocument()
+  })
+})
+
+describe('ServerSetup -- the data folder of a continued install', () => {
+  const settings = {
+    serverPath: '/srv/active', serverName: 'active-server', zomboidDataPath: '/srv/active_Data',
+  }
+
+  function leaveMarker(extra: object) {
+    localStorage.setItem(
+      INSTALL_INFLIGHT_KEY,
+      JSON.stringify({ installPath: '/srv/pz-new', serverName: 'new-server', startedAt: Date.now(), ...extra }),
+    )
+  }
+
+  async function openDataFolder() {
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(enServerSetup.full.step2.customDataLocation) }))
+    await screen.findByRole('switch', { name: enServerSetup.common.useCustomLocation })
+  }
+
+  it.each([
+    ['its own', { zomboidDataPath: '/srv/pz-new_Data' }, '/srv/pz-new_Data'],
+    ['the default one', { zomboidDataPath: null }, null],
+    ['the default one (marker from an older panel)', {}, null],
+  ])('is %s, never the active server\'s', async (_name, extra, expected) => {
+    vi.mocked(configApi.getAppSettings).mockResolvedValue({ settings } as never)
+    leaveMarker(extra)
+    renderServerSetup()
+    await screen.findByText(enServerSetup.resumeBanner.title)
+    await waitFor(() => expect(configApi.getAppSettings).toHaveBeenCalled())
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: enServerSetup.resumeBanner.continueButton }))
+
+    await screen.findByText(enServerSetup.full.step2.title)
+    await openDataFolder()
+    if (expected) expect(screen.getByDisplayValue(expected)).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: enServerSetup.common.useCustomLocation }))
+      .toHaveAttribute('aria-checked', String(expected !== null))
+    expect(screen.queryByDisplayValue('/srv/active_Data')).not.toBeInTheDocument()
+  })
+
+  it('stays when the active server\'s settings load after the click', async () => {
+    let finish: (value: never) => void = () => {}
+    vi.mocked(configApi.getAppSettings).mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    leaveMarker({ zomboidDataPath: '/srv/pz-new_Data' })
+    renderServerSetup()
+    fireEvent.click(await screen.findByRole('button', { name: enServerSetup.resumeBanner.continueButton }))
+    await screen.findByText(enServerSetup.full.step2.title)
+    await act(async () => finish({ settings } as never))
+    await openDataFolder()
+    expect(screen.getByDisplayValue('/srv/pz-new')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('/srv/pz-new_Data')).toBeInTheDocument()
   })
 })
 

@@ -15,6 +15,7 @@ import path from "path";
 let settingsStore = { panelPort: 3001 };
 
 vi.mock("../database/init.js", () => ({
+  getActiveServer: vi.fn(async () => null),
   getAllSettings: vi.fn(async () => ({ ...settingsStore })),
   getSetting: vi.fn(async (key) => settingsStore[key]),
   setSetting: vi.fn(async (key, value) => {

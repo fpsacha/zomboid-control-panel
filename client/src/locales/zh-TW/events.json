@@ -335,8 +335,6 @@
     "y": "y",
     "z": "z",
     "zTip": "樓層，不是高度——0 表示地面層，數值越大表示樓層越高。",
-    "teleportSelf": "傳送自己",
-    "teleportSelfTitle": "傳送你自己（管理員必須在遊戲中）",
     "teleportTarget": "傳送 {{target}}",
     "targetFallback": "目標",
     "teleportPlayerTitle": "將所選玩家傳送到指定座標",

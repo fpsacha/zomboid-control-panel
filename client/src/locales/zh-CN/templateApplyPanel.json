@@ -1,5 +1,8 @@
 {
   "appliedTitle": "模板已应用",
+  "partlyAppliedTitle": "模板已部分应用",
+  "notAppliedTitle": "模板未应用",
+  "sandboxNotApplied": "沙盒设置未应用：{{reason}}",
   "iniKeysUpdated_one": "已更新 {{count}} 个 INI 键。 ",
   "iniKeysUpdated_other": "已更新 {{count}} 个 INI 键。 ",
   "sandboxSettingsUpdated_one": "已更新 {{count}} 项沙盒设置。 ",

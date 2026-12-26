@@ -259,3 +259,37 @@ On `fix/bridge-export-316` at `4eab259d`, removed 180.03 MiB of duplicates and t
 Future local builds move finished executables into `release/` and exclude the opposite platform's executable from each archive. The Windows ZIP also skips the Linux tarball. Together those Linux entries accounted for 141.85 MiB in the existing ZIP. Packaging now stops when local data or logs are present in the staging folder or cleanup fails. Updated Git and Docker exclusions, local editor watcher settings and three obsolete workspace tasks.
 
 Verified the checksums of both preserved binaries and archives. Checked JavaScript and PowerShell syntax, all 11 workspace task definitions, ESLint on the changed test file, Git whitespace and ignored tracked files. No build or runtime tests ran. When authorized, run `server/tests/buildMetadata.test.js` and inspect both archives from a disposable dual-platform build. Confirm each includes the matching executable, client assets and launchers, and neither nests the other archive.
+
+### 2026-12-25 Full pass over the source
+
+On `fix/bug-sweep-2026-12` from `5ddbf593`. All 615 source files (about 305,000 lines) were split into 16 areas and read. That gave about 230 findings, some of them duplicates. Each was checked against the code before it was fixed. The CHANGELOG lists what users notice; this entry keeps what the next pass needs.
+
+**Recurring causes**
+
+- **State that isn't tied to a server.** The bridge folder, the SFTP bridge, automatic updates, dialogs, fix lists and banners were set up for one server and used for whichever was active later. Bridge targets now store a server id (`server/utils/bridgeOwner.js`). A page that acts on the active server has to handle `activeServerChanged`, open dialogs included.
+- **Forms that send everything.** A save wrote back values as they were when the page loaded and undid changes made elsewhere. Send only edited keys.
+- **Success without proof.** Several actions reported success while nothing had happened: chat steps, airdrop announcements, template sandbox parts, copy buttons, Test RCON.
+- **Legacy flat settings.** `updateServer()` and `deleteServer()` now keep them in line with the active server. An edit must not clear the shared data folder of a server that has none of its own (`legacySettingsFollowActiveServer.test.js`).
+
+**Not real, or left as is**
+
+- Bridge commands timing out in the first 20 seconds after following to `mod_storage`: not real.
+- The all-in-one update stops the panel before it builds the new image, so the panel is down for the whole build. Left for the maintainer to decide.
+
+**Known gaps**
+
+- Server Config, Files and logs over SFTP share one connection for all servers.
+- World Map can show a car twice, once saved and once live: the two lists have unrelated ids, and matching them needs a change in the mod.
+- Zips from other tools with 8-byte descriptor sizes, or with descriptors that have no signature, still can't be restored.
+- After a panel restart, a tab that was already open keeps the old player count if everyone has left.
+- The `truncated` flag of a character import isn't shown, and the remote bridge outbox is never pruned.
+
+**Not verified**
+
+- A real SFTP host, Linux with systemd, Docker, a phone, and a live 42.23 game, above all whether imported items reach the player at once.
+- The new texts in the nine other languages have not been read by native speakers.
+- Read less closely: `serverConfigSchema.ts` from line 420 on, the developer scripts and the demo files.
+
+**Tests run (Windows).** Server: 1,067 files, no failures, with the six load-sensitive files run on their own; Linux-only cases are skipped there and left to CI. Client: 645 files, 8,578 passed. Type check, lint and the `check:*` scripts pass. In demo mode the load order page and 17 other pages were opened. Most new tests were also run against the old code and failed there; a few small client fixes have no such proof or no test.
+
+**Script safety.** A reviewer's proof script imported server code and opened the checkout's real `data/db.json`. `DATA_DIR` does not redirect it; `server/utils/paths.js` reads `PANEL_PATHS_CONFIG_PATH`. Run server code only through Vitest, whose setup file gives each test its own data folder.

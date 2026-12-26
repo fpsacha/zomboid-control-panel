@@ -75,6 +75,8 @@ export function useFixEverything(deps: FixEverythingDeps) {
   const [error, setError] = useState<string | null>(null)
   const [lastRun, setLastRun] = useState<LastRun | null>(null)
   const sawScanRef = useRef(false)
+  // Counts resets: what was gathered or asked before one is for another server.
+  const resetsRef = useRef(0)
   const depsRef = useRef(deps)
   useEffect(() => { depsRef.current = deps })
 
@@ -89,10 +91,12 @@ export function useFixEverything(deps: FixEverythingDeps) {
   }, [text, t, mod])
 
   const prepare = useCallback(async () => {
+    const resets = resetsRef.current
     setPhase('preparing')
     setError(null)
     try {
       const [health, rules] = await Promise.all([modsApi.getModHealth(), modsApi.getOrderRules()])
+      if (resets !== resetsRef.current) return
       const d = depsRef.current
       const next = buildAutofixPreview({
         health: health && Array.isArray(health.issues) ? health : null,
@@ -106,6 +110,7 @@ export function useFixEverything(deps: FixEverythingDeps) {
       setPlan(null)
       setPhase('preview')
     } catch (err) {
+      if (resets !== resetsRef.current) return
       reportClientWarning('Fix everything could not gather the fixes.', err)
       setError(getUserErrorMessage(err, t('autofix.loadFailedFallback')))
       setPhase('error')
@@ -188,6 +193,7 @@ export function useFixEverything(deps: FixEverythingDeps) {
     if (!preview) return
     const items = runOrder(preview, checked)
     if (items.length === 0) return
+    const resets = resetsRef.current
     const removals = items.filter((item) => item.type === 'disableVariant' || (item.type === 'healthFix' && item.destructive))
     if (removals.length > 0) {
       const ok = await confirm({
@@ -197,26 +203,36 @@ export function useFixEverything(deps: FixEverythingDeps) {
         confirmLabel: tHealth('confirm.remove'),
         destructive: true,
       })
-      if (!ok) return
+      if (!ok || resets !== resetsRef.current) return
     }
     setPhase('running')
     setProgress({ current: 0, total: items.length, label: t('autofix.snapshotStep') })
+    // These routes write to whichever server is active: once that is another
+    // one, the rest of the run must not reach it.
+    const switched = () => resets !== resetsRef.current
+    const guarded = <A extends unknown[], R>(write: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
+      if (switched()) throw new Error(t('toasts.serverChangedSinceLoadTitle', { ns: 'mods' }))
+      return write(...args)
+    }
     const run = await runAutofix(items, {
-      snapshot: () => modsApi.autofixSnapshot(),
-      applyHealthFix: (issue, fix) => modsApi.applyModHealthFix(issue.id, fix.action, fix.params),
-      disableMod: (modId) => modsApi.toggleModId(modId, false),
-      addRule: (rule) => modsApi.addOrderRule({ ...rule, source: 'conflictResolve' }),
-      plan: () => modsApi.planLoadOrder({}),
-      saveOrder: (order) => modsApi.saveModOrder(order),
+      snapshot: guarded(() => modsApi.autofixSnapshot()),
+      applyHealthFix: guarded((issue, fix) => modsApi.applyModHealthFix(issue.id, fix.action, fix.params)),
+      disableMod: guarded((modId) => modsApi.toggleModId(modId, false)),
+      addRule: guarded((rule) => modsApi.addOrderRule({ ...rule, source: 'conflictResolve' })),
+      plan: guarded(() => modsApi.planLoadOrder({})),
+      saveOrder: guarded((order) => modsApi.saveModOrder(order)),
     }, (index, item) => setProgress({ current: index + 1, total: items.length, label: itemLabel(item) }))
-    const kept = run.snapshotId ? { snapshotId: run.snapshotId, addedRuleIds: run.addedRuleIds } : null
+    // Undo writes to the active server as well, so a switch drops it.
+    const kept = run.snapshotId && !switched() ? { snapshotId: run.snapshotId, addedRuleIds: run.addedRuleIds } : null
     setLastRun(kept)
-    if (run.snapshotId) {
+    if (kept) {
       try { await depsRef.current.onChanged() } catch (err) { reportClientWarning('Fix everything: reloading the page data failed.', err) }
       depsRef.current.scanConflicts()
     }
     const failedLabel = run.failed ? (run.failed.item ? itemLabel(run.failed.item) : t('autofix.snapshotStep')) : undefined
-    const message = run.failed ? getUserErrorMessage(run.failed.error, t('autofix.loadFailedFallback')) : undefined
+    const message = !run.failed ? undefined
+      : switched() ? t('toasts.serverChangedSinceLoadTitle', { ns: 'mods' })
+        : getUserErrorMessage(run.failed.error, t('autofix.loadFailedFallback'))
     setOutcome({ applied: run.applied, skipped: run.skipped, moved: run.moved, failedLabel, message })
     setProgress(null)
     setPhase(run.failed ? 'failed' : 'done')
@@ -231,6 +247,14 @@ export function useFixEverything(deps: FixEverythingDeps) {
   const close = useCallback(() => {
     setPhase((p) => (p === 'running' || p === 'undoing' ? p : 'closed'))
   }, [])
+
+  // The active server changed: the fixes, and the Undo of the last run, are
+  // the previous server's.
+  const reset = useCallback(() => {
+    resetsRef.current += 1
+    close()
+    setLastRun(null)
+  }, [close])
 
   const toggle = (id: string, on: boolean) => setChecked((prev) => {
     const next = new Set(prev)
@@ -431,5 +455,5 @@ export function useFixEverything(deps: FixEverythingDeps) {
   ) : null
 
   const busy = phase === 'running' || phase === 'undoing' || phase === 'scanning' || phase === 'preparing'
-  return { openDialog, busy, dialog }
+  return { openDialog, reset, busy, dialog }
 }

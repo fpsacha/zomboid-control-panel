@@ -31,9 +31,7 @@ import path from "path";
 //      pre-flight refusal in this function already is: recorded via
 //      _recordAutoUpdateResult/getStatus() and emitted over the socket --
 //      not a silent skip.
-//   5. A blocked runAutoUpdate still restarts a server it had already
-//      stopped, rather than leaving it needlessly down over an update that
-//      never ran.
+//   5. A blocked runAutoUpdate leaves a running server alone.
 
 vi.mock("../database/init.js", () => ({
   getSetting: vi.fn(async (key) => {
@@ -240,14 +238,15 @@ describe("UpdateChecker.runAutoUpdate(): guarded by activeSteamOperations, refus
       expect(status.lastAutoUpdateResult).toMatchObject({
         status: "failed",
         reason: "STEAM_OPERATION_IN_PROGRESS",
-        phase: "updating",
+        // Refused before anything was stopped.
+        phase: "not-started",
       });
     } finally {
       clearActiveSteamOperation(normalized);
     }
   });
 
-  it.skipIf(isWindows)("still restarts a server it had already stopped, rather than leaving it needlessly down over an update that never ran", async () => {
+  it.skipIf(isWindows)("doesn't stop a running server for an update that can't run", async () => {
     const installPath = path.join(os.tmpdir(), "pz-install-guard-auto-b");
     const normalized = path.normalize(installPath).toLowerCase();
     const steamcmdPath = makeFakeSteamcmd({ markerFile: path.join(os.tmpdir(), `marker-${Date.now()}-auto-b.txt`) });
@@ -261,7 +260,7 @@ describe("UpdateChecker.runAutoUpdate(): guarded by activeSteamOperations, refus
     getActiveSteamOperations().set(normalized, { type: "update", pid: process.pid });
     try {
       let scanCall = 0;
-      const { checker, serverManager } = buildChecker({
+      const { checker, serverManager, rconService } = buildChecker({
         getServerProcessDetails: vi.fn(async () => {
           scanCall += 1;
           if (scanCall === 1) return { running: true, scanFailed: false }; // initially running
@@ -273,11 +272,10 @@ describe("UpdateChecker.runAutoUpdate(): guarded by activeSteamOperations, refus
         checker.runAutoUpdate({ installed: { branch: "stable" } }),
       ).rejects.toThrow(/already in progress/i);
 
-      // phase reached "updating" (server was already confirmed stopped)
-      // before the guard fired, so shouldRestart && phase !== "before-stop"
-      // is true -- the finally block's restart-recovery runs, matching
-      // every other "updating"-phase failure (e.g. STEAMCMD_NOT_FOUND).
-      expect(serverManager.startServer).toHaveBeenCalled();
+      // The guard used to fire only after the quit: players were kicked and
+      // the server restarted for nothing.
+      expect(rconService.quit).not.toHaveBeenCalled();
+      expect(serverManager.startServer).not.toHaveBeenCalled();
     } finally {
       clearActiveSteamOperation(normalized);
     }

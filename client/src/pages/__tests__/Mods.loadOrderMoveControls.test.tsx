@@ -494,6 +494,8 @@ describe('Mods.tsx Load Order: move to top / bottom', () => {
       .find((el): el is HTMLButtonElement => el != null)
     fireEvent.click(trigger!)
     let finishReload!: () => void
+    // The first read is the check, before saving, that Mods= is still this list.
+    getCurrentConfig.mockResolvedValueOnce({ configured: true, modIds: ['modA', 'modB'], workshopIds: ['ws1', 'ws2'], maps: [], totalMods: 2 } as never)
     getCurrentConfig.mockReturnValueOnce(new Promise((resolve) => {
       finishReload = () => resolve({ configured: true, modIds: ['modB', 'modA'], workshopIds: ['ws1', 'ws2'], maps: [], totalMods: 2 } as never)
     }))

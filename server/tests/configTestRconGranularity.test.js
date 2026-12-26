@@ -70,7 +70,12 @@ describe("POST /api/config/test-rcon granularity", () => {
     });
   });
 
-  it('reports "auth failed" when the host:port IS reachable but connect() still fails', async () => {
+  // The real connect() throws on a refused login; it only returns false when
+  // the port never opened.
+  it.each([
+    ["returns false", async () => false],
+    ["throws", async () => { throw new Error("Authentication failed"); }],
+  ])('reports "auth failed" when the host:port IS reachable but connect() %s', async (_how, connect) => {
     // A bare TCP server that accepts the connection but never speaks RCON --
     // reachable by the follow-up probe, exactly the case that used to come
     // back as the same generic "Failed to connect to RCON" string as the
@@ -81,7 +86,7 @@ describe("POST /api/config/test-rcon granularity", () => {
 
     try {
       const fakeRconService = {
-        connect: async () => false,
+        connect,
         getConfig: () => ({ host: "127.0.0.1", port }),
       };
 

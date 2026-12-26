@@ -176,6 +176,26 @@ describe('Servers.tsx: another profile uses the same game folder', () => {
     await waitFor(() => expect(deleteFiles).toHaveBeenCalledWith('/srv/pz', { confirmShared: false }))
   })
 
+  it('a profile set to a launcher file offers neither delete, and says why', async () => {
+    setUpFixtures([{ ...(ALPHA as object), installPath: '/srv/pz/start-server.sh' }])
+    renderServers()
+    await screen.findByText('alpha')
+
+    let menu = await openCardMenu('alpha')
+    fireEvent.click(within(menu).getByRole('menuitem', { name: en.card.removeFromPanel }))
+    await screen.findByRole('heading', { name: en.deleteDialog.title })
+    expect(screen.queryByRole('checkbox', { name: new RegExp(en.deleteDialog.alsoDeleteFilesLabel) })).not.toBeInTheDocument()
+    expect(screen.getByText(en.deleteDialog.launcherFileNotDeletable)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: en.deleteDialog.cancel }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: en.deleteDialog.title })).not.toBeInTheDocument())
+
+    menu = await openCardMenu('alpha')
+    fireEvent.click(within(menu).getByRole('menuitem', { name: en.card.updateServer }))
+    await screen.findByRole('heading', { name: en.steamDialog.updateTitle })
+    expect(screen.queryByRole('button', { name: en.steamDialog.clearFolderButton })).not.toBeInTheDocument()
+    expect(screen.getByText(en.deleteDialog.launcherFileNotDeletable)).toBeInTheDocument()
+  })
+
   it('Clear Folder lists the other profile and sends confirmShared', async () => {
     setUpFixtures([ALPHA, BRAVO])
     renderServers()
