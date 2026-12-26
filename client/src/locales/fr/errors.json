@@ -698,5 +698,14 @@
   "FOLDER_NETWORK_SHARE_REFUSED": "Ce dossier se trouve sur un partage réseau ou est un chemin de périphérique Windows. Choisissez un dossier sur cet ordinateur, ou associez d'abord le partage à une lettre de lecteur.",
   "PANEL_DATA_FOLDER_REFUSED": "Le dossier de données du panneau ne peut pas être son dossier de programme, un dossier qu'il contient (autre que son propre dossier de données), un dossier qui le contient, ni un dossier que le panneau fournit aux navigateurs web. Choisissez un autre dossier.",
   "PANEL_PATHS_FIXED_IN_CONTAINER": "Avec Docker, ce sont les volumes du conteneur du panneau qui déterminent où sont ses données et ses journaux. Un dossier choisi ici serait perdu quand le conteneur est recréé, ce que fait chaque mise à jour du panneau. Associez plutôt un autre dossier de l'hôte à /app/data ou /app/logs.",
-  "PANEL_RESTART_NOT_SUPERVISED": "Le panneau s'exécute depuis le code source : rien ne le relancerait après son arrêt. Il est toujours en marche. Pour le redémarrer, arrêtez-le puis relancez-le là où vous l'avez lancé."
+  "PANEL_RESTART_NOT_SUPERVISED": "Le panneau s'exécute depuis le code source : rien ne le relancerait après son arrêt. Il est toujours en marche. Pour le redémarrer, arrêtez-le puis relancez-le là où vous l'avez lancé.",
+  "MAP_SOURCE_INVALID_URL": "Saisissez une adresse complète qui commence par https://. Une adresse de tuiles doit aussi contenir {z}, {x} et {y} après le nom du site.",
+  "MAP_SOURCE_PRIVATE_ADDRESS": "Cette adresse appartient à un réseau privé ou local. Utilisez une adresse publique, ou placez la carte dans le dossier custom-maps du panneau.",
+  "MAP_SOURCE_UNREACHABLE": "Le panneau n'a pas pu joindre cette adresse. Vérifiez-la et réessayez.",
+  "MAP_SOURCE_REDIRECTS": "Cette adresse redirige vers une autre. Saisissez l'adresse finale.",
+  "MAP_SOURCE_NOT_A_MAP": "Le panneau n'y a trouvé aucune carte lisible. Vérifiez l'adresse et le type de carte choisi.",
+  "MAP_SOURCE_INVALID_NUMBERS": "Ces nombres ne vont pas ensemble. Vérifiez les niveaux de zoom, la taille des tuiles et la taille du monde.",
+  "MAP_SOURCE_FOLDER_NOT_FOUND": "Ce dossier ne contient pas de carte créée avec pzmap2dzi. Choisissez un autre dossier.",
+  "MAP_SOURCE_CREDIT_REQUIRED": "Indiquez qui a créé cette carte. Le panneau l'affiche sur la carte.",
+  "MAP_SOURCE_SERVER_CHANGED": "Le serveur actif a changé. Vérifiez les réglages de la carte et enregistrez à nouveau."
 }

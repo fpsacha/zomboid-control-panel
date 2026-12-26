@@ -927,6 +927,27 @@ never tracks a new PZ map release, and Diagnostics will flag it.
 
 ---
 
+### World Map on a server with another map
+
+World Map and Map Cleanup show the game's own Kentucky map. If the server's
+`Map=` line has no `Muldraugh, KY`, the positions are still right but the
+picture underneath is not. An admin can choose another one with **Choose map**
+on the World Map page:
+
+- **pzmap2dzi map on a website or on the panel's computer**: a map made with
+  [pzmap2dzi](https://github.com/cff29546/pzmap2dzi). On the panel's computer
+  it goes into its own folder in `custom-maps` in the panel's data folder, for
+  example `custom-maps/my-map/base_top/`. The top-down render is much smaller
+  than the isometric one, and Map Cleanup needs it.
+- **Map tiles on a website**: `{z}/{x}/{y}` picture tiles seen from above, with
+  square 0,0 in the top left corner.
+- **Squares only**: no picture, only a grid with coordinates.
+
+A website must be public and use https. The panel only checks the address when
+you save it; the pictures go straight from that website to each viewer's
+browser, so the website sees their IP addresses. Only use maps whose makers
+allow it. If the website is down, the grid and all markers stay.
+
 ### Mod conflict scan stopped early / incomplete
 
 **What you see:** a warning in the Mod Conflicts panel reading `File index

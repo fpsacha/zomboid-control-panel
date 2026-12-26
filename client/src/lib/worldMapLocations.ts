@@ -14,7 +14,7 @@ export const WORLD_MAP_CATEGORIES = [
 ] as const
 
 export type WorldMapCategory = typeof WORLD_MAP_CATEGORIES[number]
-export type WorldMapVersion = 'B41' | 'B42'
+export type WorldMapVersion = 'B41' | 'B42' | 'custom'
 export const MAX_WORLD_MAP_QUERY_LENGTH = 120
 
 const MAX_WORLD_MAP_RESULTS = 100

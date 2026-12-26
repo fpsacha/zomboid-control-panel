@@ -16,6 +16,23 @@ describe('combineVehicles', () => {
     expect(vehicleKey(a)).not.toBe(vehicleKey(b))
   })
 
+  it('leaves out the saved copy of a loaded car, even if it was driven elsewhere', () => {
+    const driven = { ...live, sqlId: 12 }
+    const other = { id: 13, x: 100, y: 100 }
+    expect(combineVehicles([driven], [{ id: 12, x: 5000, y: 5000 }, parked, other])).toEqual([
+      driven,
+      { ...parked, persisted: true },
+      { ...other, persisted: true },
+    ])
+  })
+
+  it('never hides a saved car without a real row number, or for a loaded car it cannot show', () => {
+    for (const sqlId of [undefined, -1, 0, NaN, 7.5]) {
+      expect(combineVehicles([{ ...live, sqlId }], [parked]), String(sqlId)).toHaveLength(2)
+    }
+    expect(combineVehicles([{ ...live, x: NaN, sqlId: 7 }], [parked])).toEqual([{ ...parked, persisted: true }])
+  })
+
   it('skips rows without a usable position', () => {
     expect(combineVehicles([{ id: 1, x: NaN, y: 2 }], [{ id: 2, x: 1, y: Infinity }])).toEqual([])
   })

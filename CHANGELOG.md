@@ -8,6 +8,8 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 ## [Unreleased]
 
 ### Added
+World Map: an admin can choose another map for a server with a modded world: a pzmap2dzi map, map tiles from a website, or a plain grid (#359).
+World Map says when the server's world isn't the Kentucky map.
 All-in-one Docker: Settings > Updates shows the progress of an update and why one failed, and checks the free disk space first.
 The setup page says where to find the setup token on Docker and Linux.
 A mod row on the load order page links to its Steam Workshop page.
@@ -25,6 +27,8 @@ The self-signed HTTPS certificate renews 30 days before it expires; browsers war
 The Events page no longer offers "Teleport self", which could never work from the panel.
 
 ### Fixed
+World Map no longer shows a loaded car a second time at its saved spot (needs the new PanelBridge).
+World Map is about three times faster with many players, vehicles and safehouses.
 PanelBridge works again on Project Zomboid 42.23 when the panel installs it, and players download nothing; restart the server once after updating (#350).
 The panel opens much faster: the first visit downloads about 0.5 MB instead of 2.9 MB, because only your language is loaded.
 After switching servers, Server Config, Files and remote logs no longer open or save the previous server's files over SFTP.
