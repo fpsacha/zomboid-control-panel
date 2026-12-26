@@ -1425,6 +1425,10 @@ local function kind_of(obj)
 end
 
 local function escape_str(s)
+    -- Nearly every name and key has nothing to escape. The eight passes below
+    -- for each of them made the text of a 2000-player leaderboard take close
+    -- to a second of the server's main thread.
+    if not s:find('[%z\1-\31"\\]') then return s end
     local in_char = {'\\', '"', '\b', '\f', '\n', '\r', '\t'}
     local out_char = {'\\', '"', 'b', 'f', 'n', 'r', 't'}
     for i, c in ipairs(in_char) do
