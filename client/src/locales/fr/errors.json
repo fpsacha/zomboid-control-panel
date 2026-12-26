@@ -464,6 +464,8 @@
   "SFTP_PATH_OCCUPIED": "{{detail}} Correction : Supprimez ou renommez le répertoire qui occupe ce chemin de fichier bridge, puis relancez « Vérifier et préparer SFTP ».",
   "SFTP_HOST_KEY_MISMATCH": "{{detail}} Correction : la clé d'hôte SSH de ce serveur n'est pas celle que le panneau a enregistrée lors de sa première connexion. Si vous avez reconstruit ou réinstallé le serveur, confirmez la nouvelle clé auprès de votre hébergeur, puis utilisez « Faire confiance à la nouvelle clé d'hôte » dans Paramètres › PanelBridge › SFTP. Si rien n'a changé sur le serveur, ne lui faites pas confiance : quelqu'un intercepte peut-être la connexion.",
   "SFTP_HOST_KEY_NOT_PRESENTED": "Ce serveur ne présente plus cette clé d'hôte, donc aucune clé n'a été approuvée. Reconnectez-vous, puis comparez la clé affichée par le panneau avant de lui faire confiance.",
+  "SFTP_SERVER_CHANGED": "Le serveur actif ou sa configuration SFTP a changé entre-temps, rien n'a donc été enregistré. Vérifiez quel serveur est actif, rechargez la page et réessayez.",
+  "SFTP_CONNECTION_NOT_ASSIGNED": "Rien n'a été modifié : ce serveur a déjà sa propre connexion SFTP, ou celle qui était enregistrée n'existe plus.",
   "SFTP_PASSWORD_REQUIRED": "Saisissez le mot de passe SFTP de cet hôte. Le mot de passe enregistré n'est utilisé qu'avec l'hôte, le port et le nom d'utilisateur enregistrés.",
   "SFTP_UNREACHABLE": "{{detail}} Correction : Vérifiez l'hôte SFTP, le port, le pare-feu, et que l'hébergeur autorise le SFTP depuis cet ordinateur du panneau.",
   "SFTP_UNKNOWN": "{{detail}} Correction : Relancez « Vérifier et préparer SFTP ». Si le problème persiste, téléchargez un pack de support et incluez sftp-diagnostics.json.",

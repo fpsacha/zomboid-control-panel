@@ -464,6 +464,8 @@
   "SFTP_PATH_OCCUPIED": "{{detail}} Fix: Remove or rename the directory occupying that bridge file path, then run Verify and prepare SFTP again.",
   "SFTP_HOST_KEY_MISMATCH": "{{detail}} Fix: This server's SSH host key is not the one the panel saved the first time it connected. If you rebuilt or reinstalled the server, confirm the new key with your host, then use “Trust new host key” in Settings › PanelBridge › SFTP. If nothing changed on the server, do not trust it: someone may be intercepting the connection.",
   "SFTP_HOST_KEY_NOT_PRESENTED": "This server is no longer presenting that host key, so nothing was trusted. Connect to it again, then compare the key the panel shows before trusting it.",
+  "SFTP_SERVER_CHANGED": "The active server or its SFTP setup changed in the meantime, so nothing was saved. Check which server is active, reload the page and try again.",
+  "SFTP_CONNECTION_NOT_ASSIGNED": "Nothing was changed: this server already has its own SFTP connection, or the saved one is no longer there.",
   "SFTP_PASSWORD_REQUIRED": "Enter the SFTP password for this host. The saved password is only used with the saved host, port and username.",
   "SFTP_UNREACHABLE": "{{detail}} Fix: Check the SFTP host, port, firewall, and that the hosting provider allows SFTP from this panel computer.",
   "SFTP_UNKNOWN": "{{detail}} Fix: Run Verify and prepare SFTP again. If it still fails, download a support bundle and include sftp-diagnostics.json.",

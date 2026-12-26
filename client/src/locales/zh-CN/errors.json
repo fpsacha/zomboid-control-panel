@@ -464,6 +464,8 @@
   "SFTP_PATH_OCCUPIED": "{{detail}} 修复方法：请删除或重命名占用该桥接文件路径的目录，然后重新运行“校验并准备 SFTP”。",
   "SFTP_HOST_KEY_MISMATCH": "{{detail}} 解决方法：此服务器的 SSH 主机密钥与面板首次连接时保存的不一致。如果你重建或重装了服务器，请先向服务商确认新密钥，然后在 设置 › PanelBridge › SFTP 中使用“信任新的主机密钥”。如果服务器没有任何变化，请不要信任它：可能有人正在拦截连接。",
   "SFTP_HOST_KEY_NOT_PRESENTED": "该服务器已不再提供这个主机密钥，因此未信任任何密钥。请重新连接，然后在信任之前核对面板显示的密钥。",
+  "SFTP_SERVER_CHANGED": "活动服务器或其 SFTP 设置在此期间已更改，因此未保存任何内容。请确认哪个服务器处于活动状态，重新加载页面后再试。",
+  "SFTP_CONNECTION_NOT_ASSIGNED": "未做任何更改：此服务器已有自己的 SFTP 连接，或已保存的连接不再存在。",
   "SFTP_PASSWORD_REQUIRED": "请输入此主机的 SFTP 密码。已保存的密码只会与已保存的主机、端口和用户名一起使用。",
   "SFTP_UNREACHABLE": "{{detail}} 修复方法：请检查 SFTP 主机、端口、防火墙设置，并确认托管服务商允许从此面板所在计算机访问 SFTP。",
   "SFTP_UNKNOWN": "{{detail}} 修复方法：请重新运行“校验并准备 SFTP”。如果仍然失败，请下载支持包并附上 sftp-diagnostics.json。",
