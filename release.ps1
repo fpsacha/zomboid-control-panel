@@ -712,29 +712,11 @@ try {
     Write-Ok "PanelBridge Steam Workshop item passes its checks"
 
     # ============================================
-    # STEP 2: Build client
+    # STEP 2: Build client, and STEP 3: Build binaries
     # ============================================
-    Write-Step "2/6" "Building client (Vite/React)"
-
-    if ($SkipBuild) {
-        Write-Skip "Build skipped (-SkipBuild)"
-    } elseif ($DryRun) {
-        Write-Dry "Would run: cd client && npm run build"
-    } else {
-        Push-Location (Join-Path $RepoDir "client")
-        try {
-            npm run build
-            if ($LASTEXITCODE -ne 0) { throw "Client build failed" }
-            Write-Ok "Client built successfully"
-        } finally {
-            Pop-Location
-        }
-    }
-
-    # ============================================
-    # STEP 3: Build binaries
-    # ============================================
-    Write-Step "3/6" "Building Windows + Linux binaries (esbuild + pkg)"
+    # build.js builds the client itself, with this commit's build metadata, and
+    # exits when that fails. Building it here first only did the work twice.
+    Write-Step "2-3/6" "Building the client, then the Windows + Linux binaries (Vite, esbuild, pkg)"
 
     if ($SkipBuild) {
         Write-Skip "Build skipped (-SkipBuild)"
