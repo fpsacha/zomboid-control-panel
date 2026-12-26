@@ -394,6 +394,10 @@
     "description": "Die aktuelle Datei ersetzen durch: „{{filename}}“? Nicht gespeicherte Änderungen an der aktiven Konfiguration gehen verloren.",
     "confirmLabel": "Wiederherstellen"
   },
+  "refreshConfirm": {
+    "title": "Dateien neu laden und Änderungen verwerfen?",
+    "description": "Aktualisieren lädt alle Dateien erneut vom Datenträger. Deine nicht gespeicherten Änderungen auf dieser Seite gehen verloren."
+  },
   "switchEditorConfirm": {
     "rawTitle": "Nicht gespeicherte Raw-Änderungen verwerfen?",
     "rawDescription": "Der Raw-Editor enthält nicht gespeicherte Änderungen. Wenn du fortfährst, gehen sie verloren und die Datei wird von der Festplatte geladen.",

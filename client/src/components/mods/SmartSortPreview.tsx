@@ -167,7 +167,7 @@ export function SmartSortPreview({
       )}
 
       {changed && (
-        <div className="max-h-80 overflow-y-auto rounded-lg border border-border/60 bg-card">
+        <div className="relative max-h-80 overflow-y-auto rounded-lg border border-border/60 bg-card">
           {sections.groups.map(([groupId, moves]) => {
             const group = groupsById.get(groupId)
             return (

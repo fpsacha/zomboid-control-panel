@@ -1,5 +1,8 @@
 {
   "appliedTitle": "Modelo aplicado",
+  "partlyAppliedTitle": "Modelo aplicado parcialmente",
+  "notAppliedTitle": "Modelo não aplicado",
+  "sandboxNotApplied": "As configurações do sandbox não foram aplicadas: {{reason}}",
   "iniKeysUpdated_one": "{{count}} chave INI alterada. ",
   "iniKeysUpdated_other": "{{count}} chaves INI alteradas. ",
   "sandboxSettingsUpdated_one": "{{count}} opção do sandbox alterada. ",

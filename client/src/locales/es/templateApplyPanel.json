@@ -1,5 +1,8 @@
 {
   "appliedTitle": "Plantilla aplicada",
+  "partlyAppliedTitle": "Plantilla aplicada parcialmente",
+  "notAppliedTitle": "Plantilla no aplicada",
+  "sandboxNotApplied": "No se aplicaron los ajustes de sandbox: {{reason}}",
   "iniKeysUpdated_one": "{{count}} clave de INI actualizada. ",
   "iniKeysUpdated_other": "{{count}} claves de INI actualizadas. ",
   "sandboxSettingsUpdated_one": "{{count}} ajuste de sandbox actualizado. ",

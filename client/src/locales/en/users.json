@@ -67,7 +67,6 @@
   "toasts": {
     "userCreatedTitle": "Account created",
     "userCreatedDescription": "{{username}} can now sign in as \"{{role}}\".",
-    "userCreatedRoleAssignFailedDescription": "{{username}} was created as \"moderator\", but assigning \"{{role}}\" failed: {{reason}}. Change it from Roles & Permissions.",
     "userDeletedTitle": "Account removed",
     "userDeletedDescription": "{{username}} can no longer sign in.",
     "actionFailedTitle": "Action failed",

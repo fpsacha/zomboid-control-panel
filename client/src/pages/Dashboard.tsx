@@ -105,6 +105,30 @@ interface PerformancePoint {
   hostDiskUsedGB?: number; hostDiskTotalGB?: number
   hostSwapUsedGB?: number; hostSwapTotalGB?: number
 }
+interface MaintenanceState {
+  lastBackup: { name: string; size: number; created: string } | null
+  backupCount: number
+  modUpdatesAvailable: number
+  modsTracked: number
+  scheduledTasksCount: number
+  nextRun: { label: string; at: string } | null
+  errorCount: number | null
+  schedulerLoaded: boolean
+  // "no backups yet" (backupCount === 0) says nothing about a scheduler
+  // that HAS been running and failing every attempt (bad cron, unreachable
+  // backupsPath, disk full) -- lastBackup only ever updates on a success,
+  // so that case looked identical to a healthy one until now. Mirrors the
+  // exact same fields Backups.tsx's own statusCards already reads off
+  // BackupStatus (see that page's lastScheduledAttemptFailed), so this
+  // page's wording can't drift from that one's.
+  backupsEnabled: boolean
+  lastScheduledBackupAttempt: ScheduledBackupAttempt | null
+}
+const NO_MAINTENANCE: MaintenanceState = {
+  lastBackup: null, backupCount: 0, modUpdatesAvailable: 0, modsTracked: 0,
+  scheduledTasksCount: 0, nextRun: null, errorCount: null, schedulerLoaded: false,
+  backupsEnabled: false, lastScheduledBackupAttempt: null,
+}
 
 function performancePoint(sample: Record<string, unknown>, language: string): PerformancePoint {
   const timestamp = typeof sample.timestamp === 'string' ? sample.timestamp : new Date().toISOString()
@@ -328,6 +352,10 @@ export default function Dashboard() {
   const [serversOverviewShown, setServersOverviewShown] = useState(false)
   const [panelInfo, setPanelInfo] = useState<{ localIp: string; port: number; url: string } | null>(null)
   const [activeServer, setActiveServer] = useState<ServerInstance | null>(null)
+  // False until the server list has been read once: a null activeServer then
+  // means "not known yet", not "there is none".
+  const [activeServerKnown, setActiveServerKnown] = useState(false)
+  const activeServerKnownRef = useRef(false)
   // Critical problems in the active server's mod list (GET /mods/health),
   // for one Work list row; null until known or when it could not be read.
   const [modHealthCritical, setModHealthCritical] = useState<number | null>(null)
@@ -342,29 +370,7 @@ export default function Dashboard() {
   const [panelUpdateErrorDismissed, setPanelUpdateErrorDismissed] = useState<string | null>(() => {
     try { return localStorage.getItem(PANEL_UPDATE_ERROR_DISMISSED_KEY) } catch { return null }
   })
-  const [maintenance, setMaintenance] = useState<{
-    lastBackup: { name: string; size: number; created: string } | null
-    backupCount: number
-    modUpdatesAvailable: number
-    modsTracked: number
-    scheduledTasksCount: number
-    nextRun: { label: string; at: string } | null
-    errorCount: number | null
-    schedulerLoaded: boolean
-    // "no backups yet" (backupCount === 0) says nothing about a scheduler
-    // that HAS been running and failing every attempt (bad cron, unreachable
-    // backupsPath, disk full) -- lastBackup only ever updates on a success,
-    // so that case looked identical to a healthy one until now. Mirrors the
-    // exact same fields Backups.tsx's own statusCards already reads off
-    // BackupStatus (see that page's lastScheduledAttemptFailed), so this
-    // page's wording can't drift from that one's.
-    backupsEnabled: boolean
-    lastScheduledBackupAttempt: ScheduledBackupAttempt | null
-  }>({
-    lastBackup: null, backupCount: 0, modUpdatesAvailable: 0, modsTracked: 0,
-    scheduledTasksCount: 0, nextRun: null, errorCount: null, schedulerLoaded: false,
-    backupsEnabled: false, lastScheduledBackupAttempt: null,
-  })
+  const [maintenance, setMaintenance] = useState<MaintenanceState>(NO_MAINTENANCE)
 
   const initialLoadingRef = useRef(true)
   // dashboard-loading-clears-on-acceptance-not-confirmation: handleAction's
@@ -376,6 +382,12 @@ export default function Dashboard() {
   // `loading`), never inside waitForServerState itself, which stays a plain
   // shared primitive with no knowledge of any one caller's mount lifecycle.
   const mountedRef = useRef(true)
+  // In its own mount-only effect: the bootstrap effect below also re-runs on a
+  // language change, which must not read as an unmount.
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
 
   const [confirmAction, setConfirmAction] = useState<{
     // actionId is the stable, untranslated key getDashboardSuccessCopy()
@@ -462,14 +474,14 @@ export default function Dashboard() {
   useEffect(() => { const t = setInterval(() => setTick(x => x + 1), 10000); return () => clearInterval(t) }, [])
   // Q1 routing fix (see discoveryCandidates' own comment above): only
   // relevant with no active server. Fires once on mount (activeServer
-  // starts null) and again only if activeServer flips server->null, never
+  // is read as null) and again only if activeServer flips server->null, never
   // re-fires null->null -- no extra cost once a server exists.
   useEffect(() => {
-    if (activeServer) return
+    if (activeServer || !activeServerKnown) return
     serversApi.discoverMounts()
       .then((data) => setDiscoveryCandidates(data.candidates || []))
       .catch(() => { /* Quick-Start card just falls back to its default copy. */ })
-  }, [activeServer])
+  }, [activeServer, activeServerKnown])
 
   useEffect(() => {
     let cancelled = false
@@ -531,8 +543,9 @@ export default function Dashboard() {
   }, [socket, wipeLoading])
 
   const copyToClipboard = async (text: string, label: string) => {
-    try { await copyText(text); toast({ title: t('toasts.copied'), description: t('toasts.copiedDesc', { label }), duration: 2000 }) }
-    catch { toast({ title: t('toasts.copyFailedTitle'), description: t('toasts.copyFailedDesc'), variant: 'destructive' }) }
+    // copyText answers false instead of throwing.
+    if (await copyText(text)) toast({ title: t('toasts.copied'), description: t('toasts.copiedDesc', { label }), duration: 2000 })
+    else toast({ title: t('toasts.copyFailedTitle'), description: t('toasts.copyFailedDesc'), variant: 'destructive' })
   }
 
   const dismissQuickStart = () => {
@@ -658,28 +671,54 @@ export default function Dashboard() {
       if (!perfHistoryGuard.isStale(requestId)) liveDuringHistory.current = null
     }
   }, [i18n.language, perfHistoryGuard])
-  const fetchAutoStartSetting = useCallback(async () => {
-    try {
-      const r = await configApi.getAppSettings()
-      if (r?.settings) {
-        setAutoStartSettings({
-          autoStartServer: r.settings.autoStartServer,
-          autoStartServerIds: r.settings.autoStartServerIds,
-          restartOnCrashServerIds: r.settings.restartOnCrashServerIds,
-        })
-      }
-    } catch {
-      // Ignore settings fetch failures and keep the current fallback value.
+  // The switches stay off limits until the saved lists have been read: a list
+  // built from an empty one would drop every other server from it.
+  const [autoStartLoaded, setAutoStartLoaded] = useState(false)
+  const autoStartLoadedRef = useRef(false)
+  const readAutoStartSettings = useCallback(async (): Promise<AutoStartSettings> => {
+    const r = await configApi.getAppSettings()
+    if (!r?.settings) throw new Error()
+    return {
+      autoStartServer: r.settings.autoStartServer,
+      autoStartServerIds: r.settings.autoStartServerIds,
+      restartOnCrashServerIds: r.settings.restartOnCrashServerIds,
     }
   }, [])
+  const fetchAutoStartSetting = useCallback(async () => {
+    try {
+      setAutoStartSettings(await readAutoStartSettings())
+      autoStartLoadedRef.current = true
+      setAutoStartLoaded(true)
+    } catch {
+      // Keep the switches disabled; the 15s poll asks again.
+    }
+  }, [readAutoStartSettings])
+  // Each change is applied to the lists as saved right now (Settings or
+  // another admin may have changed them since this page loaded), one change
+  // after the other so two quick clicks don't undo each other.
+  const autoStartQueue = useRef<Promise<void>>(Promise.resolve())
+  const saveAutoStart = useCallback((change: (current: AutoStartSettings) => AutoStartSettings) => {
+    setAutoStartSettings((shown) => ({ ...shown, ...change(shown) }))
+    const save = autoStartQueue.current.then(async () => {
+      const current = await readAutoStartSettings()
+      const update = change(current)
+      await configApi.updateAppSettings(update)
+      if (autoStartQueue.current === settled) setAutoStartSettings({ ...current, ...update })
+    })
+    const settled = save.catch(() => undefined)
+    autoStartQueue.current = settled
+    return save
+  }, [readAutoStartSettings])
   // fetchActiveServer runs on mount/bootstrap and again from onActiveServer
   // below when activeServerChanged arrives with no `server` payload -- two
   // overlapping calls can race the same way as fetchStatus's sibling
   // fetchers above.
   const activeServerGuard = useRequestGuard()
   const activeTelemetryServerId = useRef<ServerInstance['id'] | null>(null)
-  const applyActiveServer = useCallback((server: ServerInstance | null) => {
+  const applyActiveServer = useCallback((server: ServerInstance | null, known = true) => {
     activeTelemetryServerId.current = server?.id ?? null
+    activeServerKnownRef.current = known
+    setActiveServerKnown(known)
     setActiveServer(server)
   }, [])
   const fetchActiveServer = useCallback(async () => {
@@ -689,10 +728,14 @@ export default function Dashboard() {
       if (activeServerGuard.isStale(requestId)) return
       applyActiveServer(d.server ?? null)
     } catch {
-      if (!activeServerGuard.isStale(requestId)) applyActiveServer(null)
+      // Keep what is shown; the 15s poll asks again while it isn't known.
     }
   }, [activeServerGuard, applyActiveServer])
+  // Guarded like the fetchers above: a poll still in flight for the previous
+  // server must not fill the new server's work items.
+  const maintenanceGuard = useRequestGuard()
   const fetchMaintenance = useCallback(async () => {
+    const requestId = maintenanceGuard.next()
     const [backupRes, modsRes, tasksRes, schedRes, errorRes] = await Promise.allSettled([
       backupApi.getStatus(),
       modsApi.getStatus(),
@@ -700,6 +743,7 @@ export default function Dashboard() {
       schedulerApi.getStatus() as Promise<{ nextRun?: { label: string; at: string } | null }>,
       serverApi.getConsoleErrorCount(),
     ])
+    if (maintenanceGuard.isStale(requestId)) return
     setMaintenance(prev => ({
       lastBackup: backupRes.status === 'fulfilled' ? backupRes.value.lastBackup : prev.lastBackup,
       backupCount: backupRes.status === 'fulfilled' ? (backupRes.value.backupCount ?? 0) : prev.backupCount,
@@ -717,7 +761,7 @@ export default function Dashboard() {
         : errorRes.status === 'fulfilled' ? null : prev.errorCount,
       schedulerLoaded: true,
     }))
-  }, [])
+  }, [maintenanceGuard])
 
   // The checkbox is the active server's place in the list of servers the
   // panel starts (Settings › Connection lists them all); it used to be the
@@ -730,19 +774,18 @@ export default function Dashboard() {
     : autoStartServerIds(autoStartSettings, activeServerId).includes(activeServerId))
   // `server`: a row of the servers overview below; none means the active one.
   const handleAutoStartChange = async (checked: boolean, server?: ServerInstance) => {
-    if (!canChangePanelSettings) return
+    if (!canChangePanelSettings || !autoStartLoaded) return
     const previous = autoStartSettings
     const serverId = server ? String(server.id) : activeServerId
     // No server record (a settings-only install): the switch alone, as before.
-    const update: AutoStartSettings = serverId === null
+    const change = (current: AutoStartSettings): AutoStartSettings => serverId === null
       ? { autoStartServer: checked }
       : {
           ...(checked ? { autoStartServer: true } : {}),
-          autoStartServerIds: withAutoStartServer(autoStartServerIds(previous, activeServerId), serverId, checked),
+          autoStartServerIds: withAutoStartServer(autoStartServerIds(current, activeServerId), serverId, checked),
         }
-    setAutoStartSettings({ ...previous, ...update })
     try {
-      await configApi.updateAppSettings(update)
+      await saveAutoStart(change)
       const name = server ? server.name || server.serverName : null
       toast({
         title: checked ? t('toasts.autoStartEnabledTitle') : t('toasts.autoStartDisabledTitle'),
@@ -761,14 +804,14 @@ export default function Dashboard() {
   // overview; none means the active one.
   const restartOnCrashThisServer = activeServerId !== null && restartOnCrashServerIds(autoStartSettings).includes(activeServerId)
   const handleRestartOnCrashChange = async (checked: boolean, server?: ServerInstance) => {
-    if (!canChangePanelSettings) return
+    if (!canChangePanelSettings || !autoStartLoaded) return
     const target = server ?? activeServer
     if (!target) return
     const previous = autoStartSettings
-    const next = withAutoStartServer(restartOnCrashServerIds(previous), target.id, checked)
-    setAutoStartSettings({ ...previous, restartOnCrashServerIds: next })
     try {
-      await configApi.updateAppSettings({ restartOnCrashServerIds: next })
+      await saveAutoStart((current) => ({
+        restartOnCrashServerIds: withAutoStartServer(restartOnCrashServerIds(current), target.id, checked),
+      }))
       const name = target.name || target.serverName
       toast({
         title: t(checked ? 'serversOverview.restartOnCrashOnTitle' : 'serversOverview.restartOnCrashOffTitle'),
@@ -784,13 +827,12 @@ export default function Dashboard() {
   useEffect(() => {
     const load = async () => {
       try {
-        await Promise.allSettled([fetchStatus(), fetchComposedStatus(), fetchPlayers(), fetchBridgeStatus()])
+        await Promise.allSettled([fetchStatus(), fetchComposedStatus(), fetchPlayers(), fetchBridgeStatus(), fetchActiveServer()])
         setInitialLoading(false)
         void Promise.allSettled([
           fetchPlayerActivity(),
           fetchAutoStartSetting(),
           serverApi.getPanelInfo().then(setPanelInfo).catch(() => setPanelInfo(null)),
-          fetchActiveServer(),
           fetchMaintenance(),
         ])
       } catch { setFetchError(t('errors.failedToLoad')); setInitialLoading(false) }
@@ -810,6 +852,8 @@ export default function Dashboard() {
       fetchComposedStatus()
       fetchPlayers()
       fetchPlayerActivity()
+      if (!activeServerKnownRef.current) void fetchActiveServer()
+      if (!autoStartLoadedRef.current) void fetchAutoStartSetting()
     }, 15000)
     const maintenanceInterval = setInterval(() => {
       if (document.visibilityState === 'hidden') return
@@ -820,7 +864,6 @@ export default function Dashboard() {
       clearTimeout(loadingTimeout)
       clearInterval(interval)
       clearInterval(maintenanceInterval)
-      mountedRef.current = false
     }
   }, [fetchStatus, fetchComposedStatus, fetchPlayers, fetchBridgeStatus, fetchPlayerActivity,
       fetchAutoStartSetting, fetchActiveServer, fetchMaintenance, t])
@@ -900,9 +943,13 @@ export default function Dashboard() {
         activeServerGuard.next()
         applyActiveServer(d.server)
       } else {
-        applyActiveServer(null)
+        applyActiveServer(null, false)
         void fetchActiveServer()
       }
+      // A Stop/Restart asked about the previous server would run on this one.
+      setConfirmAction(null)
+      setMaintenance(NO_MAINTENANCE)
+      void fetchMaintenance()
       worldStatsGuard.next()
       setWorldMap(null)
       setZombieCount(null)
@@ -944,7 +991,7 @@ export default function Dashboard() {
       socket.off('activeServerChanged', onActiveServer)
       socket.off('panelBridge:modStatus', onBridgeMod)
     }
-  }, [socket, fetchStatus, fetchComposedStatus, fetchPlayers, playersGuard, fetchBridgeStatus, fetchPlayerActivity, worldStatsGuard, fetchActiveServer, fetchPerformanceHistory, perfHistoryGuard, activeServerGuard, applyActiveServer, showPerformanceCharts, wipeDialog, activeServer?.id])
+  }, [socket, fetchStatus, fetchComposedStatus, fetchPlayers, playersGuard, fetchBridgeStatus, fetchPlayerActivity, worldStatsGuard, fetchActiveServer, fetchMaintenance, fetchPerformanceHistory, perfHistoryGuard, activeServerGuard, applyActiveServer, showPerformanceCharts, wipeDialog, activeServer?.id])
 
   // Zombie count changes continuously while the server runs -- unlike
   // bridgeStatus (pushed live over the socket), nothing pushes this, so it
@@ -1302,7 +1349,7 @@ export default function Dashboard() {
   // owns actually rendering and disambiguating the full candidate list.
   const readyCandidates = discoveryCandidates.filter((c) => c.status === 'ready')
   const isContainerized = runtimeInfo?.serviceManager === 'container'
-  const quickStartVisible = !hasServer && showQuickStart
+  const quickStartVisible = !hasServer && activeServerKnown && showQuickStart
   // GH#114: status.running is a local process scan -- it can only ever see a
   // process in *this* container/host. That's a valid, freshest signal for a
   // native server, but for docker-local/docker-managed the mapped process
@@ -1383,6 +1430,14 @@ export default function Dashboard() {
     // server). Same family as Layout.tsx's servers-as-[] fix (3665aa20): a
     // signal that cannot represent one real case was trusted for all cases
     // instead of being scoped to the ones it actually describes.
+    if (!hasServer && !activeServerKnown) {
+      return {
+        level: 'warning',
+        headline: t('verdict.serverStatusUnknown'),
+        detail: fetchError ?? undefined,
+        action: { label: t('verdict.retry'), onClick: () => { void fetchActiveServer(); void fetchStatus() } },
+      }
+    }
     if (!hasServer || (status && !status.serverPathConfigured && !activeServer?.isRemote)) {
       return {
         level: 'warning',
@@ -1685,7 +1740,9 @@ export default function Dashboard() {
   // The server's own state, next to its name. Problems (crash reason,
   // RCON help, disk) are the verdict band's job just below.
   const statusPill: StatusPillProps = !hasServer
-    ? { tone: 'idle', label: t('header.state.none') }
+    ? activeServerKnown
+      ? { tone: 'idle', label: t('header.state.none') }
+      : { tone: 'warn', label: t('header.state.unknown') }
     : loading === 'Start server'
       ? { tone: 'busy', label: t('header.state.starting') }
       : loading === 'Stop server' || loading === 'Force stop server'
@@ -1755,7 +1812,7 @@ export default function Dashboard() {
   // server at all it is "Add a server" -- unless the Add a server block is
   // already on screen, which is that same action spelled out.
   const headerPrimary = !hasServer ? (
-    quickStartVisible ? undefined : (
+    quickStartVisible || !activeServerKnown ? undefined : (
       <Link to="/server-setup" className={buttonVariants({ variant: 'command', size: 'sm' })}>
         <Plus aria-hidden="true" /> {t('actions.addServer')}
       </Link>
@@ -2034,7 +2091,7 @@ export default function Dashboard() {
           the "Server status" name, so the controls are findable as one group. */}
       <header aria-label={t('header.ariaLabel')}>
         <ServerHeader
-          name={activeServer?.serverName ?? t('header.noActiveServer')}
+          name={activeServer?.serverName ?? (activeServerKnown ? t('header.noActiveServer') : t('nav.dashboard', { ns: 'shell' }))}
           status={statusPill}
           meta={headerMeta}
           secondary={headerSecondary}
@@ -2097,6 +2154,7 @@ export default function Dashboard() {
         activeServerId={activeServerId}
         autoStartSettings={autoStartSettings}
         canChangeAutoStart={canChangePanelSettings}
+        autoStartLoaded={autoStartLoaded}
         onAutoStartChange={(server, chosen) => handleAutoStartChange(chosen, server)}
         onRestartOnCrashChange={(server, chosen) => handleRestartOnCrashChange(chosen, server)}
         onShownChange={setServersOverviewShown}
@@ -2262,7 +2320,7 @@ export default function Dashboard() {
                   <Switch
                     id="autoStartServer"
                     checked={autoStartThisServer}
-                    disabled={!canChangePanelSettings}
+                    disabled={!canChangePanelSettings || !autoStartLoaded}
                     onCheckedChange={(checked) => handleAutoStartChange(checked === true)}
                   />
                 </DisabledReason>
@@ -2280,7 +2338,7 @@ export default function Dashboard() {
                   <Switch
                     id="restartOnCrash"
                     checked={restartOnCrashThisServer}
-                    disabled={!canChangePanelSettings}
+                    disabled={!canChangePanelSettings || !autoStartLoaded}
                     onCheckedChange={(checked) => handleRestartOnCrashChange(checked === true)}
                   />
                 </DisabledReason>

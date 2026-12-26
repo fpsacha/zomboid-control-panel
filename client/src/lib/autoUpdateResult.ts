@@ -30,6 +30,10 @@ export function getAutoUpdateReasonMessage(t: TFn, result: AutoUpdateResult): st
   if (i18n.exists(key, { ns: 'dashboard' })) {
     return t(key, { ns: 'dashboard', ...(result.params || {}) })
   }
+  // The checks shared with the manual update use the panel's error codes.
+  if (result.reason && i18n.exists(result.reason, { ns: 'errors' })) {
+    return t(result.reason, { ns: 'errors', ...(result.params || {}) })
+  }
   return t('autoUpdateResult.reasons.UNKNOWN', { ns: 'dashboard' })
 }
 

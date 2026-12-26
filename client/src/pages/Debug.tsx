@@ -106,12 +106,14 @@ import { ProblemsFound } from "@/components/diagnostics/ProblemsFound";
 import { NumberInput } from "@/components/NumberInput";
 import { cn, copyText } from "@/lib/utils";
 import { formatElapsed } from "@/lib/durationText";
+import { heapLines } from "@/lib/serversTogether";
 import {
   apiFetch,
   ApiError,
   modsApi,
   panelBridgeApi,
   serverApi,
+  serversApi,
   rconApi,
   backupApi,
   serverFilesApi,
@@ -1027,6 +1029,10 @@ const DEBUG_TABS = [
 ] as const;
 type DebugTab = (typeof DEBUG_TABS)[number];
 
+// Focused controls and open dialogs that act on the Space key themselves.
+const USES_SPACE =
+  'a, button, input, textarea, select, summary, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+
 export default function Debug() {
   const { t, i18n } = useTranslation("debug");
   const { formatDateTime } = useDateFormat();
@@ -1215,8 +1221,9 @@ export default function Debug() {
   const [moveFiles, setMoveFiles] = useState(true);
   const [savingPaths, setSavingPaths] = useState(false);
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts of the Logs tab
   useEffect(() => {
+    if (activeTab !== "logs") return;
     const handleKeyDown = (e: KeyboardEvent) => {
       // Ctrl+F or Cmd+F to focus search
       if ((e.ctrlKey || e.metaKey) && e.key === "f") {
@@ -1228,15 +1235,15 @@ export default function Debug() {
         setSearchQuery("");
         searchInputRef.current?.blur();
       }
-      // Space to toggle pause (when not in input)
-      if (e.key === " " && document.activeElement?.tagName !== "INPUT") {
+      // Space to toggle pause, unless something focused uses it itself
+      if (e.key === " " && !document.activeElement?.closest(USES_SPACE)) {
         e.preventDefault();
         setPaused((p) => !p);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [searchQuery]);
+  }, [searchQuery, activeTab]);
 
   // Auto-scroll to bottom — scoped to the inner ScrollArea viewport so it
   // does NOT scroll the outer page (scrollIntoView walks ancestors and would
@@ -1392,6 +1399,9 @@ export default function Debug() {
           const message =
             action.confirm.message ||
             t("diagnostics.applyFixFallback", { label: action.label });
+          // The fix is for the server these results came from; most of them
+          // act on whichever server is active when they run.
+          const generation = probeProfileGeneration.current;
           const ok = await confirm({
             title: t("diagnostics.applyFixTitle"),
             description: message,
@@ -1401,7 +1411,7 @@ export default function Debug() {
             // deliberately-set boolean, never an absent one defaulting to true.
             destructive: action.confirm.destructive,
           });
-          if (!ok) {
+          if (!ok || generation !== probeProfileGeneration.current) {
             return;
           }
         }
@@ -2564,6 +2574,32 @@ export default function Debug() {
     return () => { socket.off("activeServerChanged", resetProfileDiagnostics); };
   }, [socket, activeTab, fetchWorldMapDiag, checkBridgeDiagStatus]);
 
+  // The active server's maximum memory, for the Performance tab's warning and
+  // limit lines. Unknown (null) hides them.
+  const [maxMemoryGB, setMaxMemoryGB] = useState<number | null>(null);
+  const maxMemoryGuard = useRequestGuard();
+  useEffect(() => {
+    if (activeTab !== "performance") return;
+    const read = async () => {
+      const requestId = maxMemoryGuard.next();
+      setMaxMemoryGB(null);
+      try {
+        const { server } = await serversApi.getResolvedActive();
+        if (!maxMemoryGuard.isStale(requestId)) setMaxMemoryGB(server?.maxMemory ?? null);
+      } catch {
+        // The lines stay hidden.
+      }
+    };
+    const onServerChanged = () => { void read(); };
+    void read();
+    socket?.on("activeServerChanged", onServerChanged);
+    return () => {
+      maxMemoryGuard.next();
+      socket?.off("activeServerChanged", onServerChanged);
+    };
+  }, [activeTab, socket, maxMemoryGuard]);
+  const pzMemoryLines = useMemo(() => heapLines(maxMemoryGB), [maxMemoryGB]);
+
   // World Map tab — fetch on entry, refresh every 30s while visible
   useEffect(() => {
     if (activeTab !== "worldmap") return;
@@ -2875,12 +2911,13 @@ export default function Debug() {
     }
   }, [authFetch, toast, t]);
 
-  const copyLogEntry = (log: LogEntry) => {
+  const copyLogEntry = async (log: LogEntry) => {
     const text = `[${log.timestamp.toISOString()}] [${log.level.toUpperCase()}] ${log.source ? `[${log.source}] ` : ""}${log.message}`;
-    copyText(text);
+    const ok = await copyText(text);
     toast({
-      title: t("common.copied"),
-      description: t("logsTab.logEntryCopiedDesc"),
+      title: ok ? t("common.copied") : t("common.copyFailed"),
+      description: ok ? t("logsTab.logEntryCopiedDesc") : t("common.couldNotAccessClipboard"),
+      variant: ok ? undefined : "destructive",
     });
   };
 
@@ -3635,9 +3672,7 @@ export default function Debug() {
                                           void handleDiagnosticsFix(check);
                                         }}
                                         disabled={
-                                          (!!fixingDiagnosticsCheckId &&
-                                            fixingDiagnosticsCheckId !==
-                                              check.id) ||
+                                          !!fixingDiagnosticsCheckId ||
                                           !canRunFix
                                         }
                                       >
@@ -5764,10 +5799,10 @@ export default function Debug() {
                     : null
                 : null;
             const pzTone =
-              latest?.pzMemMB != null
-                ? latest.pzMemMB > 7600
+              latest?.pzMemMB != null && pzMemoryLines
+                ? latest.pzMemMB > pzMemoryLines.limitGB * 1024
                   ? "destructive"
-                  : latest.pzMemMB > 6000
+                  : latest.pzMemMB > pzMemoryLines.warnGB * 1024
                     ? "warning"
                     : null
                 : null;
@@ -5949,7 +5984,7 @@ export default function Debug() {
             }
           >
             {activeTab === "performance" && performanceHistory.length > 0 ? (
-              <DebugPerformanceCharts performanceHistory={performanceHistory} />
+              <DebugPerformanceCharts performanceHistory={performanceHistory} memoryLines={pzMemoryLines} />
             ) : null}
             {performanceError && <p role="alert" className="text-sm text-destructive">{performanceError}</p>}
             {activeTab === "performance" && performanceHistory.length === 0 && !refreshingPerformance && !performanceError && (
@@ -6645,7 +6680,7 @@ export default function Debug() {
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              copyLogEntry(log);
+                              void copyLogEntry(log);
                             }}
                             className="sm:order-last ms-auto shrink-0 rounded p-1 opacity-0 transition-opacity hover:bg-muted/50 group-hover:opacity-100"
                           >

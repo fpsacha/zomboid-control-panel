@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, act, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, act, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmProvider } from '@/contexts/ConfirmContext'
@@ -69,7 +69,7 @@ function jsonResponse(body: unknown, ok = true, status = 200): Response {
   return { ok, status, json: async () => body } as Response
 }
 
-function diagnosticsWithNumericCheck() {
+function diagnosticsWithNumericCheck(ids = ['111', '222']) {
   return {
     timestamp: '2026-09-18T00:00:00.000Z',
     overall: 'fail',
@@ -83,7 +83,7 @@ function diagnosticsWithNumericCheck() {
         severity: 'warning',
         message: 'Two numeric IDs found in Mods=',
         category: 'mods',
-        meta: { numericInMods: ['111', '222'] },
+        meta: { numericInMods: ids },
       },
     ],
     durationMs: 5,
@@ -152,5 +152,37 @@ describe('Debug.tsx: activeServerChanged clears diagnostics before the refetch l
     expect(batchToggleModIds).not.toHaveBeenCalled()
 
     await act(async () => { resolveSecondDiagnostics(jsonResponse(emptyDiagnostics())) })
+  })
+})
+
+describe('Debug.tsx: a diagnostics fix', () => {
+  it('confirmed after another server became active is not run on that server', async () => {
+    const ids = Array.from({ length: 11 }, (_, i) => String(100 + i))
+    mockedApiFetch.mockImplementation(async (endpoint: string) =>
+      jsonResponse(endpoint.startsWith('/debug/diagnostics') ? diagnosticsWithNumericCheck(ids) : {}))
+    batchToggleModIds.mockResolvedValue({ changed: 11 } as never)
+
+    renderDebug()
+    fireEvent.click(await screen.findByRole('button', { name: /strip 11 numeric ids/i }))
+    const dialog = await screen.findByRole('alertdialog')
+    act(() => { emitActiveServerChanged() })
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' })) })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(batchToggleModIds).not.toHaveBeenCalled()
+  })
+
+  it('runs once when its button is clicked twice', async () => {
+    mockedApiFetch.mockImplementation(async (endpoint: string) =>
+      jsonResponse(endpoint.startsWith('/debug/diagnostics') ? diagnosticsWithNumericCheck() : {}))
+    let finish: (value: never) => void = () => {}
+    batchToggleModIds.mockReturnValue(new Promise((resolve) => { finish = resolve }) as never)
+
+    renderDebug()
+    const button = await screen.findByRole('button', { name: /strip 2 numeric ids/i })
+    fireEvent.click(button)
+    await waitFor(() => expect(batchToggleModIds).toHaveBeenCalledTimes(1))
+    fireEvent.click(button)
+    expect(batchToggleModIds).toHaveBeenCalledTimes(1)
+    await act(async () => { finish({ changed: 2 } as never) })
   })
 })

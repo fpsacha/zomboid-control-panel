@@ -75,6 +75,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useToast } from '@/components/ui/use-toast'
 import { useConfirm } from '@/contexts/ConfirmContext'
+import { useSocket } from '@/contexts/SocketContext'
 import { DisabledReason } from '@/components/DisabledReason'
 import { modsApi } from '@/lib/api'
 import { getUserErrorMessage } from '@/lib/errorMessage'
@@ -124,7 +125,12 @@ function parseSteamCookieBlob(raw: string, t: TFn): { sessionid?: string; steamL
   }
 }
 
-export function WorkshopCollectionPanel() {
+interface WorkshopCollectionPanelProps {
+  /** The server's mod list was changed here. */
+  onServerModsChanged?: () => void
+}
+
+export function WorkshopCollectionPanel({ onServerModsChanged }: WorkshopCollectionPanelProps) {
   const { t, i18n } = useTranslation('workshopCollectionPanel')
   const { toast } = useToast()
   const confirm = useConfirm()
@@ -167,6 +173,24 @@ export function WorkshopCollectionPanel() {
   useEffect(() => {
     refresh()
   }, [refresh])
+
+  // "On server" and the selection are about the active server. A question
+  // asked before a switch must not be answered on the new one, so an action
+  // compares this count from before and after asking.
+  const socket = useSocket()
+  const serverSwitchesRef = useRef(0)
+  useEffect(() => {
+    if (!socket) return
+    const handleActiveServerChanged = () => {
+      serverSwitchesRef.current += 1
+      setDiff(null)
+      setSelected(new Set())
+      setPurgeTarget(null)
+      refresh()
+    }
+    socket.on('activeServerChanged', handleActiveServerChanged)
+    return () => { socket.off('activeServerChanged', handleActiveServerChanged) }
+  }, [socket, refresh])
 
   const collectionId = diff?.collectionId || ''
   const credsConfigured = !!diff?.hasCredentials
@@ -315,6 +339,7 @@ export function WorkshopCollectionPanel() {
           description: t('toastRemovedEverywhereDesc', { parts: done.join(', ') }),
         })
       }
+      if (action === 'add-server' || action === 'remove-server' || action === 'purge') onServerModsChanged?.()
       await refresh()
     } catch (err: any) {
       toast({ variant: 'destructive', title: t('toastActionFailedTitle'), description: getUserErrorMessage(err, t('purgeSteamRejected')) })
@@ -354,6 +379,7 @@ export function WorkshopCollectionPanel() {
       toast({ variant: 'destructive', title: t('toastSessionExpiredTitle'), description: t('toastSessionExpiredDesc') })
       return
     }
+    const askedAt = serverSwitchesRef.current
     if (action === 'untrack') {
       const ok = await confirm({
         title: t('untrackBulkConfirmTitle', { count: targets.length }),
@@ -361,7 +387,7 @@ export function WorkshopCollectionPanel() {
         variant: 'warning',
         confirmLabel: t('untrackAndUnsync'),
       })
-      if (!ok) return
+      if (!ok || askedAt !== serverSwitchesRef.current) return
     }
     if (action === 'remove-server') {
       const ok = await confirm({
@@ -369,11 +395,12 @@ export function WorkshopCollectionPanel() {
         description: t('removeServerConfirmDescription'),
         confirmLabel: t('removeServerConfirmButton'),
       })
-      if (!ok) return
+      if (!ok || askedAt !== serverSwitchesRef.current) return
       setBulkBusy(action)
       targets.forEach((item) => setRowBusy((prev) => ({ ...prev, [item.workshopId]: action })))
       try {
         await modsApi.batchRemove(targets.map((item) => item.workshopId))
+        onServerModsChanged?.()
         toast({
           title: t('toastRemovedServerTitle'),
           description: autoSync
@@ -799,6 +826,7 @@ export function WorkshopCollectionPanel() {
                       credsConfigured={credsConfigured}
                       tokenExpired={tokenExpired}
                       onAction={(action) => {
+                        const askedAt = serverSwitchesRef.current
                         if (action === 'purge') {
                           setPurgeTarget(it)
                           return
@@ -817,7 +845,7 @@ export function WorkshopCollectionPanel() {
                             variant: 'warning',
                             confirmLabel: t('untrackAndUnsync'),
                           }).then((ok) => {
-                            if (ok) runRowAction(it.workshopId, action)
+                            if (ok && askedAt === serverSwitchesRef.current) runRowAction(it.workshopId, action)
                           })
                           return
                         }
@@ -830,7 +858,7 @@ export function WorkshopCollectionPanel() {
                             description: t('removeServerConfirmDescription'),
                             confirmLabel: t('removeServerConfirmButton'),
                           }).then((ok) => {
-                            if (ok) runRowAction(it.workshopId, action)
+                            if (ok && askedAt === serverSwitchesRef.current) runRowAction(it.workshopId, action)
                           })
                           return
                         }

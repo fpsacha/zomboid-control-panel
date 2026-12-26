@@ -67,7 +67,6 @@
   "toasts": {
     "userCreatedTitle": "Conta criada",
     "userCreatedDescription": "{{username}} agora pode entrar como \"{{role}}\".",
-    "userCreatedRoleAssignFailedDescription": "A conta {{username}} foi criada como \"moderator\", mas a atribuição do cargo \"{{role}}\" falhou: {{reason}}. Altere-o em Cargos e permissões.",
     "userDeletedTitle": "Conta removida",
     "userDeletedDescription": "{{username}} não pode mais entrar.",
     "actionFailedTitle": "Falha na ação",

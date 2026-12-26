@@ -1039,6 +1039,7 @@
       "title": "RCON connecté",
       "description": "Le panneau s'est connecté à votre serveur via RCON."
     },
+    "rconNoAnswer": { "title": "RCON connecté, mais les commandes échouent", "description": "Le panneau s'est connecté au RCON, mais le serveur n'a pas répondu à une commande de test. S'il démarre encore, réessayez une fois qu'il est en ligne." },
     "rconFailed": {
       "title": "Échec de la connexion RCON",
       "fallback": "Le panneau n'a pas pu se connecter au RCON. Vérifiez l'hôte, le port, le mot de passe et les règles de pare-feu."

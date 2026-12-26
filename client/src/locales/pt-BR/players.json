@@ -41,7 +41,7 @@
     "onlineCaption_one": "jogador",
     "onlineCaption_other": "jogadores",
     "rosterDetail": "Já vistos, agora offline",
-    "peakToday": "Pico de hoje",
+    "peakToday": "Pico desde a abertura da página",
     "roster": "Histórico",
     "rosterCaption": "vistos",
     "rosterTip": "Jogadores que já se conectaram antes e agora estão offline. Quem está online agora só entra nesta contagem depois de se desconectar — por isso ela pode mostrar 0 enquanto uma ficha de jogador aparece ao vivo acima.",

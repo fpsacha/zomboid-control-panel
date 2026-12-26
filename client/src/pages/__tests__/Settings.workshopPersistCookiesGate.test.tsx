@@ -196,3 +196,34 @@ describe('Settings.tsx: Workshop auto-detect-from-browser is gated on mods.manag
     await waitFor(() => expect(collectionExtractCookies).toHaveBeenCalledWith('firefox'))
   })
 })
+
+describe('Settings.tsx: the collection comparison follows the saved Collection ID', () => {
+  const diffOf = (title: string) => ({
+    ok: true, collectionId: '1', title, hasCredentials: false, tokenExpired: false, inCollection: [], items: [],
+  }) as never
+
+  it('drops the old rows and compares again once another ID is saved, not while it is typed', async () => {
+    primeCommonMocks()
+    updateAppSettings.mockResolvedValue({ success: true } as never)
+    collectionDiff.mockResolvedValue(diffOf('Old collection'))
+    const { container } = renderSettings()
+    expect(await screen.findByText('Old collection')).toBeInTheDocument()
+
+    collectionDiff.mockClear().mockResolvedValue(diffOf('New collection'))
+    fireEvent.change(container.querySelector('#ws-collection-id') as HTMLInputElement, { target: { value: '987654321' } })
+    expect(screen.getByText('Old collection').closest('a')).toHaveAttribute('href', expect.stringContaining('id=123456789'))
+    expect(collectionDiff).not.toHaveBeenCalled()
+
+    fireEvent.click(await screen.findByRole('button', { name: /^save( changes)?$/i }))
+    const title = await screen.findByText('New collection')
+    expect(title.closest('a')).toHaveAttribute('href', expect.stringContaining('id=987654321'))
+    expect(screen.queryByText('Old collection')).not.toBeInTheDocument()
+  })
+
+  it('has room for a whole steamLoginSecure cookie', async () => {
+    primeCommonMocks()
+    const { container } = renderSettings()
+    await waitFor(() => expect(container.querySelector('#ws-loginsecure')).not.toBeNull())
+    expect((container.querySelector('#ws-loginsecure') as HTMLInputElement).maxLength).toBeGreaterThanOrEqual(1024)
+  })
+})

@@ -121,7 +121,7 @@ function renderChat() {
 describe('Chat.tsx: an empty saved chatPresets list does not cause a runaway settings-reload loop', () => {
   it('settles after loading, and sending a message on the default (server) channel does not hang', async () => {
     getPlayers.mockResolvedValue({ players: [] } as Awaited<ReturnType<typeof playersApi.getPlayers>>)
-    getAppSettings.mockResolvedValue({ chatPresets: [] } as unknown as Awaited<ReturnType<typeof configApi.getAppSettings>>)
+    getAppSettings.mockResolvedValue({ settings: { chatPresets: [] } } as unknown as Awaited<ReturnType<typeof configApi.getAppSettings>>)
     getChatInfo.mockResolvedValue({ success: false } as Awaited<ReturnType<typeof panelBridgeApi.getChatInfo>>)
     sendToServerChat.mockResolvedValue(undefined as unknown as Awaited<ReturnType<typeof panelBridgeApi.sendToServerChat>>)
 

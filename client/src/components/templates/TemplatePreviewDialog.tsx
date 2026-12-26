@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useToast } from '@/components/ui/use-toast'
+import { summarizeTemplateApply } from '@/lib/templateLabels'
 import { useConfirm } from '@/contexts/ConfirmContext'
 import { useSocket } from '@/contexts/SocketContext'
 import {
@@ -167,7 +168,10 @@ export function TemplatePreviewDialog({ template, canManage, onClose, onApplied 
       })
       if (!result.success) throw new Error(result.error || t('failedToApply'))
       setApplyResult(result)
-      toast({ title: t('toastAppliedTitle'), description: t('toastAppliedDesc', { name: template.meta.name }), variant: 'success' as const })
+      // Otherwise the outcome above the buttons says what was left out.
+      if (summarizeTemplateApply(result).complete) {
+        toast({ title: t('toastAppliedTitle'), description: t('toastAppliedDesc', { name: template.meta.name }), variant: 'success' as const })
+      }
       onApplied()
     } catch (error) {
       setApplyError(getUserErrorMessage(error, t('failedToApply')))

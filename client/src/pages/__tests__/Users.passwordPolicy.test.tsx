@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { ConfirmProvider } from '@/contexts/ConfirmContext'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -51,10 +51,10 @@ describe('lib/passwordPolicy', () => {
 })
 
 describe('Users: create account form', () => {
-  async function fillForm(password: string) {
+  async function fillForm(password: string, roleName = 'moderator') {
     vi.mocked(usersApi.list).mockResolvedValue({ users: [] } as never)
     vi.mocked(permissionsApi.getRoles).mockResolvedValue({
-      roles: [{ id: 'role-moderator', name: 'moderator', capabilities: [], isSeeded: true, createdAt: '', memberCount: 0 }],
+      roles: [{ id: 'role-moderator', name: roleName, capabilities: [], isSeeded: true, createdAt: '', memberCount: 0 }],
     } as never)
     render(
       <MemoryRouter>
@@ -74,6 +74,15 @@ describe('Users: create account form', () => {
 
   it('says the hint with the new minimum', async () => {
     expect(en.createDialog.passwordHint).toContain('10')
+  })
+
+  it('creates an account in a custom role with one request that names it', async () => {
+    const user = { id: 'u9', username: 'newbie', role: 'Greeter', roleId: 'role-moderator' }
+    vi.mocked(usersApi.create).mockResolvedValue({ success: true, user } as never)
+    // The form opens with the only role already chosen.
+    await fillForm('Long-enough-pass-7', 'Greeter')
+    await waitFor(() => expect(usersApi.create).toHaveBeenCalledTimes(1))
+    expect(usersApi.create).toHaveBeenCalledWith({ username: 'newbie', password: 'Long-enough-pass-7', roleId: 'role-moderator' })
   })
 
   it('refuses a 9-character password before sending it', async () => {

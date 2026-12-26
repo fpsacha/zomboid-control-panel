@@ -314,6 +314,10 @@
     "description": "Ranplase fichye aktyèl la ak \"{{filename}}\"? Chanjman ki pa sove nan konfigirasyon aktif la ap pèdi.",
     "confirmLabel": "Retabli"
   },
+  "refreshConfirm": {
+    "title": "Rechaje fichye yo epi jete chanjman ou yo?",
+    "description": "Aktyalizasyon an li tout fichye yo sou disk la ankò. Chanjman ou poko anrejistre sou paj sa a ap pèdi."
+  },
   "switchEditorConfirm": {
     "rawTitle": "Jete chanjman ou pa sove nan editè brit la?",
     "rawDescription": "Editè brit la gen chanjman ki pa sove. Si w kontinye, yo ap jete epi fichye a ap chaje ankò soti nan disk la.",

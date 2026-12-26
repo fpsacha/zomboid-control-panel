@@ -605,6 +605,10 @@
             "label": "RCON",
             "message": "Server ist offline — RCON verbindet sich, sobald er startet."
           },
+          "warn": {
+            "label": "RCON getrennt",
+            "message": "RCON ist nicht verbunden. Der Server ist möglicherweise offline, oder RCON-Adresse, -Port oder -Passwort sind falsch."
+          },
           "fail": {
             "label": "RCON getrennt",
             "message": "Der Server läuft, aber RCON ist nicht verbunden. Prüfe RCON-Port und -Passwort.",
@@ -977,7 +981,11 @@
           },
           "skip": {
             "label": "Mod-Heartbeat",
-            "message": "Server ist offline — der Heartbeat wird fortgesetzt, sobald er startet."
+            "message": "Server ist offline — der Heartbeat wird fortgesetzt, sobald er startet.",
+            "unknown": {
+              "label": "Mod-Heartbeat",
+              "message": "Der Zustand des Serverprozesses ist unbekannt — daraus lässt sich kein Heartbeat-Status ableiten."
+            }
           },
           "fail": {
             "stale": {

@@ -49,6 +49,7 @@ const baseConflicts: ConflictScanResult = {
 }
 
 function noop() {}
+const fetchData = vi.fn()
 
 // ConflictsPanel is a controlled component -- depAddResults/depAdding/
 // depSearchOpen/depSearchData are all owned by its caller (Mods.tsx in the
@@ -77,7 +78,7 @@ function Harness() {
         scanTotalMods={0}
         streamConflicts={[]}
         focusDependencies
-        fetchData={noop}
+        fetchData={fetchData}
         busyRef={{ current: false }}
         savingModOrder={false}
         promoteModOverOpponent={async () => {}}
@@ -133,6 +134,8 @@ describe('ConflictsPanel: Fix All only marks a row added when its own result con
     // Exactly one "Added" -- the resolved dep -- and the unresolved dep
     // reads Failed, never a second Added.
     await waitFor(() => expect(screen.getAllByText('Added')).toHaveLength(1))
+    // The page's own mod list has to know the mods that were just added.
+    expect(fetchData).toHaveBeenCalledTimes(1)
     expect(screen.getByText('Failed')).toBeInTheDocument()
   })
 
@@ -157,6 +160,7 @@ describe('ConflictsPanel: Fix All only marks a row added when its own result con
 
     await waitFor(() => expect(addMissingDep).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.getByText('Failed')).toBeInTheDocument())
+    expect(fetchData).toHaveBeenCalledTimes(1)
     expect(screen.queryByText('Added')).not.toBeInTheDocument()
   })
 })

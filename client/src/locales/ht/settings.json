@@ -867,6 +867,7 @@
     "updateApplied": { "title": "Mizajou Aplike", "withVersion": "Panèl la mete ajou avèk siksè nan v{{version}}.", "noVersion": "Mizajou panèl la aplike avèk siksè." },
     "updateApplyFailed": { "title": "Mizajou Pa Rive Aplike", "withVersion": "Panèl la toujou ap fonksyone ak vèsyon anvan an. Mizajou v{{version}} la pa t enstale.", "noVersion": "Mizajou telechaje a pa t enstale. Gade jounal asistans lan pou detay." },
     "rconConnected": { "title": "RCON Konekte", "description": "Panèl la konekte ak sèvè ou a atravè RCON." },
+    "rconNoAnswer": { "title": "RCON konekte, men kòmand yo echwe", "description": "Panèl la konekte sou RCON, men sèvè a pa reponn yon kòmand tès. Si l ap demare toujou, eseye ankò lè l fin demare." },
     "rconFailed": { "title": "Koneksyon RCON Echwe", "fallback": "Panèl la pa t kapab konekte ak RCON. Verifye lame, pò, modpas, ak règ paravan dife." },
     "selectServer": { "title": "Chwazi yon Sèvè", "description": "Chwazi sèvè kote ou vle enstale PanelBridge.lua." },
     "manualInstallRequired": { "title": "Enstalasyon manyèl obligatwa", "description": "Pa ka ekri sou sèvè adistans soti nan òdinatè sa a. Kopye PanelBridge.lua nan dosye Lua sèvè a ak SFTP oswa jesyonè fichye founisè lame a." },

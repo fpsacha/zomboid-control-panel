@@ -167,6 +167,8 @@
     "liveVehicleCleanupNoPermissionDesc": "Los chunks y sus registros de vehículos se eliminaron. Quitar vehículos ya cargados del servidor en vivo requiere el permiso bridge.command, del cual este rol no dispone -- un administrador puede concederlo, o el vehículo obsoleto desaparecerá por sí solo la próxima vez que se recargue la zona.",
     "liveVehicleCleanupTooFragmentedTitle": "Limpieza de vehículos en vivo omitida",
     "liveVehicleCleanupTooFragmentedDesc": "Los chunks y sus registros de vehículos se eliminaron. Esta selección estaba demasiado dispersa para sincronizar vehículos en vivo -- el vehículo obsoleto desaparecerá por sí solo la próxima vez que se recargue la zona.",
+    "liveVehicleCleanupOtherSaveTitle": "Limpieza de vehículos en vivo omitida",
+    "liveVehicleCleanupOtherSaveDesc": "No se pudo confirmar que esta partida guardada sea la del servidor activo, así que no se quitó nada del servidor en ejecución. Los registros de vehículos de la partida seleccionada sí se limpiaron.",
     "pathSavedServerDesc": "Guardada en la configuración del servidor activo — el panel usará esta ruta la próxima vez.",
     "pathSavedPanelDesc": "Guardada en los ajustes del panel.",
     "pathSaveFailedTitle": "No se pudo guardar la ruta",

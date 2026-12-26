@@ -53,6 +53,7 @@
   "SPAWNPOINTS_OBJECT_REQUIRED": "Objeto de pontos de spawn obrigatório (indexado por profissão)",
   "SPAWNREGIONS_FILE_NOT_FOUND": "Arquivo de regiões de spawn não encontrado",
   "SPAWNREGIONS_ARRAY_REQUIRED": "Array de regiões de spawn obrigatório",
+  "SPAWNREGIONS_NEEDS_RAW_EDITOR": "Este arquivo de regiões de spawn tem entradas que o formulário não consegue mostrar, e salvar pelo formulário as apagaria. Use o modo Texto. Nada foi gravado.",
   "RAW_FILE_INVALID_TYPE": "Tipo de arquivo inválido",
   "FILE_NOT_FOUND": "Arquivo não encontrado",
   "RAW_CONTENT_STRING_REQUIRED": "String de conteúdo obrigatória",
@@ -693,5 +694,7 @@
   "LOGIN_CORS_BLOCKED": "A conexão foi bloqueada pela política de origem do navegador. Na primeira configuração atrás de um proxy reverso, defina CORS_ORIGINS com esta URL no ambiente do painel e reinicie-o. Caso contrário, abra o painel a partir de um endereço local ou da rede local; depois da configuração, gerencie as origens em Configurações > Acesso remoto.",
   "SETUP_FAILED": "Não foi possível criar a conta de administrador. Tente novamente.",
   "FOLDER_NETWORK_SHARE_REFUSED": "Esta pasta está em um compartilhamento de rede ou é um caminho de dispositivo do Windows. Escolha uma pasta neste computador ou mapeie antes o compartilhamento para uma letra de unidade.",
-  "PANEL_DATA_FOLDER_REFUSED": "A pasta de dados do painel não pode ser a pasta do programa, uma pasta dentro dela (exceto a própria pasta de dados), uma pasta que a contenha nem uma pasta que o painel entrega aos navegadores web. Escolha outra pasta."
+  "PANEL_DATA_FOLDER_REFUSED": "A pasta de dados do painel não pode ser a pasta do programa, uma pasta dentro dela (exceto a própria pasta de dados), uma pasta que a contenha nem uma pasta que o painel entrega aos navegadores web. Escolha outra pasta.",
+  "PANEL_PATHS_FIXED_IN_CONTAINER": "No Docker, os volumes do contêiner do painel definem onde ficam os dados e os logs. Uma pasta definida aqui seria perdida quando o contêiner fosse recriado, o que toda atualização do painel faz. Em vez disso, mapeie outra pasta do host para /app/data ou /app/logs.",
+  "PANEL_RESTART_NOT_SUPERVISED": "O painel está sendo executado a partir do código-fonte, então nada o iniciaria de novo depois de parar. Ele continua em execução. Para reiniciá-lo, pare-o e inicie-o de novo onde você o iniciou."
 }

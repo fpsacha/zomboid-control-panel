@@ -53,6 +53,7 @@
   "SPAWNPOINTS_OBJECT_REQUIRED": "需要出生点对象（以职业为键）",
   "SPAWNREGIONS_FILE_NOT_FOUND": "未找到出生区域文件",
   "SPAWNREGIONS_ARRAY_REQUIRED": "需要出生区域数组",
+  "SPAWNREGIONS_NEEDS_RAW_EDITOR": "此出生区域文件包含表单无法显示的条目，从表单保存会删除这些条目。请改用原始编辑器。未写入任何内容。",
   "RAW_FILE_INVALID_TYPE": "文件类型无效",
   "FILE_NOT_FOUND": "未找到文件",
   "RAW_CONTENT_STRING_REQUIRED": "需要内容字符串",
@@ -691,5 +692,7 @@
   "LOGIN_CORS_BLOCKED": "连接被浏览器的同源策略阻止。首次通过反向代理设置时，请在面板环境中将 CORS_ORIGINS 设为此 URL 并重启面板。否则请从本地或局域网地址打开面板；设置完成后，可在“设置 > 远程访问”中管理来源。",
   "SETUP_FAILED": "无法创建管理员账户。请重试。",
   "FOLDER_NETWORK_SHARE_REFUSED": "此文件夹位于网络共享上，或是 Windows 设备路径。请选择这台电脑上的文件夹，或先将该共享映射为驱动器号。",
-  "PANEL_DATA_FOLDER_REFUSED": "面板的数据文件夹不能是其程序文件夹、程序文件夹内的文件夹（其自身的数据文件夹除外）、包含程序文件夹的文件夹，也不能是面板向网页浏览器提供的文件夹。请选择其他文件夹。"
+  "PANEL_DATA_FOLDER_REFUSED": "面板的数据文件夹不能是其程序文件夹、程序文件夹内的文件夹（其自身的数据文件夹除外）、包含程序文件夹的文件夹，也不能是面板向网页浏览器提供的文件夹。请选择其他文件夹。",
+  "PANEL_PATHS_FIXED_IN_CONTAINER": "在 Docker 中，面板的数据和日志位置由其容器的卷决定。在此设置的文件夹会在重新创建容器时丢失，而每次面板更新都会重新创建容器。请改为将主机上的其他文件夹映射到 /app/data 或 /app/logs。",
+  "PANEL_RESTART_NOT_SUPERVISED": "面板是从源代码运行的，停止后不会自动重新启动。面板仍在运行。要重启面板，请在启动它的地方将其停止，然后重新启动。"
 }

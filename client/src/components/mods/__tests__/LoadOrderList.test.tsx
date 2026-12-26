@@ -38,9 +38,10 @@ interface HarnessProps {
   conflictsByGroup?: Map<string, GroupConflictSummary>
   onShowGroupConflicts?: (group: ModGroup, summary: GroupConflictSummary) => void
   onOrder?: (order: string[]) => void
+  modWorkshop?: ReadonlyMap<string, string>
 }
 
-function Harness({ initial, groups, canManage = true, filter = '', showGroups = true, conflictsByGroup, onShowGroupConflicts, onOrder }: HarnessProps) {
+function Harness({ initial, groups, canManage = true, filter = '', showGroups = true, conflictsByGroup, onShowGroupConflicts, onOrder, modWorkshop = new Map() }: HarnessProps) {
   const [order, setOrder] = useState(initial)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   return (
@@ -55,7 +56,7 @@ function Harness({ initial, groups, canManage = true, filter = '', showGroups = 
         locked={false}
         filter={filter}
         modNames={new Map()}
-        modWorkshop={new Map()}
+        modWorkshop={modWorkshop}
         notes={{}}
         groups={groups}
         membership={buildGroupMembership(groups)}
@@ -221,6 +222,26 @@ describe('LoadOrderList with a big list', () => {
     expect(headers().length).toBeGreaterThan(0)
     // A generous ceiling for a loaded test machine.
     expect(elapsed).toBeLessThan(1500)
+  })
+
+  // jsdom lays nothing out, so this checks the class that decides it: sr-only
+  // text is absolutely positioned, and a list that is not itself positioned
+  // does not clip it, so the whole page scrolled as far as the list is long.
+  it.each([3, 600])('keeps the hidden text of %i rows inside the list (#366)', (count) => {
+    render(<Harness initial={Array.from({ length: count }, (_, i) => `Mod${i}`)} groups={[]} />)
+    const scroller = document.querySelector('[data-load-order-scroll]')!
+    expect(scroller).toHaveClass('relative', 'overflow-y-auto')
+  })
+
+  it('links a mod to its Workshop page, when its item is known (#366)', () => {
+    render(<Harness initial={['Known', 'Local']} groups={[]} modWorkshop={new Map([['Known', '123456789']])} />)
+    const links = screen.getAllByRole('link')
+    expect(links).toHaveLength(1)
+    expect(links[0]).toHaveAttribute('href', expect.stringMatching(/[?&]id=123456789$/))
+    expect(links[0]).toHaveAttribute('target', '_blank')
+    expect(links[0].closest('[data-load-order-index]')).toHaveTextContent('Known')
+    // Dragging the link must not start a drag of its own in a draggable row.
+    expect(links[0]).toHaveAttribute('draggable', 'false')
   })
 
   it('still moves a mod in a 600-mod list', () => {

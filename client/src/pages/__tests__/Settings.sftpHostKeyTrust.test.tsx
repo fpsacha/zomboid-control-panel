@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import Settings from '../Settings'
+import { MASKED_SECRET } from '@/lib/maskedSecret'
 import { ApiError, configApi, panelUpdateApi, panelBridgeApi, serverApi, serversApi } from '@/lib/api'
 
 // #193 follow-up: "Trust new host key" used to forget the pin and let the
@@ -40,6 +41,7 @@ vi.mock('@/lib/api', async () => {
       getStatus: vi.fn(),
       trustSftpHostKey: vi.fn(),
       testSftp: vi.fn(),
+      configureSftp: vi.fn(),
     },
     serversApi: { ...actual.serversApi, getAll: vi.fn() },
   }
@@ -68,7 +70,7 @@ function primeMocks(hostKeyRefusals: unknown[]) {
       panelPort: 8080, httpsEnabled: false, httpsPort: 8443, corsAllowedOrigins: '',
       autoReconnect: false, autoStartServer: false,
       panelBridgeSftpHost: 'pz.example.net', panelBridgeSftpPort: '2222',
-      panelBridgeSftpUsername: 'pz', panelBridgeSftpPassword: '••••',
+      panelBridgeSftpUsername: 'pz', panelBridgeSftpPassword: MASKED_SECRET,
       panelBridgeSftpBridgePath: '', panelBridgeSftpPollIntervalSeconds: '5',
     },
   } as never)
@@ -182,6 +184,32 @@ describe('Settings.tsx: SFTP host-key refusal', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Trust new host key' }))
 
     await waitFor(() => expect(screen.queryByText(PRESENTED)).not.toBeInTheDocument())
+  })
+
+  it('a failed "Start SFTP bridge" keeps what was typed, and its reason outlives the next status poll', async () => {
+    primeMocks([])
+    // Running, so the Refresh button is there.
+    getBridgeStatus.mockResolvedValue({ isRunning: true, modConnected: false, bridgePath: null, connection: null, hostKeyRefusals: [] } as never)
+    vi.mocked(panelBridgeApi.configureSftp).mockRejectedValue(new ApiError('Login was refused', { status: 400 }))
+    const { container } = renderSettings()
+    fireEvent.click(await screen.findByRole('button', { name: /remote connection/i }))
+    const field = (id: string) => container.querySelector('#' + id) as HTMLInputElement
+    await waitFor(() => expect(field('sftp-password')).toHaveValue(MASKED_SECRET))
+
+    fireEvent.change(field('sftp-host'), { target: { value: 'new.example.net' } })
+    fireEvent.change(field('sftp-password'), { target: { value: MASKED_SECRET + 'new-pass' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Start SFTP bridge' }))
+
+    expect(await screen.findByText('Login was refused')).toBeInTheDocument()
+    expect(vi.mocked(panelBridgeApi.configureSftp).mock.calls[0][0]).toMatchObject({ host: 'new.example.net', password: 'new-pass' })
+    expect(field('sftp-host')).toHaveValue('new.example.net')
+    expect(field('sftp-password')).toHaveValue('new-pass')
+
+    getBridgeStatus.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: /^refresh/i }))
+    await waitFor(() => expect(getBridgeStatus).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.getByText('Login was refused')).toBeInTheDocument()
   })
 
   it('keeps Trust disabled without bridge.setup', async () => {

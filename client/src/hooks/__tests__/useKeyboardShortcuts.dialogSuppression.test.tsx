@@ -82,4 +82,23 @@ describe('keyboard shortcuts suppress while a modal dialog is open', () => {
     fireEvent.keyDown(window, { key: 'r' })
     expect(onTrigger).toHaveBeenCalledTimes(1)
   })
+
+  it.each(['combobox', 'listbox', 'menu'])('leaves the keys to a focused %s', (role) => {
+    const onTrigger = vi.fn()
+    const { getByTestId } = renderAt('/console', <><GlobalShortcutHarness /><PageShortcutHarness onTrigger={onTrigger} /></>)
+    const list = document.createElement('div')
+    list.setAttribute('role', role)
+    const entry = document.createElement('button')
+    list.appendChild(entry)
+    document.body.appendChild(list)
+    try {
+      entry.focus()
+      fireEvent.keyDown(entry, { key: '1' })
+      fireEvent.keyDown(entry, { key: 'r' })
+      expect(getByTestId('path').textContent).toBe('/console')
+      expect(onTrigger).not.toHaveBeenCalled()
+    } finally {
+      list.remove()
+    }
+  })
 })

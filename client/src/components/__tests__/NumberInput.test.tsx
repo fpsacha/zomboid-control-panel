@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { FocusEvent } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { NumberInput } from '../NumberInput'
@@ -130,7 +131,9 @@ describe('NumberInput', () => {
   // component's own focus bookkeeping.
   describe('onBlur/onWheel passthrough (Settings.tsx-style commit-on-blur sites)', () => {
     it('calls the caller-supplied onBlur with the real event after its own blur bookkeeping', () => {
-      const onBlur = vi.fn()
+      // Read during the event: afterwards the field shows the value in use.
+      const leftIn: string[] = []
+      const onBlur = vi.fn((e: FocusEvent<HTMLInputElement>) => { leftIn.push(e.target.value) })
       const { container } = render(<NumberInput value={10} onChange={vi.fn()} onBlur={onBlur} />)
       const input = container.querySelector('input')!
 
@@ -139,7 +142,7 @@ describe('NumberInput', () => {
       fireEvent.blur(input)
 
       expect(onBlur).toHaveBeenCalledTimes(1)
-      expect(onBlur.mock.calls[0][0].target.value).toBe('')
+      expect(leftIn).toEqual([''])
     })
 
     it('lets a caller with no submit-time refusal path clamp an emptied field back to a sane value on blur', () => {
@@ -173,5 +176,24 @@ describe('NumberInput', () => {
       fireEvent.wheel(container.querySelector('input')!)
       expect(onWheel).toHaveBeenCalledTimes(1)
     })
+  })
+
+  it('shows the clamped value in use once the field is left', () => {
+    render(<ControlledHarness initial={4} clamp={(n) => Math.min(64, Math.max(1, n))} />)
+    const input = screen.getByDisplayValue('4') as HTMLInputElement
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: '200' } })
+    expect(input.value).toBe('200')
+    fireEvent.blur(input)
+    expect(input.value).toBe('64')
+  })
+
+  it('shows the old value again after an emptied field whose caller ignores NaN', () => {
+    const { container } = render(<NumberInput value={5} onChange={vi.fn()} />)
+    const input = container.querySelector('input')!
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+    expect(input.value).toBe('5')
   })
 })

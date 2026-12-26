@@ -82,9 +82,14 @@ export function looksExecutable(name: string): boolean {
   return EXECUTABLE_EXT_RE.test(name) || EXECUTABLE_NAME_RE.test(name)
 }
 
-/** "<base> (copy)<ext>"-style parts for the duplicate dialog. */
+/**
+ * "<base> (copy)<ext>"-style parts for the duplicate dialog. A copy of an
+ * .ini ("servertest.ini.bak") keeps ".ini" in its extension: the server
+ * refuses a name that would no longer be masked.
+ */
 export function splitExtension(name: string): { base: string; ext: string } {
-  const dot = name.lastIndexOf('.')
+  const ini = name.toLowerCase().lastIndexOf('.ini.')
+  const dot = ini > 0 ? ini : name.lastIndexOf('.')
   if (dot <= 0) return { base: name, ext: '' }
   return { base: name.slice(0, dot), ext: name.slice(dot) }
 }

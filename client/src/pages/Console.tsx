@@ -339,6 +339,9 @@ export default function Console() {
   // permission check at all, so a role holding rcon.execute but not
   // server.configure saw it fully enabled and only found out with a 403.
   const canConfigureServer = can('server.configure')
+  // A lost connection locks the inputs until Recheck finds it again. A role
+  // that can't use Recheck keeps them: its next command is the test.
+  const rconLocked = rconConnected === false && canConfigureServer
   // GET /server/console-log and /console-log/stream (server/routes/server.js)
   // require server.world_events. A role without it used to poll them every 2s
   // anyway, collecting a 403 each time and, after three, a "stream
@@ -1118,7 +1121,7 @@ export default function Console() {
       } else {
         if (isRconDisconnectError(result.code)) {
           setRconConnected(false)
-          setRconFailureReason(null)
+          setRconFailureReason('dropped')
         }
         // Same fix as executeCommand above: translate through result.code
         // instead of showing its raw English prose unconditionally.
@@ -1132,7 +1135,7 @@ export default function Console() {
       const message = getUserErrorMessage(error, t('toasts.broadcastFailedFallback'))
       if (isRconDisconnectError(error instanceof ApiError ? error.code : undefined)) {
         setRconConnected(false)
-        setRconFailureReason(null)
+        setRconFailureReason('dropped')
       }
       toast({
         title: t('toasts.errorTitle'),
@@ -1502,7 +1505,7 @@ export default function Console() {
                           setCommand(qc.command)
                           inputRef.current?.focus()
                         }}
-                        disabled={!hasRconConfig || rconConnected === false || !canExecuteRcon}
+                        disabled={!hasRconConfig || rconLocked || !canExecuteRcon}
                       >
                         {qc.label}
                       </Button>
@@ -1527,7 +1530,7 @@ export default function Console() {
                         onKeyDown={handleKeyDown}
                         placeholder={t('rcon.placeholder')}
                         className="ps-16 font-mono"
-                        disabled={loading || !hasRconConfig || rconConnected === false || !canExecuteRcon}
+                        disabled={loading || !hasRconConfig || rconLocked || !canExecuteRcon}
                         maxLength={2000}
                         aria-label={t('rcon.inputAria')}
                       />
@@ -1535,12 +1538,12 @@ export default function Console() {
                     <DisabledReason reason={
                       !canExecuteRcon ? t('rcon.noPermission')
                         : serverChangedSinceLoad ? t('toasts.serverChangedSinceLoadDesc')
-                          : rconConnected === false ? t('rcon.disconnectedUseRecheck')
+                          : rconLocked ? t('rcon.disconnectedUseRecheck')
                             : null
                     }>
                       <Button
                         onClick={executeCommand}
-                        disabled={loading || !command.trim() || !hasRconConfig || rconConnected === false || !canExecuteRcon || serverChangedSinceLoad}
+                        disabled={loading || !command.trim() || !hasRconConfig || rconLocked || !canExecuteRcon || serverChangedSinceLoad}
                         aria-label={t('rcon.executeAria')}
                       >
                         {loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
@@ -1568,7 +1571,7 @@ export default function Console() {
                     variant="outline"
                     size="sm"
                     onClick={() => setAnnouncement(qb.message)}
-                    disabled={!hasRconConfig || rconConnected === false}
+                    disabled={!hasRconConfig || rconLocked}
                   >
                     {qb.label}
                   </Button>
@@ -1600,7 +1603,7 @@ export default function Console() {
                   aria-label={t('broadcast.messageAria')}
                   className="min-h-[80px]"
                   maxLength={500}
-                  disabled={sendingAnnouncement || !hasRconConfig || rconConnected === false}
+                  disabled={sendingAnnouncement || !hasRconConfig || rconLocked}
                 />
               </div>
 
@@ -1611,7 +1614,7 @@ export default function Console() {
                 <DisabledReason reason={!canExecuteRcon ? t('rcon.noPermission') : serverChangedSinceLoad ? t('toasts.serverChangedSinceLoadDesc') : null}>
                   <Button
                     onClick={sendAnnouncement}
-                    disabled={sendingAnnouncement || !announcement.trim() || !hasRconConfig || rconConnected === false || !canExecuteRcon || serverChangedSinceLoad}
+                    disabled={sendingAnnouncement || !announcement.trim() || !hasRconConfig || rconLocked || !canExecuteRcon || serverChangedSinceLoad}
                   >
                     {sendingAnnouncement ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
                     {t('broadcast.send')}

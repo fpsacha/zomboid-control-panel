@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConflictsPanel, type ConflictsFocus } from '../ConflictsPanel'
 import type { DepSearchState } from '@/lib/modsShared'
@@ -101,6 +101,19 @@ describe('ConflictsPanel focused on a mod group', () => {
     expect(screen.queryByText('Mods of Vehicles')).toBeNull()
     expect(screen.getAllByText('Mod Yankee').length).toBeGreaterThan(0)
     expect(screen.getByRole('radio', { name: /File conflicts/i })).toHaveTextContent('3')
+  })
+
+  it('"View" in a mod\'s details opens that pair and scrolls to it', async () => {
+    const scrolledTo: Element[] = []
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) { scrolledTo.push(this) })
+    render(<Harness initialFocus={{ label: 'Vehicles', modIds: ['Y'] }} />)
+    fireEvent.click(screen.getAllByText('Mod Yankee').map((el) => el.closest('button[data-state]')).find(Boolean)!)
+    fireEvent.click((await screen.findAllByRole('button', { name: /details/i }))[0])
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'View' }))
+
+    await waitFor(() => expect(scrolledTo).toHaveLength(1))
+    expect(scrolledTo[0]).toHaveTextContent('Mod Yankee')
+    expect(scrolledTo[0]).toHaveTextContent('Mod Zulu')
   })
 
   it('shows every pair without a focus', () => {

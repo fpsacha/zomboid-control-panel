@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils'
 import { GroupDot, GroupDots, NoteIndicator } from './GroupDots'
 import { KindChip } from './KindChip'
 import { LoadOrderMoveControls, type LoadOrderMoveSource } from './LoadOrderMoveControls'
+import { WorkshopLinkAction } from './ModRow'
 
 /** Above this many rows the list renders only what is on screen. */
 export const VIRTUALIZE_AT = 150
@@ -39,7 +40,7 @@ export interface LoadOrderListProps {
   /** The shared mod filter; rows not matching it are hidden and drag is off. */
   filter: string
   modNames: ReadonlyMap<string, string>
-  /** Mod ID to its Workshop item, for notes. */
+  /** Mod ID to its Workshop item, for notes and the Workshop link. */
   modWorkshop: ReadonlyMap<string, string>
   notes: Readonly<Record<string, ModNote>>
   groups: readonly ModGroup[]
@@ -440,6 +441,7 @@ export function LoadOrderList({
         marker={marker}
         groups={groupsOfMod}
         note={note}
+        workshopId={workshopId}
         onOpenNote={workshopId && onOpenNote ? () => onOpenNote(workshopId, displayName ?? modId) : undefined}
         insight={insightOf?.(modId)}
         moving={movingIds?.has(modId) ?? false}
@@ -461,7 +463,10 @@ export function LoadOrderList({
 
   return (
     <div>
-      <div ref={scrollRef} className="h-[calc(100vh-320px)] min-h-[240px] overflow-y-auto" data-load-order-scroll="">
+      {/* relative: the rows' sr-only text is absolutely positioned; without it
+          the list does not clip it and the whole page scrolls as far as the
+          list is long (#366). */}
+      <div ref={scrollRef} className="relative h-[calc(100vh-320px)] min-h-[240px] overflow-y-auto" data-load-order-scroll="">
         {/* onDrop: the drop event bubbles here from a row that is still
             mounted, so it ends a drag even when its dragend is lost;
             preventDefault also stops a file dropped on the list from
@@ -513,6 +518,7 @@ interface LoadOrderRowProps {
   marker: ModGroup | null
   groups: readonly ModGroup[]
   note: ModNote | undefined
+  workshopId: string | undefined
   onOpenNote?: () => void
   insight: ModInsight | undefined
   moving: boolean
@@ -540,6 +546,7 @@ const LoadOrderRow = memo(function LoadOrderRow({
   marker,
   groups,
   note,
+  workshopId,
   onOpenNote,
   insight,
   moving,
@@ -593,6 +600,8 @@ const LoadOrderRow = memo(function LoadOrderRow({
       <KindChip insight={insight} />
       <GroupDots groups={groups} />
       <NoteIndicator note={note} onOpen={onOpenNote} />
+      {/* Not at phone width, where it would push the row menu onto a line of its own. */}
+      {workshopId && <span className="hidden shrink-0 sm:inline-flex"><WorkshopLinkAction wsId={workshopId} label={label} /></span>}
       {onExplain && (
         <button
           type="button"

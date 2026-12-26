@@ -104,6 +104,7 @@ import { MountDiscoveryBanner, InaccessibleMountBanner } from '@/components/Moun
 import { DiscoverySetup } from '@/components/DiscoverySetup'
 import { DisabledReason } from '@/components/DisabledReason'
 import { changesLaunchTarget, launchIsOperatorDefined } from '@/lib/launchTarget'
+import { editMaskedSecret } from '@/lib/maskedSecret'
 import { HelpTip } from '@/components/HelpTip'
 import { platformTranslationKey, useRuntimeInfo } from '@/hooks/useRuntimeInfo'
 
@@ -151,7 +152,6 @@ interface DetectResult {
   serverConfigPath: string
   installPath: string
   validInstallPath: boolean
-  hasNoSteam: boolean
   detectedServers: DetectedServer[]
 }
 
@@ -380,6 +380,9 @@ export default function Servers() {
   // left untouched rather than reset to [], so this stays accurate across
   // background refetches too, not just the first mount.
   const [servers, setServers] = useState<ServerInstance[] | null>(null)
+  // Readable after a confirm dialog, when another server may be active.
+  const serversRef = useRef(servers)
+  serversRef.current = servers
   const [fetchError, setFetchError] = useState<string | null>(null)
   const serversConfirmedEmpty = servers !== null && servers.length === 0
   const [serverStatuses, setServerStatuses] = useState<Record<string, { running: boolean; pid: string | null; stateUnknown?: boolean; startedAt?: string | null }>>({})
@@ -584,16 +587,22 @@ export default function Servers() {
   const [updateCheckEverSucceeded, setUpdateCheckEverSucceeded] = useState(false)
   const [updateCheckLastError, setUpdateCheckLastError] = useState<string | null>(null)
   const [gameVersion, setGameVersion] = useState<string | null>(null)
+  // The branch installed in the folder the Update / Verify dialog is for:
+  // undefined while it is being read, null when it can't be.
+  const [steamInstalledBranch, setSteamInstalledBranch] = useState<string | null | undefined>(null)
+  const steamOperationRequestRef = useRef(0)
   // Steam branch list for the Update / Verify dialog (see the hook for when it refetches).
   const { availableBranches, loadingBranches } = useSteamBranches({
-    operation: steamOperation,
+    // Held back until the installed branch is known, so SteamCMD runs once.
+    operation: steamInstalledBranch === undefined ? null : steamOperation,
     setOperation: setSteamOperation,
     steamcmdPath,
     setSteamcmdPath,
-    // The update check reads the ACTIVE server's install only.
-    installedBranch: steamOperation?.server.isActive ? updateInfo?.installed?.branch : undefined,
+    installedBranch: steamInstalledBranch,
     t,
   })
+
+  const steamBranchesLoading = loadingBranches || steamInstalledBranch === undefined
 
   // Mount discovery — offers a one-click "connect this" profile when PZ
   // server files are found at a common bind-mount path and no profile
@@ -1011,6 +1020,11 @@ export default function Servers() {
       activeStatusRequestRef.current += 1
       setActiveStatus(null)
       setActiveStatusServerId(null)
+      // The game-update result was the previous server's; the panel checks the
+      // new one and pushes its own.
+      setUpdateInfo(null)
+      setUpdateCheckEverSucceeded(false)
+      setUpdateCheckLastError(null)
       fetchServers()
     }
 
@@ -1122,11 +1136,6 @@ export default function Servers() {
         })
       }
 
-      // Update useNoSteam based on detection
-      if (data.hasNoSteam) {
-        setNewServer(prev => ({ ...prev, useNoSteam: true }))
-      }
-
     } catch (error) {
       setDetectError(getUserErrorMessage(error, t('toasts.detectionFailed')))
     } finally {
@@ -1203,7 +1212,6 @@ export default function Servers() {
       serverConfigPath: config.serverConfigPath,
       installPath: effectiveInstallPath,
       validInstallPath: !!effectiveInstallPath,
-      hasNoSteam: false,
       detectedServers: [{
         serverName: config.serverName,
         iniFile: config.iniFile,
@@ -1385,6 +1393,7 @@ export default function Servers() {
       destructive: false,
     })
     if (!ok) return
+    const isActive = serversRef.current?.find((s) => s.id === server.id)?.isActive ?? server.isActive
     setServerActionPending(`stop-${server.id}`)
     try {
       // Same shape as handleInlineStart above: another local server stops
@@ -1392,10 +1401,10 @@ export default function Servers() {
       // handleResponse(), so this never sees result.success === false. A
       // remote server is stopped over RCON, which the panel holds for the
       // active server only.
-      if (!server.isActive && !server.isRemote) {
+      if (!isActive && !server.isRemote) {
         await serversApi.stop(server.id)
       } else {
-        if (!server.isActive) {
+        if (!isActive) {
           await serversApi.activate(server.id)
         }
         await serverApi.stop()
@@ -1459,7 +1468,7 @@ export default function Servers() {
       // lesson (disabled control != gate), and skips the file-delete step rather
       // than aborting the whole action: panel-record-only deletion is a
       // legitimately lower bar than servers.manage already grants.
-      if (deleteFiles && deleteServer.installPath && canServerWipe) {
+      if (deleteFiles && deleteServer.installPath && canServerWipe && !isCustomLauncherPath(deleteServer.installPath)) {
         try {
           // The dialog listed any other profile using this game folder.
           const result = await serversDetectApi.deleteFiles(deleteServer.installPath, {
@@ -1589,6 +1598,13 @@ export default function Servers() {
       // to the ini (Server Config writes UPnP= there directly).
       const editedFields = { ...editingServer }
       delete editedFields.useUpnp
+      // The config folder is not in this dialog and the server only takes one
+      // inside the data folder, so the old one would make it refuse a new data
+      // folder. Cleared, it follows the data folder (<data>/Server).
+      const storedServer = servers?.find((server) => server.id === editingServer.id)
+      if (!editingServer.isRemote && (editingServer.zomboidDataPath || '') !== (storedServer?.zomboidDataPath || '')) {
+        editedFields.serverConfigPath = ''
+      }
       const result = await serversApi.update(editingServer.id, editedFields)
       // warningDetails carries a code for the warnings that have one (the
       // RCON reconnect), so they read in this page's language.
@@ -1665,7 +1681,10 @@ export default function Servers() {
     setLifecyclePending(true)
     try {
       const result = await serversApi.activateLifecycleProvider(server.id, provider)
-      setEditingServer(result.server)
+      // Only the provider was saved: the dialog's other edits stay.
+      setEditingServer(prev => prev && prev.id === result.server.id
+        ? { ...prev, lifecycleProvider: result.server.lifecycleProvider }
+        : prev)
       await fetchServers()
       toast({
         title: t('editDialog.lifecycleActivatedTitle'),
@@ -1685,6 +1704,7 @@ export default function Servers() {
   // Start Steam update/verify operation
   const handleStartSteamOperation = async () => {
     if (!canServerInstall) return
+    if (steamOperation && !steamOperation.branch) return
     if (!steamOperation || !steamcmdPath.trim()) {
       toast({ title: t('toasts.error'), description: t('toasts.steamcmdPathRequired'), variant: 'destructive' })
       return
@@ -1776,22 +1796,28 @@ export default function Servers() {
 
   // Open steam operation dialog
   const openSteamOperation = async (server: ServerInstance, type: 'update' | 'verify') => {
-    // Prefer the branch that's actually installed on disk (from steamcmd appmanifest),
-    // then fall back to the server's stored branch, then to Steam's default 'public'.
-    // Steam's stable branch is named 'public'; map legacy 'stable' to it so it matches the fetched list.
-    // The update check only reads the ACTIVE server's install: for any other
-    // server it would preselect a branch that isn't that server's.
-    const normalize = (v: string | undefined | null) => (v || '').trim().toLowerCase()
-    const installed = server.isActive ? normalize(updateInfo?.installed?.branch) : ''
-    const stored = normalize(server.branch)
-    const pick = installed || stored
-    const initialBranch = !pick || pick === 'stable' ? 'public' : pick
-    setSteamOperation({ server, type, branch: initialBranch })
+    // Only the branch that is actually installed is preselected (from the
+    // install's appmanifest). The stored `branch` stays "stable" from the day
+    // the profile was made: starting from it, or from public, downgraded a
+    // beta install. Unknown means the operator picks one.
+    const requestId = ++steamOperationRequestRef.current
+    setSteamInstalledBranch(undefined)
+    setSteamOperation({ server, type, branch: '' })
     setSteamLogs([])
     setSteamRunning(false)
     setSteamStalled(false)
     setSteamCompleted(null)
     steamOperationInstallPathRef.current = null
+
+    void serversApi.getInstalledBranch(server.id)
+      .then(({ branch }) => branch, () => null)
+      .then((branch) => {
+        if (requestId !== steamOperationRequestRef.current) return
+        // The update check read the ACTIVE server's install, and only that one.
+        const installed = (branch || (server.isActive && updateInfo?.installed?.branch) || '').trim().toLowerCase()
+        setSteamInstalledBranch(installed || null)
+        if (installed) setSteamOperation(prev => prev && !prev.branch ? { ...prev, branch: installed } : prev)
+      })
 
     // Load steamcmd path from settings if not already set
     if (!steamcmdPath) {
@@ -3291,7 +3317,7 @@ export default function Servers() {
                     <Label>{t('editDialog.rconPasswordLabel')}</Label>
                     <PasswordInput
                       value={editingServer.rconPassword}
-                      onChange={value => setEditingServer({ ...editingServer, rconPassword: value })}
+                      onChange={value => setEditingServer({ ...editingServer, rconPassword: editMaskedSecret(editingServer.rconPassword, value) })}
                       label={t('editDialog.rconPasswordAria')}
                       disabled={!canServerConfigure}
                     />
@@ -3319,7 +3345,7 @@ export default function Servers() {
                     </Label>
                     <PasswordInput
                       value={editingServer.adminPassword || ''}
-                      onChange={value => setEditingServer({ ...editingServer, adminPassword: value })}
+                      onChange={value => setEditingServer({ ...editingServer, adminPassword: editMaskedSecret(editingServer.adminPassword, value) })}
                       placeholder={t('editDialog.adminPasswordPlaceholder')}
                       label={t('editDialog.adminPasswordAria')}
                     />
@@ -3599,7 +3625,9 @@ export default function Servers() {
               <div className="space-y-4">
                 <p>{t('deleteDialog.description', { name: deleteServer?.name })}</p>
 
-                {deleteServer?.installPath && (
+                {isCustomLauncherPath(deleteServer?.installPath) ? (
+                  <p className="text-sm text-muted-foreground">{t('deleteDialog.launcherFileNotDeletable')}</p>
+                ) : deleteServer?.installPath && (
                   <div className="flex items-start gap-3 p-3 rounded-lg border bg-muted/50">
                     {/* Gated on server.wipe independently of the base Delete
                         button (servers.manage) -- panel-record-only deletion
@@ -3735,45 +3763,48 @@ export default function Servers() {
                 disabled
                 className="font-mono text-sm bg-muted"
               />
-              <DisabledReason reason={!canServerWipe ? t('clearInstallDialog.noPermission') : null}>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  disabled={steamRunning || clearingInstall || !canServerWipe}
-                  onClick={() => {
-                    if (!canServerWipe) return
-                    setConfirmClearInstall(true)
-                  }}
-                >
-                  <Trash2 className="w-3.5 h-3.5 me-2" /> {t('steamDialog.clearFolderButton')}
-                </Button>
-              </DisabledReason>
-              <p className="text-xs text-muted-foreground">
-                {t('steamDialog.clearFolderHint')}
-              </p>
+              {isCustomLauncherPath(steamOperation?.server.installPath) ? (
+                <p className="text-xs text-muted-foreground">{t('deleteDialog.launcherFileNotDeletable')}</p>
+              ) : (
+                <>
+                  <DisabledReason reason={!canServerWipe ? t('clearInstallDialog.noPermission') : null}>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      disabled={steamRunning || clearingInstall || !canServerWipe}
+                      onClick={() => {
+                        if (!canServerWipe) return
+                        setConfirmClearInstall(true)
+                      }}
+                    >
+                      <Trash2 className="w-3.5 h-3.5 me-2" /> {t('steamDialog.clearFolderButton')}
+                    </Button>
+                  </DisabledReason>
+                  <p className="text-xs text-muted-foreground">
+                    {t('steamDialog.clearFolderHint')}
+                  </p>
+                </>
+              )}
             </div>
 
             <div className="space-y-2">
-              <Label>{t('steamDialog.branchLabel')} {loadingBranches && <Loader2 className="inline-block w-3 h-3 ms-1 animate-spin" />}</Label>
+              <Label>{t('steamDialog.branchLabel')} {steamBranchesLoading && <Loader2 className="inline-block w-3 h-3 ms-1 animate-spin" />}</Label>
               <Select
-                value={steamOperation?.branch || 'public'}
+                value={steamOperation?.branch || ''}
                 onValueChange={(value) => steamOperation && setSteamOperation({ ...steamOperation, branch: value })}
-                disabled={steamRunning || loadingBranches}
+                disabled={steamRunning || steamBranchesLoading}
               >
                 <SelectTrigger className="w-full text-foreground">
                   {(() => {
                     const current = availableBranches.find(b => b.name === steamOperation?.branch)
-                    if (loadingBranches) return <span className="text-muted-foreground">{t('steamDialog.loadingBranches')}</span>
+                    if (steamBranchesLoading) return <span className="text-muted-foreground">{t('steamDialog.loadingBranches')}</span>
                     if (!current) return <span className="text-muted-foreground">{t('steamDialog.selectBranch')}</span>
                     return (
                       <span className="flex items-center gap-2">
                         <span className="capitalize">{current.name === 'public' ? t('steamDialog.publicStable') : current.name}</span>
                         {(() => {
-                          const sb = (steamOperation?.server.branch || '').trim().toLowerCase()
-                          const ib = (updateInfo?.installed?.branch || '').trim().toLowerCase()
-                          const isCurrent = current.name === ib || current.name === sb
-                          return isCurrent ? (
+                          return current.name === steamInstalledBranch ? (
                             <span className="rounded-full border border-border/60 bg-muted/40 px-1.5 py-px text-[10px] font-medium text-muted-foreground">{t('steamDialog.currentBadge')}</span>
                           ) : null
                         })()}
@@ -3792,6 +3823,9 @@ export default function Servers() {
                   ))}
                 </SelectContent>
               </Select>
+              {steamInstalledBranch === null && (
+                <p className="text-xs text-warning">{t('steamDialog.branchUnknown')}</p>
+              )}
               <p className="text-xs text-muted-foreground">
                 {(() => {
                   const selected = availableBranches.find(b => b.name === steamOperation?.branch)
@@ -3834,7 +3868,7 @@ export default function Servers() {
               <DisabledReason reason={!canServerInstall ? t('steamDialog.noPermission') : null}>
                 <Button
                   onClick={handleStartSteamOperation}
-                  disabled={steamRunning || !steamcmdPath.trim() || !canServerInstall}
+                  disabled={steamRunning || !steamOperation?.branch || !steamcmdPath.trim() || !canServerInstall}
                 >
                   {steamRunning ? (
                     <><Loader2 className="w-4 h-4 me-2 animate-spin" /> {t('steamDialog.running')}</>

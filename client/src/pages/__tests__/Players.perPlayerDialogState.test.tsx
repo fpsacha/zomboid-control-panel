@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmProvider } from '@/contexts/ConfirmContext'
+import { UnsavedChangesProvider } from '@/contexts/UnsavedChangesContext'
 import Players from '../Players'
 import { playersApi, panelBridgeApi, configApi } from '@/lib/api'
 import en from '../../locales/en/players.json'
@@ -144,7 +145,9 @@ async function renderWithTwoPlayers() {
     <MemoryRouter>
       <TooltipProvider>
         <ConfirmProvider>
-          <Players />
+          <UnsavedChangesProvider>
+            <Players />
+          </UnsavedChangesProvider>
         </ConfirmProvider>
       </TooltipProvider>
     </MemoryRouter>,
@@ -178,6 +181,10 @@ async function openMenuDialog(triggerName: string, item: string | RegExp) {
   return screen.findByRole('dialog')
 }
 const openTeleport = () => openMenuDialog('More player actions', 'Teleport…')
+const openBan = () => {
+  fireEvent.click(screen.getByRole('button', { name: /^Ban$/ }))
+  return screen.findByRole('dialog')
+}
 const openVoiceBan = () => openMenuDialog('More actions', /^Voice ban…/)
 
 async function openDialog(label: string) {
@@ -256,5 +263,63 @@ describe('Players.tsx: the voice-ban dialog does not carry a typed name over to 
     await selectPlayer('Bob')
     const second = await openVoiceBan()
     expect(within(second).getByPlaceholderText(en.voiceBanDialog.usernamePlaceholder)).toHaveValue('Bob')
+  })
+})
+
+describe('Players.tsx: kick and ban details stay with the player they were typed for', () => {
+  it('opens the ban dialog for Bob without the reason and the IP tick entered for Alice', async () => {
+    await renderWithTwoPlayers()
+    await selectPlayer('Alice')
+    const first = await openBan()
+    fireEvent.change(within(first).getByRole('textbox'), { target: { value: 'griefing' } })
+    fireEvent.click(within(first).getByRole('checkbox'))
+    expect(within(first).getByRole('checkbox')).toBeChecked()
+    await cancelDialog()
+
+    await selectPlayer('Bob')
+    const second = await openBan()
+    expect(within(second).getByRole('textbox')).toHaveValue('')
+    expect(within(second).getByRole('checkbox')).not.toBeChecked()
+  })
+})
+
+describe('Players.tsx: a prefilled name can be replaced', () => {
+  it.each([
+    ['teleport', openTeleport, en.teleportDialog.submit],
+    ['voice ban', openVoiceBan, en.voiceBanDialog.muteButton],
+  ] as const)('%s: clearing the name leaves it empty and disables the button', async (_label, open, submit) => {
+    await renderWithTwoPlayers()
+    await selectPlayer('Bob')
+    const dialog = await open()
+    const field = within(dialog).getByDisplayValue('Bob')
+    if (submit === en.teleportDialog.submit) {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Ekron' }))
+      expect(within(dialog).getByLabelText(en.teleportDialog.xLabel)).toHaveValue(550)
+    }
+    expect(within(dialog).getByRole('button', { name: submit })).not.toBeDisabled()
+    fireEvent.change(field, { target: { value: '' } })
+    expect(field).toHaveValue('')
+    expect(within(dialog).getByRole('button', { name: submit })).toBeDisabled()
+  })
+})
+
+describe('Players.tsx: an unsaved note', () => {
+  it('asks before another player is selected, and stays when the answer is no', async () => {
+    await renderWithTwoPlayers()
+    await selectPlayer('Alice')
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /notes/i }), { button: 0 })
+    const note = await screen.findByPlaceholderText(en.notes.notePlaceholder)
+    fireEvent.change(note, { target: { value: 'watch this one' } })
+
+    fireEvent.click(screen.getAllByText('Bob')[0])
+    const ask = await screen.findByRole('alertdialog', { name: /leave without saving/i })
+    fireEvent.click(within(ask).getByRole('button', { name: /keep editing/i }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('heading', { name: 'Alice' })).toBeInTheDocument()
+    expect(screen.getByPlaceholderText(en.notes.notePlaceholder)).toHaveValue('watch this one')
+
+    fireEvent.click(screen.getAllByText('Bob')[0])
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /discard/i }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Bob' })).toBeInTheDocument())
   })
 })

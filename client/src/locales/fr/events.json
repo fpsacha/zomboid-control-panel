@@ -335,8 +335,6 @@
     "y": "y",
     "z": "z",
     "zTip": "L'étage du bâtiment, pas une hauteur — 0 est le rez-de-chaussée, les valeurs plus élevées sont des étages supérieurs.",
-    "teleportSelf": "se téléporter",
-    "teleportSelfTitle": "Vous téléporter vous-même (l'admin doit être en jeu)",
     "teleportTarget": "téléporter {{target}}",
     "targetFallback": "cible",
     "teleportPlayerTitle": "Téléporter le joueur sélectionné vers ces coordonnées",

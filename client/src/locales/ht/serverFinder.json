@@ -73,6 +73,7 @@
     "noServersDescUnreachable": "Panèl la pa t' kapab jwenn lis sèvè yo ditou. Tcheke pwòp koneksyon rezo panèl la, epi eseye aktyalize ankò.",
     "noServersDescNoneResponded": "Yon lis sèvè te retounen, men okenn nan sèvè sa yo pa t' reponn nan tan. Sa a nòmal sou yon eskanè ki gen anpil chaj — eseye aktyalize ankò.",
     "noServersDescGenuinelyEmpty": "Lis sèvè a te reponn e li vrèman vid kounye a. Eseye aktyalize nan yon ti moman.",
+    "noServersDescSteamFailed": "Steam pa voye lis sèvè a ({{detail}}). Verifye kle API Steam ou nan Paramèt yo ak koneksyon rezo panèl la, epi eseye aktyalize ankò.",
     "noApiKeyTitle": "Kle API Steam manke",
     "noApiKeyDesc": "Ajoute kle API Steam ou nan Paramèt pou chaje lis sèvè piblik Project Zomboid la.",
     "noMatchTitle": "Pa gen sèvè ki koresponn ak filtè ou yo",

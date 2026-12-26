@@ -53,6 +53,7 @@
   "SPAWNPOINTS_OBJECT_REQUIRED": "需要出生點物件（以職業為鍵）",
   "SPAWNREGIONS_FILE_NOT_FOUND": "未找到出生區域檔案",
   "SPAWNREGIONS_ARRAY_REQUIRED": "需要出生區域陣列",
+  "SPAWNREGIONS_NEEDS_RAW_EDITOR": "此出生區域檔案包含表單無法顯示的項目，從表單儲存會刪除這些項目。請改用原始編輯器。未寫入任何內容。",
   "RAW_FILE_INVALID_TYPE": "檔案型別無效",
   "FILE_NOT_FOUND": "未找到檔案",
   "RAW_CONTENT_STRING_REQUIRED": "需要內容字串",
@@ -691,5 +692,7 @@
   "LOGIN_CORS_BLOCKED": "連線被瀏覽器的來源原則封鎖。首次透過反向代理設定時，請在面板環境中將 CORS_ORIGINS 設為此 URL 並重新啟動面板。否則請從本機或區域網路位址開啟面板；設定完成後，可在「設定 > 允許連線來源」中管理來源。",
   "SETUP_FAILED": "無法建立管理員帳號。請重試。",
   "FOLDER_NETWORK_SHARE_REFUSED": "此資料夾位於網路共用上，或是 Windows 裝置路徑。請選擇這台電腦上的資料夾，或先將該共用對應為磁碟機代號。",
-  "PANEL_DATA_FOLDER_REFUSED": "面板的資料資料夾不能是其程式資料夾、程式資料夾內的資料夾（其本身的資料資料夾除外）、包含程式資料夾的資料夾，也不能是面板提供給網頁瀏覽器的資料夾。請選擇其他資料夾。"
+  "PANEL_DATA_FOLDER_REFUSED": "面板的資料資料夾不能是其程式資料夾、程式資料夾內的資料夾（其本身的資料資料夾除外）、包含程式資料夾的資料夾，也不能是面板提供給網頁瀏覽器的資料夾。請選擇其他資料夾。",
+  "PANEL_PATHS_FIXED_IN_CONTAINER": "在 Docker 中，面板的資料和記錄位置由其容器的磁碟區決定。在此設定的資料夾會在重新建立容器時遺失，而每次面板更新都會重新建立容器。請改為將主機上的其他資料夾對應到 /app/data 或 /app/logs。",
+  "PANEL_RESTART_NOT_SUPERVISED": "面板是從原始碼執行的，停止後不會自動重新啟動。面板仍在執行。若要重新啟動面板，請在啟動它的地方將其停止，然後再次啟動。"
 }

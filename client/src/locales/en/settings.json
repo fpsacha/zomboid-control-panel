@@ -865,6 +865,7 @@
     "updateApplied": { "title": "Update Applied", "withVersion": "Panel successfully updated to v{{version}}.", "noVersion": "Panel update applied successfully." },
     "updateApplyFailed": { "title": "Update Failed to Apply", "withVersion": "Panel is still running the previous version. The v{{version}} update did not install.", "noVersion": "The downloaded update did not install. Review the helper log for details." },
     "rconConnected": { "title": "RCON Connected", "description": "The panel connected to your server over RCON." },
+    "rconNoAnswer": { "title": "RCON connected, but commands fail", "description": "The panel logged in to RCON, but the server did not answer a test command. If it is still starting, try again once it is up." },
     "rconFailed": { "title": "RCON Connection Failed", "fallback": "The panel could not connect to RCON. Verify host, port, password, and firewall rules." },
     "selectServer": { "title": "Select a Server", "description": "Choose the server where you want to install PanelBridge.lua." },
     "manualInstallRequired": { "title": "Manual install required", "description": "Remote servers cannot be written from this computer. Copy PanelBridge.lua to the server's Lua folder using SFTP or the hosting provider's file manager." },

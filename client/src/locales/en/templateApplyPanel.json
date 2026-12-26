@@ -1,5 +1,8 @@
 {
   "appliedTitle": "Template Applied",
+  "partlyAppliedTitle": "Template partly applied",
+  "notAppliedTitle": "Template not applied",
+  "sandboxNotApplied": "Sandbox settings were not applied: {{reason}}",
   "iniKeysUpdated_one": "{{count}} INI key updated. ",
   "iniKeysUpdated_other": "{{count}} INI keys updated. ",
   "sandboxSettingsUpdated_one": "{{count}} sandbox setting updated. ",

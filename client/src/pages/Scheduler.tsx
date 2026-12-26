@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
+import { useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import {
@@ -72,6 +72,7 @@ import { HelpTip } from '@/components/HelpTip'
 import { BackupRestartOverlapNotice } from '@/components/BackupRestartOverlapNotice'
 import { scheduledAttemptMessage, scheduledBackupHealth } from '@/lib/scheduledBackupHealth'
 import { useAuth } from '@/contexts/AuthContext'
+import { SocketContext } from '@/contexts/SocketContext'
 import { cn } from '@/lib/utils'
 import { TimezonePicker } from '@/components/scheduler/TimezonePicker'
 import { TaskDialog } from '@/components/scheduler/TaskDialog'
@@ -230,19 +231,24 @@ export default function Scheduler() {
     fetchData()
   }, [fetchData])
 
+  // Everything here is about the active server. A restart asked about the
+  // previous one must not run on the new one, so its dialog closes.
+  const socket = useContext(SocketContext)
+  const [shortRestartOpen, setShortRestartOpen] = useState(false)
+  useEffect(() => {
+    if (!socket) return
+    const onActiveServerChanged = () => {
+      setShortRestartOpen(false)
+      void fetchData()
+    }
+    socket.on('activeServerChanged', onActiveServerChanged)
+    return () => { socket.off('activeServerChanged', onActiveServerChanged) }
+  }, [socket, fetchData])
+
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30_000)
     return () => clearInterval(id)
   }, [])
-
-  // Seeds the timezone picker's input from the operator's saved choice --
-  // only while untouched, so an explicit refetch after an unrelated action
-  // (creating a task, etc.) can't clobber an edit still in progress.
-  useEffect(() => {
-    if (timezoneInput === '' && status?.configuredTimezone) {
-      setTimezoneInput(status.configuredTimezone)
-    }
-  }, [status?.configuredTimezone, timezoneInput])
 
   useEffect(() => {
     if (!restartWarningDirtyRef.current && status?.restartWarning) {
@@ -561,6 +567,8 @@ export default function Scheduler() {
   const saveSettings = async () => {
     if (timezoneDirty) await handleSaveTimezone()
     if (restartWarningDirty) await handleSaveRestartWarning()
+    // Every task's next run follows the time zone.
+    if (timezoneDirty) void fetchData()
   }
   const discardSettings = () => {
     setTimezoneInput(status?.configuredTimezone ?? '')
@@ -1105,7 +1113,7 @@ export default function Scheduler() {
                 <div className="space-y-2">
                   <DisabledReason reason={!canRestartNow ? t('manualRestart.noPermission') : null}>
                     {Number.isFinite(restartCountdown) && restartCountdown < 5 ? (
-                      <AlertDialog>
+                      <AlertDialog open={shortRestartOpen} onOpenChange={setShortRestartOpen}>
                         <AlertDialogTrigger asChild>
                           <Button variant="warning" disabled={restartBlocked}>
                             <RotateCcw aria-hidden="true" />

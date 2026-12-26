@@ -116,7 +116,9 @@ const EVENT_TEMPLATE_MAX_LENGTH = 500;
 // The notifications that post player data (server/routes/discord.js
 // PLAYER_EVENT_KEYS): players.view only.
 const PLAYER_EVENT_KEYS = ["playerJoin", "playerLeave", "playerDeath"];
-type FlashMessage = { type: "success" | "warning" | "error"; text: string };
+// fromLoad: a failed read, so the next good read of the same part clears it.
+type FlashMessage = { type: "success" | "warning" | "error"; text: string; fromLoad?: true };
+const clearLoadError = (message: FlashMessage | null) => (message?.fromLoad ? null : message);
 
 // Small helper to copy text to clipboard
 function CopyButton({ text, label }: { text: string; label?: string }) {
@@ -427,10 +429,18 @@ export default function Discord() {
 
   const [setupStep, setSetupStep] = useState(0);
 
+  // Read through a ref: `t` changes with the language, and as a dependency of
+  // loadData it re-read every form and dropped unsaved edits.
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
+
   // `parts` says which forms take the server's values: after a save, only
   // the forms that saved are reset, so a failed save keeps what was typed
   // in it. Status always refreshes.
   const loadData = useCallback(async (parts: LoadParts = LOAD_ALL) => {
+    const t = tRef.current;
     try {
       setLoading(true);
       let configFailed = false;
@@ -465,17 +475,15 @@ export default function Discord() {
         setCommandPermissions(permsData.permissions || {});
         setSavedCommandPermissions(permsData.permissions || {});
       }
-      if (eventsFailed && parts.events) {
-        setEventsMessage({
-          type: "error",
-          text: t("toasts.eventsReadFailedInline"),
-        });
+      if (parts.events) {
+        setEventsMessage(eventsFailed
+          ? { type: "error", text: t("toasts.eventsReadFailedInline"), fromLoad: true }
+          : clearLoadError);
       }
-      if (permsFailed && parts.permissions) {
-        setPermissionsMessage({
-          type: "error",
-          text: t("toasts.permissionsReadFailedInline"),
-        });
+      if (parts.permissions) {
+        setPermissionsMessage(permsFailed
+          ? { type: "error", text: t("toasts.permissionsReadFailedInline"), fromLoad: true }
+          : clearLoadError);
       }
 
       // Keep the last known config on a failed read. Clearing it made a fully
@@ -488,9 +496,11 @@ export default function Discord() {
         setConfigMessage({
           type: "error",
           text: t("toasts.configReadFailedInline"),
+          fromLoad: true,
         });
         return;
       }
+      setConfigMessage(clearLoadError);
 
       setConfig(configData);
 
@@ -502,12 +512,13 @@ export default function Discord() {
       setConfigMessage({
         type: "error",
         text: t("toasts.configLoadFailedInline"),
+        fromLoad: true,
       });
     } finally {
       setLoading(false);
       setLoadedOnce(true);
     }
-  }, [t, applyConfigToForm]);
+  }, [applyConfigToForm]);
 
   useEffect(() => {
     loadData();
@@ -767,11 +778,12 @@ export default function Discord() {
     }
   };
 
-  // The setup wizard's Save draft / Save & Start: save, then reload all.
+  // The setup wizard's Save draft / Save & Start: save, then reload. The guide
+  // can be opened over the dashboard, so its unsaved events and permissions stay.
   const handleSaveConfig = async (andStart = false) => {
     if (await saveConfig(andStart)) {
       setGuideOpen(false);
-      await loadData();
+      await loadData({ config: true, events: !eventsDirty, permissions: !permissionsDirty });
     }
   };
 
@@ -1618,7 +1630,9 @@ export default function Discord() {
                       <p className="break-all font-mono text-sm">
                         {token
                           ? "••••••••" + token.slice(-4)
-                          : t("wizard.step5.botTokenNotSet")}
+                          : config?.hasToken
+                            ? t("management.configuration.configuredBadge")
+                            : t("wizard.step5.botTokenNotSet")}
                       </p>
                     </div>
                     <div className="space-y-1 rounded-lg border border-border/60 bg-muted/30 p-3">

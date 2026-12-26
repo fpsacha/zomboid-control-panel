@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { Socket } from 'socket.io-client'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import Scheduler from '../Scheduler'
+import { SocketContext } from '@/contexts/SocketContext'
 import { schedulerApi, serverApi, serversApi } from '@/lib/api'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
@@ -71,12 +73,14 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-function renderScheduler() {
+function renderScheduler(socket: Socket | null = null) {
   return render(
     <MemoryRouter>
-      <TooltipProvider>
-        <Scheduler />
-      </TooltipProvider>
+      <SocketContext.Provider value={socket}>
+        <TooltipProvider>
+          <Scheduler />
+        </TooltipProvider>
+      </SocketContext.Provider>
     </MemoryRouter>,
   )
 }
@@ -146,5 +150,30 @@ describe('Scheduler.tsx: the custom restart-warning time reports the real, possi
         expect.objectContaining({ variant: 'success', description: expect.stringContaining('20') }),
       ),
     )
+  })
+})
+
+describe('Scheduler.tsx: a server switch', () => {
+  it('closes the short restart dialog and reads the new server', async () => {
+    mockCan = () => true
+    await setUpRunningServer()
+    let onChanged: (() => void) | undefined
+    const socket = {
+      on: (event: string, handler: () => void) => { if (event === 'activeServerChanged') onChanged = handler },
+      off: () => {},
+    } as unknown as Socket
+    renderScheduler(socket)
+    fireEvent.click(await screen.findByRole('radio', { name: 'Custom' }))
+    fireEvent.change(await screen.findByRole('spinbutton'), { target: { value: '2' } })
+    const button = await screen.findByRole('button', { name: 'Restart in 2m' })
+    await waitFor(() => expect(button).not.toBeDisabled())
+    fireEvent.click(button)
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+
+    serversGetAll.mockClear()
+    await act(async () => { onChanged?.() })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(serversGetAll).toHaveBeenCalled()
+    expect(restartNow).not.toHaveBeenCalled()
   })
 })

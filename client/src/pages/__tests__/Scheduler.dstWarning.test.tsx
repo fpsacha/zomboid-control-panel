@@ -37,6 +37,8 @@ vi.mock('@/lib/api', async () => {
       getStatus: vi.fn(),
       getHistory: vi.fn(),
       createTask: vi.fn(),
+      updateTask: vi.fn(),
+      validateCron: vi.fn(async () => ({ valid: true })),
     },
     serversApi: { ...actual.serversApi, getAll: vi.fn() },
     serverApi: { ...actual.serverApi, getStatus: vi.fn() },
@@ -53,6 +55,7 @@ const getCronPresets = vi.mocked(schedulerApi.getCronPresets)
 const getStatus = vi.mocked(schedulerApi.getStatus)
 const getHistory = vi.mocked(schedulerApi.getHistory)
 const createTask = vi.mocked(schedulerApi.createTask)
+const updateTask = vi.mocked(schedulerApi.updateTask)
 const serversGetAll = vi.mocked(serversApi.getAll)
 const serverGetStatus = vi.mocked(serverApi.getStatus)
 
@@ -149,5 +152,34 @@ describe('Scheduler.tsx: dstWarning from a task save (scheduler-time-audit)', ()
     fireEvent.click(await screen.findByRole('button', { name: 'New task' }))
     const reopened = await screen.findByRole('dialog')
     expect(within(reopened).queryByText(DST_WARNING_TEXT)).not.toBeInTheDocument()
+  })
+
+  it('saving again from the dialog the warning kept open changes the task instead of creating a second one', async () => {
+    await baseMocks()
+    createTask.mockResolvedValue({ success: true, task: { id: 7 }, dstWarning: DST_WARNING_TEXT })
+    updateTask.mockResolvedValue({ success: true, task: { id: 7 }, dstWarning: null })
+
+    renderScheduler()
+    const dialog = await fillMinimalTaskAndSave()
+    await within(dialog).findByText(DST_WARNING_TEXT)
+
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Save Changes' }))
+    await waitFor(() => expect(updateTask).toHaveBeenCalledTimes(1))
+    expect(updateTask.mock.calls[0].slice(0, 2)).toEqual([7, 'Nightly job'])
+    expect(updateTask.mock.calls[0][4]).toBe(true)
+    expect(createTask).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('a double click on "Create Task" creates one task', async () => {
+    await baseMocks()
+    createTask.mockResolvedValue({ success: true, task: { id: 8 }, dstWarning: null })
+
+    renderScheduler()
+    const dialog = await fillMinimalTaskAndSave()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create Task' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(createTask).toHaveBeenCalledTimes(1)
   })
 })

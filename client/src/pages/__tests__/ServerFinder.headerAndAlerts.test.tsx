@@ -83,6 +83,16 @@ describe('ServerFinder header and alerts', () => {
     expect(within(alert).getByRole('link', { name: en.apiKeyWarning.action })).toHaveAttribute('href', '/settings?tab=mods')
     expect(screen.queryByText(en.error.title)).not.toBeInTheDocument()
   })
+
+  it('says Steam refused the request instead of calling the list empty', async () => {
+    vi.mocked(fetch).mockResolvedValue(listResponse({
+      servers: [], count: 0, emptyReason: 'master-unreachable', steamApiFailure: 'HTTP 403',
+    }))
+    renderServerFinder()
+    expect(
+      await screen.findByText(en.emptyState.noServersDescSteamFailed.replace('{{detail}}', 'HTTP 403')),
+    ).toBeInTheDocument()
+  })
 })
 
 // Bug pass before the UX release: the redesign's sort buttons dropped the old

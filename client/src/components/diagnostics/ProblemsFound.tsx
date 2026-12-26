@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { AlertCircle, CheckCircle, ChevronDown, ChevronRight, ListChecks, Loader2, RefreshCw, Sparkles } from 'lucide-react'
 import { debugApi, modsApi, serverApi, serversApi, type ServerProblem, type ServerProblemsResult } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { useConfirm } from '@/contexts/ConfirmContext'
+import { SocketContext } from '@/contexts/SocketContext'
+import { useRequestGuard } from '@/hooks/useRequestGuard'
 import { useToast } from '@/components/ui/use-toast'
 import { ToastAction } from '@/components/ui/toast'
 import { SectionCard } from '@/components/ui/section-card'
@@ -15,6 +17,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { getUserErrorMessage } from '@/lib/errorMessage'
 import { reportClientWarning } from '@/lib/client-errors'
 import { useDateFormat } from '@/lib/dateFormat'
+import { isStatusEventForServer } from '@/lib/serverStatus'
 import { useHealthText } from '@/components/mods/healthText'
 import { FixAllDialog } from './FixAllDialog'
 import {
@@ -55,34 +58,75 @@ export function ProblemsFound() {
   const [fixed, setFixed] = useState<Set<string>>(new Set())
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [preparing, setPreparing] = useState(false)
-  const [preview, setPreview] = useState<FixAllPreview | null>(null)
+  const [preview, setPreview] = useState<{ plan: FixAllPreview; epoch: number } | null>(null)
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
     return () => { alive.current = false }
   }, [])
+  // Goes up when another server becomes active. The mod and restart routes
+  // act on whichever server is active, so a fix chosen for the previous one
+  // must stop there.
+  const serverEpoch = useRef(0)
+  // The server went down and came back since the fixes were marked: its next
+  // scan reads a new log, where a finding is a problem that is still there.
+  const restart = useRef<'none' | 'stopped' | 'restarted'>('none')
+  const scanGuard = useRequestGuard()
 
   const scan = useCallback(async (manual: boolean) => {
+    const requestId = scanGuard.next()
+    const newLog = restart.current === 'restarted'
     setScanning(true)
     try {
       const next = await debugApi.getProblems()
-      if (!alive.current) return
+      if (!alive.current || scanGuard.isStale(requestId)) return
       setData(next && Array.isArray(next.findings) ? next : null)
+      if (newLog) {
+        setFixed(new Set())
+        restart.current = 'none'
+      }
       setError(null)
       if (manual) {
         const n = Array.isArray(next?.findings) ? next.findings.length : 0
         toast({ title: t('scanDone'), description: n > 0 ? t('scanDoneCount', { n }) : t('empty.title') })
       }
     } catch (err) {
-      if (!alive.current) return
+      if (!alive.current || scanGuard.isStale(requestId)) return
       reportClientWarning('Problems found: the scan failed.', err)
       setError(getUserErrorMessage(err, t('scanFailedFallback')))
     } finally {
-      if (alive.current) setScanning(false)
+      if (alive.current && !scanGuard.isStale(requestId)) setScanning(false)
     }
-  }, [t, toast])
+  }, [scanGuard, t, toast])
 
   useEffect(() => { void scan(false) }, [scan])
+
+  const socket = useContext(SocketContext)
+  const scannedServerId = data?.server?.id ?? null
+  useEffect(() => {
+    if (!socket) return
+    const onActiveServerChanged = () => {
+      serverEpoch.current += 1
+      restart.current = 'none'
+      setData(null)
+      setFixed(new Set())
+      setExpanded(new Set())
+      setPreview(null)
+      setError(null)
+      void scan(false)
+    }
+    const onStatus = (status: { running?: boolean; serverId?: string | number | null }) => {
+      if (!isStatusEventForServer(status, scannedServerId)) return
+      if (status.running === false) restart.current = 'stopped'
+      else if (status.running === true && restart.current === 'stopped') restart.current = 'restarted'
+    }
+    socket.on('activeServerChanged', onActiveServerChanged)
+    socket.on('server:status', onStatus)
+    return () => {
+      socket.off('activeServerChanged', onActiveServerChanged)
+      socket.off('server:status', onStatus)
+    }
+  }, [socket, scan, scannedServerId])
 
   const findings = useMemo(() => data?.findings ?? [], [data])
   const open = useMemo(() => findings.filter((f) => !fixed.has(f.id)), [findings, fixed])
@@ -93,8 +137,12 @@ export function ProblemsFound() {
     if (ids.length === 0) return
     setFixed((prev) => new Set([...prev, ...ids]))
   }, [])
+  const unmarkFixed = useCallback((ids: string[]) => {
+    setFixed((prev) => new Set([...prev].filter((id) => !ids.includes(id))))
+  }, [])
 
   const offerUndo = useCallback((title: string, description: string, undo: FixAllUndo, findingId: string) => {
+    const epoch = serverEpoch.current
     const action = (
       <ToastAction
         altText={t('undo')}
@@ -103,11 +151,7 @@ export function ProblemsFound() {
             restore: (snapshotId) => modsApi.autofixRestore(snapshotId),
             setMaxMemory: (serverId, gb) => serversApi.update(serverId, { maxMemory: gb }),
           }).then(() => {
-            setFixed((prev) => {
-              const next = new Set(prev)
-              next.delete(findingId)
-              return next
-            })
+            if (epoch === serverEpoch.current) unmarkFixed([findingId])
             toast({ title: t('undoneToast') })
           }).catch((err) => toast({ title: t('fixAll.undoFailed', { message: getUserErrorMessage(err, t('fixAll.failedFallback')) }), variant: 'destructive' }))
         }}
@@ -116,11 +160,14 @@ export function ProblemsFound() {
       </ToastAction>
     )
     toast({ title, description, action })
-  }, [t, toast])
+  }, [t, toast, unmarkFixed])
 
   const runFix = useCallback(async (finding: ServerProblem, fix: ActionFix) => {
     const key = `${finding.id}:${fix.id}`
     const mod = problemModName(finding) ?? String(fix.params.modId ?? '')
+    const epoch = serverEpoch.current
+    const switched = () => epoch !== serverEpoch.current
+    const done = (ids: string[]) => { if (!switched()) markFixed(ids) }
     try {
       if (fix.action === 'disableMod') {
         const ok = await confirm({
@@ -129,17 +176,19 @@ export function ProblemsFound() {
           confirmLabel: text.fixLabel(fix, finding),
           destructive: true,
         })
-        if (!ok) return
+        if (!ok || switched()) return
         setBusyFix(key)
         const { snapshotId } = await modsApi.autofixSnapshot()
+        if (switched()) return
         await modsApi.toggleModId(String(fix.params.modId), false)
-        markFixed([finding.id])
+        done([finding.id])
         offerUndo(t('toast.modDisabled', { mod }), t('toast.nextRestart'), { snapshotId, memory: [] }, finding.id)
       } else if (fix.action === 'modsHealthFix') {
         setBusyFix(key)
         const resolved = resolveHealthFix(fix, await modsApi.getModHealth())
+        if (switched()) return
         if (!resolved) {
-          markFixed([finding.id])
+          done([finding.id])
           toast({ title: t('toast.healthGone') })
           return
         }
@@ -150,17 +199,18 @@ export function ProblemsFound() {
             confirmLabel: healthText.fixLabel(resolved.fix),
             destructive: true,
           })
-          if (!ok) return
+          if (!ok || switched()) return
         }
         const { snapshotId } = await modsApi.autofixSnapshot()
+        if (switched()) return
         await modsApi.applyModHealthFix(resolved.issue.id, resolved.fix.action, resolved.fix.params)
-        markFixed([finding.id])
+        done([finding.id])
         offerUndo(t('toast.applied'), healthText.fixLabel(resolved.fix), { snapshotId, memory: [] }, finding.id)
       } else if (fix.action === 'raiseMemory') {
         setBusyFix(key)
         const serverId = fix.params.serverId as string | number
         await serversApi.update(serverId, { maxMemory: Number(fix.params.nextGb) })
-        markFixed([finding.id])
+        done([finding.id])
         offerUndo(
           t('toast.memory', { next: fix.params.nextGb }),
           t('toast.nextStart'),
@@ -175,7 +225,7 @@ export function ProblemsFound() {
           confirmLabel: text.fixLabel(fix, finding),
           variant: 'warning',
         })
-        if (!ok) return
+        if (!ok || switched()) return
         setBusyFix(key)
         if (restart) await serverApi.restart()
         else await serverApi.start()
@@ -191,10 +241,12 @@ export function ProblemsFound() {
 
   const openFixAll = useCallback(async () => {
     setPreparing(true)
+    const epoch = serverEpoch.current
     try {
       const needsHealth = open.some((f) => f.fixes.some((fix) => isActionFix(fix) && fix.action === 'modsHealthFix'))
       const health = needsHealth && can('mods.manage') ? await modsApi.getModHealth() : null
-      setPreview(buildFixAllPreview(open, health, can))
+      if (epoch !== serverEpoch.current) return
+      setPreview({ plan: buildFixAllPreview(open, health, can), epoch })
     } catch (err) {
       reportClientWarning('Problems found: Fix all could not gather the fixes.', err)
       toast({ title: t('toast.fixFailed', { message: getUserErrorMessage(err, t('fixAll.failedFallback')) }), variant: 'destructive' })
@@ -365,12 +417,11 @@ export function ProblemsFound() {
       </div>
       {preview && (
         <FixAllDialog
-          preview={preview}
+          preview={preview.plan}
           onClose={() => setPreview(null)}
-          onChanged={(ids) => {
-            if (ids.length > 0) markFixed(ids)
-            else setFixed(new Set())
-          }}
+          onApplied={(ids) => { if (preview.epoch === serverEpoch.current) markFixed(ids) }}
+          onUndone={(ids) => { if (preview.epoch === serverEpoch.current) unmarkFixed(ids) }}
+          isCurrent={() => preview.epoch === serverEpoch.current}
         />
       )}
     </SectionCard>

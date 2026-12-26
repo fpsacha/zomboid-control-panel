@@ -61,6 +61,8 @@ interface ServersOverviewProps {
   activeServerId: string | null
   autoStartSettings: AutoStartSettings
   canChangeAutoStart: boolean
+  /** False until the saved lists have been read; the checkboxes wait for them. */
+  autoStartLoaded?: boolean
   onAutoStartChange: (server: ServerInstance, chosen: boolean) => void
   onRestartOnCrashChange: (server: ServerInstance, chosen: boolean) => void
   /** Whether the overview is on screen (two servers or more). */
@@ -69,14 +71,19 @@ interface ServersOverviewProps {
 
 function rowState(server: ServerInstance, status: StatusRow | undefined, rcon: RconRow | undefined): RowState {
   // The process scan only sees this machine: a remote server is up when its
-  // RCON answers.
-  if (server.isRemote) return rcon?.status === 'connected' ? 'running' : 'stopped'
+  // RCON answers, and down only when nothing listens there. Anything else
+  // (not read yet, no right to read it, no RCON set up, a refused password)
+  // doesn't say which.
+  if (server.isRemote) {
+    if (rcon?.status === 'connected') return 'running'
+    return rcon?.status === 'unreachable' ? 'stopped' : 'unknown'
+  }
   if (!status || status.stateUnknown) return 'unknown'
   return status.running ? 'running' : 'stopped'
 }
 
 export function ServersOverview({
-  activeServerId, autoStartSettings, canChangeAutoStart, onAutoStartChange, onRestartOnCrashChange, onShownChange,
+  activeServerId, autoStartSettings, canChangeAutoStart, autoStartLoaded = true, onAutoStartChange, onRestartOnCrashChange, onShownChange,
 }: ServersOverviewProps) {
   const { t } = useTranslation('dashboard')
   const { toast } = useToast()
@@ -364,7 +371,7 @@ export function ServersOverview({
         data-testid="servers-overview-list"
         tabIndex={0}
         aria-label={t('serversOverview.heading')}
-        className="divide-y divide-border/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring sm:max-h-[24rem] sm:overflow-y-auto sm:overscroll-contain"
+        className="relative divide-y divide-border/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring sm:max-h-[24rem] sm:overflow-y-auto sm:overscroll-contain"
       >
         {ordered.map((server) => {
           const id = String(server.id)
@@ -490,7 +497,7 @@ export function ServersOverview({
                       <Checkbox
                         id={checkboxId}
                         checked={autoStartOn && chosen.includes(id)}
-                        disabled={!canChangeAutoStart}
+                        disabled={!canChangeAutoStart || !autoStartLoaded}
                         onCheckedChange={(checked) => onAutoStartChange(server, checked === true)}
                       />
                     </DisabledReason>
@@ -503,7 +510,7 @@ export function ServersOverview({
                       <Checkbox
                         id={restartCheckboxId}
                         checked={restartChosen.includes(id)}
-                        disabled={!canChangeAutoStart}
+                        disabled={!canChangeAutoStart || !autoStartLoaded}
                         onCheckedChange={(checked) => onRestartOnCrashChange(server, checked === true)}
                       />
                     </DisabledReason>

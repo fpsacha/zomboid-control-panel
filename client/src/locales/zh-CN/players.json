@@ -41,7 +41,7 @@
     "onlineCaption_one": "玩家",
     "onlineCaption_other": "玩家",
     "rosterDetail": "曾出现，当前离线",
-    "peakToday": "今日峰值",
+    "peakToday": "打开页面后的峰值",
     "roster": "名册",
     "rosterCaption": "曾出现",
     "rosterTip": "以前连接过、目前离线的玩家。当前在线的玩家在断开连接前不计入此数字——这就是为什么上方明明有一张在线玩家卡片，这里却可能显示为 0。",

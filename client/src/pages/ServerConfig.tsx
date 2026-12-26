@@ -116,6 +116,7 @@ import { resolveServerRunning } from '@/lib/serverStatus'
 import { getBridgeVerifiedState } from '@/lib/bridgeVerify'
 import { isDeliveryStatus, resolveLuaChecksumCallout, type LuaChecksumDelivery } from '@/lib/bridgeDeliveryView'
 import { getUserErrorMessage } from '@/lib/errorMessage'
+import { editMaskedSecret } from '@/lib/maskedSecret'
 import { useDateFormat } from '@/lib/dateFormat'
 import { formatModSettingDescription, formatModSettingLabel } from '@/lib/modSettingsLabels'
 import {
@@ -653,7 +654,6 @@ const IniSettingRow = memo(({
                     onChange={(e) => onChange(setting.key, e.target.value)}
                     className={`flex-1 font-mono text-xs ${isModified ? 'border-warning/40' : ''}`}
                     placeholder={t('fileBrowserDialog.noImageSelected')}
-                    maxLength={512}
                   />
                   <TooltipProvider>
                     <Tooltip>
@@ -693,9 +693,8 @@ const IniSettingRow = memo(({
               <div>
                 <Input
                   value={String(value)}
-                  onChange={(e) => onChange(setting.key, e.target.value)}
+                  onChange={(e) => onChange(setting.key, editMaskedSecret(textValue, e.target.value))}
                   className={isModified ? 'border-warning/40' : ''}
-                  maxLength={512}
                 />
                 {textCutWarning}
               </div>
@@ -716,6 +715,38 @@ const IniSettingRow = memo(({
   return prev.value === next.value && prev.setting === next.setting && prev.originalValue === next.originalValue && prev.onBrowse === next.onBrowse && prev.allowOutOfRange === next.allowOutOfRange && prev.misnamedAs === next.misnamedAs && prev.misnamedFileValue === next.misnamedFileValue && prev.secretCutAtEquals === next.secretCutAtEquals
 })
 IniSettingRow.displayName = 'IniSettingRow'
+
+// A sandbox option the panel has no schema for. The typed text stays on screen
+// until the field loses focus: showing the converted value on every keystroke
+// turned "1." into "1", so 1.5 was stored as 15.
+function AdditionalSandboxInput({ name, value, loadedValue, onChange }: {
+  name: string
+  value: unknown
+  loadedValue: unknown
+  onChange: (value: SandboxScalar) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  return (
+    <Input
+      className="h-9 w-full shrink-0 text-sm sm:w-48"
+      value={draft ?? String(value)}
+      aria-label={name}
+      onChange={e => {
+        const raw = e.target.value
+        setDraft(raw)
+        let parsed: SandboxScalar = raw
+        // Text in the file stays text, even when it looks like a number.
+        if (typeof loadedValue !== 'string') {
+          if (raw === 'true') parsed = true
+          else if (raw === 'false') parsed = false
+          else if (raw.trim() !== '' && !isNaN(Number(raw))) parsed = Number(raw)
+        }
+        onChange(parsed)
+      }}
+      onBlur={() => setDraft(null)}
+    />
+  )
+}
 
 export const SandboxSettingRow = memo(({
   setting,
@@ -1143,10 +1174,6 @@ export default function ServerConfig() {
 
   // Track original data for change detection
   const [originalIniSettings, setOriginalIniSettings] = useState<Record<string, string>>({})
-  // Keys of originalIniSettings that hold a schema default rather than a
-  // value from the file (mergeIniSchemaDefaults); buildIniSavePayload leaves
-  // them out of a save unless the operator changed them.
-  const [iniDefaultedKeys, setIniDefaultedKeys] = useState<ReadonlySet<string>>(() => new Set())
   // GET /ini's misnamedKeys: keys whose line the game skips ("PVP = true"),
   // each mapped to the option name the game reads there. Their rows say so.
   const [iniMisnamedKeys, setIniMisnamedKeys] = useState<Readonly<Record<string, string>>>({})
@@ -1490,12 +1517,11 @@ export default function ServerConfig() {
     const misnamedKeys = iniData.misnamedKeys ?? {}
     const loaded = mergeIniSchemaDefaults(fileSettings, misnamedKeys)
     setIniSettings(current => {
-      if (!submitted || current === submitted) return loaded.settings
+      if (!submitted || current === submitted) return loaded
       const edits = Object.entries(current).filter(([key, value]) => value !== submitted[key])
-      return { ...loaded.settings, ...Object.fromEntries(edits) }
+      return { ...loaded, ...Object.fromEntries(edits) }
     })
-    setOriginalIniSettings(loaded.settings)
-    setIniDefaultedKeys(loaded.defaultedKeys)
+    setOriginalIniSettings(loaded)
     setIniMisnamedKeys(misnamedKeys)
     setIniMisnamedValues(Object.fromEntries(Object.keys(misnamedKeys).map((key) => [key, fileSettings[key] ?? ''])))
     setIniFatalLines(iniData.fatalLines ?? [])
@@ -1509,7 +1535,6 @@ export default function ServerConfig() {
   const clearIniData = () => {
     setIniSettings({})
     setOriginalIniSettings({})
-    setIniDefaultedKeys(new Set())
     setIniMisnamedKeys({})
     setIniMisnamedValues({})
     setIniFatalLines([])
@@ -1770,6 +1795,17 @@ export default function ServerConfig() {
     confirmLabel: t('switchEditorConfirm.rawConfirm'),
     destructive: true,
   })
+
+  // Refresh reloads every tab from disk, so it asks before dropping edits.
+  const refreshFromDisk = async () => {
+    if (hasUnsavedChanges && !(await confirm({
+      title: t('refreshConfirm.title'),
+      description: t('refreshConfirm.description'),
+      confirmLabel: t('switchEditorConfirm.rawConfirm'),
+      destructive: true,
+    }))) return
+    void loadData({ manual: true })
+  }
 
   const showRawEditor = (type: ConfigFileType) => {
     setEditorMode('raw')
@@ -2295,11 +2331,10 @@ export default function ServerConfig() {
         if (saveViewGuard.isStale(saveId)) return
         if (rawId !== null) void refreshSavedRaw('ini', rawId, saveId)
       } else {
-        const payload = buildIniSavePayload(iniSettings, originalIniSettings, iniDefaultedKeys)
+        const payload = buildIniSavePayload(iniSettings, originalIniSettings)
         await serverFilesApi.saveIni(payload, ...profileArgs)
         if (saveViewGuard.isStale(saveId)) return
         setOriginalIniSettings({ ...iniSettings })
-        setIniDefaultedKeys(new Set([...iniDefaultedKeys].filter(key => !(key in payload))))
         // PUT /ini rewrote every sent key's line as Key=value.
         setIniMisnamedKeys(Object.fromEntries(Object.entries(iniMisnamedKeys).filter(([key]) => !(key in payload))))
       }
@@ -3234,7 +3269,7 @@ export default function ServerConfig() {
           <Button
             variant="ghost"
             size="iconDense"
-            onClick={() => loadData({ manual: true })}
+            onClick={() => { void refreshFromDisk() }}
             disabled={loading}
             aria-label={t('pageHeader.refresh')}
           >
@@ -3401,6 +3436,13 @@ export default function ServerConfig() {
       }
     : null
 
+  // The fixes below edit the form, which the raw editor neither shows nor
+  // saves, so in raw mode the alerts keep their text but offer no such button.
+  const canStageIniEdit = editorMode === 'structured'
+  const disableChecksumAction = canStageIniEdit
+    ? { label: t('iniTab.disableNow'), onClick: () => updateIniValue('DoLuaChecksum', 'false') }
+    : undefined
+
   // Unresolved Mods= entries handed over by Diagnostics: each with the fix
   // its triage found, plus the way to the Mods page where they are managed.
   const unresolvedModsList = (
@@ -3417,7 +3459,7 @@ export default function ServerConfig() {
               <code className="rounded border border-warning/30 bg-background/50 px-1.5 py-0.5 font-mono text-xs text-foreground">
                 {modId}
               </code>
-              {triage?.cause === 'typo' && triage.suggestion && (
+              {canStageIniEdit && triage?.cause === 'typo' && triage.suggestion && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -3431,7 +3473,7 @@ export default function ServerConfig() {
                   {t('unresolvedReview.rerunDiagnostics')}
                 </Link>
               )}
-              {triage?.cause === 'absent' && (
+              {canStageIniEdit && triage?.cause === 'absent' && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -3476,7 +3518,7 @@ export default function ServerConfig() {
       tone: 'error',
       title: t('iniTab.luaChecksumTitle'),
       description: <Trans i18nKey="iniTab.luaChecksumBody" t={t} components={{ 1: <strong /> }} />,
-      action: { label: t('iniTab.disableNow'), onClick: () => updateIniValue('DoLuaChecksum', 'false') },
+      action: disableChecksumAction,
     })
   }
   if (initialDeepLink.unresolved.length > 0) {
@@ -3502,7 +3544,7 @@ export default function ServerConfig() {
       tone: 'warning',
       title: t('iniTab.luaChecksumTitle'),
       description: t('iniTab.luaChecksumWorkshopUnconfirmed'),
-      action: { label: t('iniTab.disableNow'), onClick: () => updateIniValue('DoLuaChecksum', 'false') },
+      action: disableChecksumAction,
     })
   }
   if (luaChecksumCallout === 'workshopNote') {
@@ -3810,7 +3852,6 @@ export default function ServerConfig() {
                   <Input
                     className="h-9 w-full text-sm sm:w-56"
                     value={value}
-                    maxLength={500}
                     aria-label={key}
                     onChange={e => setIniSettings(prev => ({ ...prev, [key]: e.target.value }))}
                   />
@@ -3881,17 +3922,11 @@ export default function ServerConfig() {
                             </Button>
                           )}
                         </div>
-                        <Input
-                          className="h-9 w-full shrink-0 text-sm sm:w-48"
-                          value={String(value)}
-                          maxLength={500}
-                          aria-label={key}
-                          onChange={e => {
-                            const raw = e.target.value
-                            let parsed: string | number | boolean = raw
-                            if (raw === 'true') parsed = true
-                            else if (raw === 'false') parsed = false
-                            else if (raw !== '' && !isNaN(Number(raw))) parsed = Number(raw)
+                        <AdditionalSandboxInput
+                          name={key}
+                          value={value}
+                          loadedValue={origValue}
+                          onChange={parsed => {
                             setSandboxData(prev => {
                               if (!prev) return prev
                               const s = { ...(prev[section as keyof SandboxData] as Record<string, unknown> || {}) }

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   buildIniSavePayload,
+  iniValueOnOneLine,
   findIniFatalLines,
   iniValueIsDefault,
   mergeIniSchemaDefaults,
@@ -102,13 +103,11 @@ describe('showIniWhitespace', () => {
 })
 
 describe('mergeIniSchemaDefaults', () => {
-  it('fills a missing key with its default and records it as defaulted', () => {
-    const { settings, defaultedKeys } = mergeIniSchemaDefaults({ PublicName: 'Mine' })
+  it('fills a missing key with its default and keeps what the file has', () => {
+    const settings = mergeIniSchemaDefaults({ PublicName: 'Mine' })
     expect(settings.PublicName).toBe('Mine')
     expect(settings.Public).toBe('false')
     expect(settings.ShowCoordinates).toBe('false')
-    expect(defaultedKeys.has('Public')).toBe(true)
-    expect(defaultedKeys.has('PublicName')).toBe(false)
   })
 
   it('never fills a Build 41-only key, and keeps one the file has', () => {
@@ -117,13 +116,11 @@ describe('mergeIniSchemaDefaults', () => {
 
     const fresh = mergeIniSchemaDefaults({})
     for (const key of legacyKeys) {
-      expect(fresh.settings).not.toHaveProperty(key)
-      expect(fresh.defaultedKeys.has(key)).toBe(false)
+      expect(fresh).not.toHaveProperty(key)
     }
 
     const b41 = mergeIniSchemaDefaults({ PingFrequency: '15' })
-    expect(b41.settings.PingFrequency).toBe('15')
-    expect(b41.defaultedKeys.has('PingFrequency')).toBe(false)
+    expect(b41.PingFrequency).toBe('15')
   })
 
   it('does not warn about a boolean the game accepts as 1/0, only about one it rejects', () => {
@@ -137,16 +134,15 @@ describe('mergeIniSchemaDefaults', () => {
 
 describe('mergeIniSchemaDefaults with lines the game skips (GET /ini misnamedKeys)', () => {
   it('shows the default for a schema key whose line the game skips, and leaves it out of a save until changed', () => {
-    const { settings, defaultedKeys } = mergeIniSchemaDefaults(
+    const settings = mergeIniSchemaDefaults(
       { PVP: 'false', Public: 'true', Custom: 'x' },
       { PVP: 'PVP ', Custom: 'Custom ' },
     )
     expect(settings.PVP).toBe('true')
     expect(settings.Public).toBe('true')
     expect(settings.Custom).toBe('x')
-    expect([...defaultedKeys]).toEqual(expect.arrayContaining(['PVP', 'Custom']))
-    expect(defaultedKeys.has('Public')).toBe(false)
-    expect(buildIniSavePayload(settings, settings, defaultedKeys)).toEqual({ Public: 'true' })
+    expect(buildIniSavePayload(settings, settings)).toEqual({})
+    expect(buildIniSavePayload({ ...settings, PVP: 'false' }, settings)).toEqual({ PVP: 'false' })
   })
 
   it('reads raw values as the game does: no warning for " 16" or select " 2", one for a no-break space', () => {
@@ -209,31 +205,48 @@ describe('findIniFatalLines (the raw editor\'s copy of server/utils/iniGameView.
 })
 
 describe('buildIniSavePayload', () => {
-  const loaded = { PublicName: 'Mine', PVP: 'true', Public: 'false', ShowCoordinates: 'false' }
-  const defaulted = new Set(['Public', 'ShowCoordinates'])
+  const loaded = { PublicName: 'Mine', PVP: 'true', Public: 'false', ShowCoordinates: 'false', RCONPassword: '••••••••1234' }
 
-  it('leaves out a defaulted key the operator did not change, and sends every key the file has', () => {
-    expect(buildIniSavePayload({ ...loaded, PublicName: 'Other' }, loaded, defaulted)).toEqual({
-      PublicName: 'Other',
-      PVP: 'true',
-    })
+  it('sends only the changed keys, so a value changed elsewhere since the load is not put back', () => {
+    expect(buildIniSavePayload({ ...loaded, PublicName: 'Other' }, loaded)).toEqual({ PublicName: 'Other' })
+    expect(buildIniSavePayload({ ...loaded, ShowCoordinates: 'true' }, loaded)).toEqual({ ShowCoordinates: 'true' })
   })
 
-  it('sends a defaulted key once the operator changes it', () => {
-    expect(buildIniSavePayload({ ...loaded, ShowCoordinates: 'true' }, loaded, defaulted)).toEqual({
-      PublicName: 'Mine',
-      PVP: 'true',
-      ShowCoordinates: 'true',
-    })
+  it('does not send a key that was changed and then changed back', () => {
+    const edited = { ...loaded, PVP: 'false' }
+    expect(buildIniSavePayload({ ...edited, PVP: 'true' }, loaded)).toEqual({})
   })
 
-  it('still sends a file key that was cleared', () => {
-    expect(buildIniSavePayload({ ...loaded, PublicName: '' }, loaded, defaulted)).toMatchObject({ PublicName: '' })
+  it('never sends an untouched masked secret, and sends a new one', () => {
+    expect(buildIniSavePayload({ ...loaded, PVP: 'false' }, loaded)).not.toHaveProperty('RCONPassword')
+    expect(buildIniSavePayload({ ...loaded, RCONPassword: 'new' }, loaded)).toEqual({ RCONPassword: 'new' })
   })
 
-  it('round-trips a whole B42-shaped load unchanged: nothing but the file\'s keys goes back', () => {
-    const file = { PublicName: 'Mine', PVP: 'true', DefaultPort: '16261' }
-    const { settings, defaultedKeys } = mergeIniSchemaDefaults(file)
-    expect(buildIniSavePayload(settings, settings, defaultedKeys)).toEqual(file)
+  it('sends a key that was cleared', () => {
+    expect(buildIniSavePayload({ ...loaded, PublicName: '' }, loaded)).toEqual({ PublicName: '' })
+  })
+
+  it('sends nothing for an untouched load, filled defaults included', () => {
+    const settings = mergeIniSchemaDefaults({ PublicName: 'Mine', PVP: 'true', DefaultPort: '16261' })
+    expect(buildIniSavePayload(settings, settings)).toEqual({})
+  })
+
+  it('sends a value typed over several lines as the one line the file can hold', () => {
+    expect(buildIniSavePayload({ ...loaded, Mods: 'modA\nmodB' }, { ...loaded, Mods: 'modA' })).toMatchObject({ Mods: 'modA;modB' })
+    expect(buildIniSavePayload({ ...loaded, Mods: 'modA\nmodB' }, { ...loaded, Mods: 'modA;modB' })).toEqual({})
+  })
+})
+
+describe('iniValueOnOneLine', () => {
+  it.each([
+    ['Mods', 'modA\nmodB', 'modA;modB'],
+    ['Mods', '\\modA;\n\n  \\modB ;\r\n\\modA\n', '\\modA;\\modB'],
+    ['WorkshopItems', '111 \n 222;333\n', '111;222;333'],
+    ['WorkshopItems', '111;;222', '111;;222'],
+    ['ServerWelcomeMessage', 'Hello\nRules:\n\nHave fun', 'Hello <LINE> Rules: <LINE> <LINE> Have fun'],
+    ['PublicDescription', 'PvE server \n\n  no griefing\n', 'PvE server no griefing'],
+    ['PublicDescription', ' one line ', ' one line '],
+  ])('%s %j -> %j', (key, value, expected) => {
+    expect(iniValueOnOneLine(key, value)).toBe(expected)
   })
 })

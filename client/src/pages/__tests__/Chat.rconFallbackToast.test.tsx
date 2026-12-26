@@ -96,7 +96,7 @@ afterEach(() => {
 
 function setUp() {
   vi.mocked(playersApi.getPlayers).mockResolvedValue({ players: [] } as never)
-  vi.mocked(configApi.getAppSettings).mockResolvedValue({ chatPresets: ['Test preset'] } as never)
+  vi.mocked(configApi.getAppSettings).mockResolvedValue({ settings: { chatPresets: ['Test preset'] } } as never)
   vi.mocked(panelBridgeApi.getChatInfo).mockResolvedValue({ success: true, data: { chatServerAvailable: false, rconFallback: true } })
 }
 

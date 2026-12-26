@@ -218,3 +218,35 @@ describe('Mods.tsx: activeServerChanged also blocks the inline conflict "Make X 
     expect(screen.getByRole('button', { name: /save order/i })).not.toBeDisabled()
   })
 })
+
+// Mods= as another admin, tab or the Discord bot left it after this page read it.
+describe('Mods.tsx: "Make X win" starts from the mod list the server has now', () => {
+  async function makeAWin(live: string[]) {
+    primeReadMocks()
+    saveModOrder.mockResolvedValue({} as never)
+    renderMods()
+    await waitForLoaded()
+    fireEvent.click(await screen.findByRole('button', { name: /^conflicts/i }))
+    const trigger = (await screen.findAllByText('Mod Alpha'))
+      .map((el) => el.closest('button[data-state]'))
+      .find((el): el is HTMLButtonElement => el != null)
+    fireEvent.click(trigger!)
+    const button = await screen.findByRole('button', { name: /make a win/i })
+    const config = await getCurrentConfig()
+    getCurrentConfig.mockClear()
+    getCurrentConfig.mockResolvedValue({ ...config, modIds: live, totalMods: live.length } as never)
+    fireEvent.click(button)
+    await waitFor(() => expect(getCurrentConfig).toHaveBeenCalled())
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  }
+
+  it('saves nothing when a mod was enabled elsewhere', async () => {
+    await makeAWin(['modA', 'modB', 'modC'])
+    expect(saveModOrder).not.toHaveBeenCalled()
+  })
+
+  it('saves the new order when the list is the same', async () => {
+    await makeAWin(['modA', 'modB'])
+    expect(saveModOrder).toHaveBeenCalledExactlyOnceWith(['modB', 'modA'])
+  })
+})

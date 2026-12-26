@@ -256,6 +256,21 @@ describe('Players.tsx: the activity log is per server', () => {
   })
 })
 
+describe('Players.tsx: the peak count belongs to one server', () => {
+  it('starts again after a server switch', async () => {
+    setUpCommon()
+    getPlayers.mockResolvedValue({ players: ['A', 'B', 'C'].map((name) => ({ name })) } as never)
+    renderPlayers()
+    const peak = () => screen.getByText('Peak Since Page Opened').closest('li')!
+    await waitFor(() => expect(peak()).toHaveTextContent('3'))
+
+    getPlayers.mockResolvedValue({ players: [{ name: 'D' }] } as never)
+    await emitActiveServerChanged()
+    await waitFor(() => expect(peak()).toHaveTextContent('1'))
+    expect(peak()).not.toHaveTextContent('3')
+  })
+})
+
 describe('Players.tsx: an older answer for the previous server must not overwrite the new server\'s', () => {
   it('keeps the new server\'s SteamID bans when the old server\'s list arrives last', async () => {
     setUpCommon()

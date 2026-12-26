@@ -67,7 +67,6 @@
   "toasts": {
     "userCreatedTitle": "Konto erstellt",
     "userCreatedDescription": "{{username}} kann sich jetzt als „{{role}}“ anmelden.",
-    "userCreatedRoleAssignFailedDescription": "{{username}} wurde als „Moderator“ angelegt, aber die Zuweisung von „{{role}}“ ist fehlgeschlagen: {{reason}}. Ändere sie unter Rollen & Berechtigungen.",
     "userDeletedTitle": "Konto entfernt",
     "userDeletedDescription": "{{username}} kann sich nicht mehr anmelden.",
     "actionFailedTitle": "Aktion fehlgeschlagen",

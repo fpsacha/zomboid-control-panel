@@ -85,6 +85,7 @@ import { cn, copyText } from '@/lib/utils'
 import { createInFlightGate } from '@/lib/inFlightGate'
 import { useRequestGuard } from '@/hooks/useRequestGuard'
 import { resolveFallbackTile, conservativeRenderedMaxLevel } from './worldMapTileFallback'
+import { combineVehicles, vehicleKey } from './worldMapVehicles'
 import { FLOOR_MIN, FLOOR_MAX, clampFloor } from './worldMapFloorBounds'
 import { buildTileQuery } from './worldMapTileUrl'
 import { mapConfigsEqual } from './worldMapConfigEqual'
@@ -620,7 +621,7 @@ const PZ_LANDMARKS = [
   { name: 'Louisville',     gx: 12700, gy:  1700 },
   { name: 'March Ridge',    gx: 10100, gy: 12700 },
   { name: 'Valley Station', gx: 13200, gy:  5300 },
-  { name: 'Fallas Lake',    gx:  7460, gy:  9050 },
+  { name: 'Fallas Lake',    gx:  7280, gy:  8350 },
   { name: 'Ekron',          gx:   550, gy:  9750 },
   { name: 'Brandenburg',    gx:  2100, gy:  6080 },
   { name: 'Irvington',      gx:  2500, gy: 14250 },
@@ -825,7 +826,7 @@ export default function WorldMap() {
   const [safehouses, setSafehouses] = useState<MapSafehouse[]>([])
   const [showVehicles, setShowVehicles] = useState(true)
   const [showSafehouses, setShowSafehouses] = useState(true)
-  const [hoveredVehicle, setHoveredVehicle] = useState<number | null>(null) // vehicle id
+  const [hoveredVehicle, setHoveredVehicle] = useState<string | null>(null) // vehicleKey()
   const vehiclesRef = useRef<MapVehicle[]>([])
   const safehousesRef = useRef<MapSafehouse[]>([])
   const [spawnDialog, setSpawnDialog] = useState<{ x: number; y: number; z: number } | null>(null)
@@ -1449,6 +1450,7 @@ export default function WorldMap() {
     dy: number,
     dw: number,
     dh: number,
+    tileSize: number,
   ) => {
     const fallback = resolveFallbackTile(
       level,
@@ -1457,6 +1459,7 @@ export default function WorldMap() {
       (l, c, r) => tileCacheRef.current[`${floor}/${l}/${c}_${r}`],
       (l, c, r) => loadDziTile(l, c, r),
       MAX_FALLBACK_LEVELS,
+      tileSize,
     )
     if (!fallback) return false
     ctx.drawImage(fallback.img, fallback.srcX, fallback.srcY, fallback.srcW, fallback.srcH, dx, dy, dw, dh)
@@ -1658,24 +1661,13 @@ export default function WorldMap() {
       ])
       if (!mountedRef.current || overlaysGuard.isStale(requestId)) return
       if (showVehicles) {
-        const vehicleById = new Map<number, MapVehicle>()
-        if (persistedRes.status === 'fulfilled' && persistedRes.value) {
-          for (const vehicle of persistedRes.value.vehicles) {
-            if (Number.isFinite(vehicle.id) && Number.isFinite(vehicle.x) && Number.isFinite(vehicle.y)) {
-              vehicleById.set(vehicle.id, { ...vehicle, persisted: true })
-            }
-          }
-        }
+        const saved: MapVehicle[] = persistedRes.status === 'fulfilled' && persistedRes.value ? persistedRes.value.vehicles : []
+        let live: MapVehicle[] = []
         if (vRes.status === 'fulfilled' && vRes.value && vRes.value.success && vRes.value.data) {
           const vData = vRes.value.data as Record<string, unknown>
-          const vList = Array.isArray(vData) ? vData : Array.isArray(vData.vehicles) ? vData.vehicles : []
-          for (const vehicle of vList as MapVehicle[]) {
-            if (typeof vehicle.id === 'number' && typeof vehicle.x === 'number' && typeof vehicle.y === 'number' && isFinite(vehicle.x) && isFinite(vehicle.y)) {
-              vehicleById.set(vehicle.id, vehicle)
-            }
-          }
+          live = (Array.isArray(vData) ? vData : Array.isArray(vData.vehicles) ? vData.vehicles : []) as MapVehicle[]
         }
-        setVehicles([...vehicleById.values()])
+        setVehicles(combineVehicles(live, saved))
       }
       if (sRes.status === 'fulfilled' && sRes.value.success && sRes.value.data) {
         const sData = sRes.value.data as Record<string, unknown>
@@ -1811,7 +1803,7 @@ export default function WorldMap() {
           // coarser cached tile's matching sub-rectangle instead of nothing.
           const dw = Math.ceil(tileSize * levelScale * s) + 1
           const dh = Math.ceil(tileSize * levelScale * s) + 1
-          drawTileWithFallback(ctx, floorRef.current, level, col, row, dx, dy, dw, dh)
+          drawTileWithFallback(ctx, floorRef.current, level, col, row, dx, dy, dw, dh, tileSize)
         }
       }
     }
@@ -1967,14 +1959,15 @@ export default function WorldMap() {
     // ── Vehicle markers ──
     const now = performance.now()
     if (showVehicles) {
-      const currentVehicles = vehiclesRef.current
+      // Last to first, so the vehicle a click picks is the one drawn on top.
+      const currentVehicles = [...vehiclesRef.current].reverse()
       const vSize = Math.max(14, Math.min(36, s * 4200))
 
       for (const vehicle of currentVehicles) {
         const vp = playerToScreen(vehicle.x, vehicle.y, s, off)
         if (vp.x < -40 || vp.x > W + 40 || vp.y < -40 || vp.y > H + 40) continue
 
-        const isHovered = hoveredVehicle === vehicle.id
+        const isHovered = hoveredVehicle === vehicleKey(vehicle)
         const drawSize = isHovered ? vSize * 1.2 : vSize
         const half = drawSize / 2
 
@@ -2574,14 +2567,14 @@ export default function WorldMap() {
       setHoveredPoi(foundPoi)
 
       // Hit test vehicles (hit radius scales with zoom to match icon size)
-      let foundVehicle: number | null = null
+      let foundVehicle: string | null = null
       if (showVehicles && !found && !foundPoi) {
         const vHitRadius = Math.max(MARKER_HIT_RADIUS, Math.max(14, Math.min(36, scaleRef.current * 4200)) * 0.7)
         for (const v of vehiclesRef.current) {
           const vp = playerToScreen(v.x, v.y)
           const dist = Math.sqrt((mx - vp.x) ** 2 + (my - vp.y) ** 2)
           if (dist < vHitRadius) {
-            foundVehicle = v.id
+            foundVehicle = vehicleKey(v)
             break
           }
         }
@@ -2985,6 +2978,7 @@ export default function WorldMap() {
         if (failed > 0) {
           desc += t('toasts.failedSuffix', { count: failed })
         }
+        if (data?.announced === false) desc += ` ${t('toasts.announcementNotSent')}`
         toast({ title: t('toasts.airdropDeployedTitle', { label }), description: desc })
         setAirdropMarkers((prev) => {
           const next = [...prev, { x, y, preset, time: Date.now() }]
@@ -3030,8 +3024,10 @@ export default function WorldMap() {
       silent?: boolean
       label?: string
     }) => {
-      if (actionLoadingRef.current) return
-      if (!canRunBridgeCommand) return
+      // Resolves to true only when the drop was sent, so the dialog can stay
+      // open with its list otherwise.
+      if (actionLoadingRef.current) return false
+      if (!canRunBridgeCommand) return false
       const cleaned = opts.items
         .map((it) => ({
           itemType: (it.itemType || '').trim(),
@@ -3040,10 +3036,11 @@ export default function WorldMap() {
         .filter((it) => it.itemType.length > 0)
       if (cleaned.length === 0) {
         toast({ title: t('toasts.noItemsTitle'), description: t('toasts.noItemsDesc'), variant: 'destructive' })
-        return
+        return false
       }
-      // Module must start with a letter; item name may start with a digit (e.g. 9mmClip, 556Bullets).
-      const ID_RE = /^[A-Za-z]\w*\.\w+$/
+      // Same rule as the airdrop handler in PanelBridge.lua: modded item ids
+      // may hold & # + . -
+      const ID_RE = /^\w+\.[\w&#+.-]+$/
       const bad = cleaned.find((it) => !ID_RE.test(it.itemType))
       if (bad) {
         toast({
@@ -3051,11 +3048,14 @@ export default function WorldMap() {
           description: t('toasts.invalidItemDesc', { item: bad.itemType }),
           variant: 'destructive',
         })
-        return
+        return false
       }
-      if (cleaned.length > 50) {
-        toast({ title: t('toasts.tooManyItemsTitle'), description: t('toasts.tooManyItemsDesc'), variant: 'destructive' })
-        return
+      // The mod drops the first 50 items, quantities included, and says
+      // nothing about the rest.
+      const totalQty = cleaned.reduce((sum, it) => sum + it.count, 0)
+      if (totalQty > 50) {
+        toast({ title: t('toasts.tooManyItemsTitle'), description: t('toasts.tooManyItemsDesc', { total: totalQty }), variant: 'destructive' })
+        return false
       }
       actionLoadingRef.current = 'drop'
       setActionLoading('drop')
@@ -3071,10 +3071,9 @@ export default function WorldMap() {
           attractZombies: opts.attractZombies,
           soundRadius: Math.max(10, Math.min(500, Math.floor(opts.soundRadius))),
         })
-        if (!mountedRef.current) return
+        if (!mountedRef.current) return true
         const data = res.data as Record<string, unknown> | undefined
         const failed = typeof data?.failed === 'number' ? data.failed : 0
-        const totalQty = cleaned.reduce((sum, it) => sum + it.count, 0)
         const coords = `${Math.round(opts.x)}, ${Math.round(opts.y)}`
         const title = opts.label ? t('toasts.droppedTitle', { label: opts.label }) : t('toasts.dropDeployed')
         let desc =
@@ -3086,6 +3085,7 @@ export default function WorldMap() {
               })
             : t('toasts.multiItemDesc', { count: cleaned.length, total: totalQty, coords })
         if (failed > 0) desc += t('toasts.failedSuffix', { count: failed })
+        if (opts.announce && data?.announced === false) desc += ` ${t('toasts.announcementNotSent')}`
         if (!opts.silent) toast({ title, description: desc })
         setAirdropMarkers((prev) => {
           const next = [...prev, { x: opts.x, y: opts.y, preset: 'custom', time: Date.now() }]
@@ -3097,10 +3097,12 @@ export default function WorldMap() {
             ? cleaned[0].itemType.replace(/^[^.]+\./, '')
             : t('toasts.itemPackageFallback', { count: cleaned.length })),
         })
+        return true
       } catch (err) {
-        if (!mountedRef.current) return
+        if (!mountedRef.current) return false
         const msg = getUserErrorMessage(err, t('toasts.areaNotLoaded'))
         toast({ title: t('toasts.dropFailedTitle'), description: msg, variant: 'destructive' })
+        return false
       } finally {
         actionLoadingRef.current = null
         if (mountedRef.current) {
@@ -4443,7 +4445,8 @@ export default function WorldMap() {
                 <Crosshair className="w-3.5 h-3.5" />
                 <span className="text-foreground">{dropDialog?.x}, {dropDialog?.y}</span>
                 <span className="text-muted-foreground/50">·</span>
-                <span>{floorLabel(dropDialog?.z ?? 0)}</span>
+                {/* The mod always drops on the ground, whatever floor is shown. */}
+                <span>{floorLabel(0)}</span>
               </div>
               <button
                 type="button"
@@ -4713,7 +4716,7 @@ export default function WorldMap() {
                   : valid.length === 1
                     ? valid[0].itemType.replace(/^[^.]+\./, '')
                     : t('toasts.itemPackageFallback', { count: valid.length })
-                await callCustomDrop({
+                const dropped = await callCustomDrop({
                   x: dropDialog.x,
                   y: dropDialog.y,
                   items: valid,
@@ -4722,7 +4725,7 @@ export default function WorldMap() {
                   soundRadius: dropSoundRadius,
                   label,
                 })
-                if (mountedRef.current) setDropDialog(null)
+                if (dropped && mountedRef.current) setDropDialog(null)
               }}
             >
               {actionLoading === 'drop'

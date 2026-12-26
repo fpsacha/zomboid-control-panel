@@ -1,6 +1,6 @@
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, act, fireEvent } from '@testing-library/react'
+import { cleanup, render, screen, act, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmProvider } from '@/contexts/ConfirmContext'
@@ -99,7 +99,7 @@ vi.mock('@/lib/api', async () => {
   return {
     ...actual,
     playersApi: { ...actual.playersApi, getPlayers: vi.fn() },
-    panelBridgeApi: { ...actual.panelBridgeApi, getStatus: vi.fn(), spawnHordeNear: vi.fn() },
+    panelBridgeApi: { ...actual.panelBridgeApi, getStatus: vi.fn(), spawnHordeNear: vi.fn(), sendCommand: vi.fn(), triggerLightning: vi.fn() },
   }
 })
 
@@ -199,5 +199,80 @@ describe('Events.tsx: a selected player target does not survive an active-server
 
     const hordeButton = screen.getByRole('button', { name: new RegExp(enEvents.horde.spawnNear.split('{{')[0].trim()) })
     expect(hordeButton).not.toBeDisabled()
+  })
+})
+
+describe('Events.tsx: actions with no usable target stay disabled', () => {
+  it('does not strike a random player when "specific" is chosen and nobody is picked', async () => {
+    getBridgeStatus.mockResolvedValue({ modConnected: true } as never)
+    getPlayers.mockResolvedValue({ players: [{ name: 'Kate', online: true }] } as never)
+    renderEvents()
+    fireEvent.click(await screen.findByRole('button', { name: enEvents.sections.quickSounds.label }))
+    const strikes = () => [enEvents.quickSounds.lightning, enEvents.quickSounds.thunder].map((name) => screen.getByRole('button', { name }))
+    for (const button of strikes()) expect(button).not.toBeDisabled()
+
+    pickSpecificPlayerTarget()
+    for (const button of strikes()) expect(button).toBeDisabled()
+
+    fireEvent.change(await screen.findByLabelText(enEvents.statusBar.selectPlayerAria), { target: { value: 'Kate' } })
+    for (const button of strikes()) expect(button).not.toBeDisabled()
+  })
+
+  it('does not read empty teleport coordinates as 0,0, and offers no "teleport self"', async () => {
+    getBridgeStatus.mockResolvedValue({ modConnected: true } as never)
+    getPlayers.mockResolvedValue({ players: [{ name: 'Kate', online: true }] } as never)
+    renderEvents()
+    fireEvent.click(await screen.findByRole('button', { name: enEvents.sections.teleport.label }))
+    pickSpecificPlayerTarget()
+    fireEvent.change(await screen.findByLabelText(enEvents.statusBar.selectPlayerAria), { target: { value: 'Kate' } })
+
+    const go = () => screen.getByRole('button', { name: enEvents.teleport.teleportTarget.replace('{{target}}', 'Kate') })
+    expect(go()).toBeDisabled()
+    fireEvent.change(screen.getByLabelText(enEvents.teleport.xAria), { target: { value: '10000' } })
+    expect(go()).toBeDisabled()
+    fireEvent.change(screen.getByLabelText(enEvents.teleport.yAria), { target: { value: '0' } })
+    expect(go()).not.toBeDisabled()
+    // RCON has no character to move, so this could only ever fail.
+    expect(screen.queryByRole('button', { name: /teleport self/i })).not.toBeInTheDocument()
+  })
+})
+
+describe('Events.tsx: Bridge tools', () => {
+  const sendCommand = vi.mocked(panelBridgeApi.sendCommand)
+  const openTools = async () => {
+    getBridgeStatus.mockResolvedValue({ modConnected: true } as never)
+    getPlayers.mockResolvedValue({ players: [{ name: 'Kate', online: true }] } as never)
+    sendCommand.mockImplementation((action: string) => Promise.resolve({
+      success: true,
+      data: action === 'getSafehouses'
+        ? { safehouses: [{ id: 'sh1', title: 'Old server house', owner: 'Olaf', x: 1, y: 2, w: 3, h: 4, players: [] }] }
+        : {},
+    }) as never)
+    renderEvents()
+    fireEvent.click(await screen.findByRole('button', { name: enEvents.sections.bridgeOps.label }))
+  }
+
+  it('drops the last result and reloads the lists when the active server changes, even if both are connected', async () => {
+    await openTools()
+    fireEvent.click(await screen.findByRole('button', { name: enEvents.bridgeOps.runOperation }))
+    await waitFor(() => expect(screen.getAllByText(/Olaf/).length).toBeGreaterThan(0))
+
+    sendCommand.mockClear()
+    sendCommand.mockResolvedValue({ success: true, data: {} } as never)
+    await act(async () => { emitActiveServerChanged() })
+    expect(screen.queryByText(/Olaf/)).not.toBeInTheDocument()
+    await waitFor(() => expect(sendCommand).toHaveBeenCalledWith('getSafehouses', {}))
+  })
+
+  it('lets an offline player be typed while others are online, and forgets the name on a server switch', async () => {
+    await openTools()
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Select operation' }), { target: { value: 'safehouseRemovePlayer' } })
+    const typed = await screen.findByLabelText(enEvents.bridgeOps.manualEntryAria.replace('{{label}}', enEvents.operationForms.playerUsername))
+    fireEvent.change(typed, { target: { value: 'OfflineOlaf' } })
+    expect(typed).toHaveValue('OfflineOlaf')
+
+    // The name was typed for this server, not the next one.
+    await act(async () => { emitActiveServerChanged() })
+    await waitFor(() => expect(typed).toHaveValue(''))
   })
 })

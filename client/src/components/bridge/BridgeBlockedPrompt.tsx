@@ -41,11 +41,18 @@ export function BridgeBlockedPrompt({ activeServerId, iniFileName, playerCount }
   const serverId = status?.serverId ?? null
   const blocked = Boolean(status?.looseRefused && status.switchAvailability.toWorkshop.available)
 
+  // Only the switch fixes it. "Not blocked" alone doesn't mean fixed: every
+  // server start clears the console log the refusal is read from.
+  const switched = status?.method === 'workshop'
+
   useEffect(() => {
-    if (serverId !== null && !blocked) {
-      // Fixed: ask again should this server ever be blocked once more.
+    if (serverId !== null && switched) {
+      // Ask again should this server ever be blocked once more.
       try { localStorage.removeItem(declinedKey(serverId)) } catch { /* nothing stored */ }
     }
+  }, [serverId, switched])
+
+  useEffect(() => {
     setHidden(false)
     setView(serverId !== null && blocked && !readDeclined(serverId) ? 'ask' : 'none')
   }, [serverId, blocked])

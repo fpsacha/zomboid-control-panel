@@ -93,5 +93,8 @@ describe('Layout: Skip to content', () => {
     expect(window.location.hash).toBe('#/settings')
     expect(screen.getByTestId('where').textContent).toBe('/settings')
     expect(document.activeElement).toBe(document.getElementById('main-content'))
+    // Hidden (sr-only) text in a page stays inside this scroll box only while
+    // the box is positioned; otherwise the document scrolls too (#366).
+    expect(document.getElementById('main-content')).toHaveClass('relative', 'overflow-auto')
   })
 })

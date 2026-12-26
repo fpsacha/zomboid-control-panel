@@ -168,6 +168,8 @@
     "liveVehicleCleanupNoPermissionDesc": "Chunk yo ak done veyikil yo efase. Pou retire veyikil ki deja chaje sou sèvè a an dirèk, ou bezwen pèmisyon bridge.command, e wòl sa a pa genyen li -- yon admin ka bay li, oswa yon vye veyikil ap disparèt pou kont li lè zòn nan reload ankò.",
     "liveVehicleCleanupTooFragmentedTitle": "Netwayaj Veyikil An Dirèk Pa Fèt",
     "liveVehicleCleanupTooFragmentedDesc": "Chunk yo ak done veyikil yo efase. Seleksyon sa a te twò gaye pou senkronize veyikil an dirèk -- yon vye veyikil ap disparèt pou kont li lè zòn nan reload ankò.",
+    "liveVehicleCleanupOtherSaveTitle": "Netwayaj Veyikil An Dirèk Pa Fèt",
+    "liveVehicleCleanupOtherSaveDesc": "Nou pa t ka konfime sovgad sa a se pa sèvè aktif la, kidonk anyen pa retire sou sèvè k ap mache a. Done veyikil ki nan sovgad ou chwazi a netwaye kanmèm.",
     "pathSavedServerDesc": "Sove nan konfigirasyon sèvè aktif la — panèl la ap itilize chemen sa a pwochen fwa.",
     "pathSavedPanelDesc": "Sove nan paramèt panèl la.",
     "pathSaveFailedTitle": "Pa T Kapab Sove Chemen",

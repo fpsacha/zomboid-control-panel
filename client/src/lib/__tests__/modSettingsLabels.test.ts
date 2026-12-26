@@ -18,6 +18,8 @@ describe('formatModSettingLabel', () => {
 
   it('keeps an actual translated label intact', () => {
     expect(formatModSettingLabel('Allow switching modes')).toBe('Allow switching modes')
+    expect(formatModSettingLabel('Damage x0.5 in PvP')).toBe('Damage x0.5 in PvP')
+    expect(formatModSettingLabel('Max. weight (kg)')).toBe('Max. weight (kg)')
   })
 })
 

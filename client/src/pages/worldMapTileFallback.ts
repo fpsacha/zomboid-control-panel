@@ -57,6 +57,7 @@ export function resolveFallbackTile(
   lookup: (level: number, col: number, row: number) => TileCacheValue,
   request: (level: number, col: number, row: number) => void,
   maxFallbackLevels: number,
+  tileSize: number,
 ): FallbackTileDraw | null {
   for (let k = 1; k <= Math.min(level, maxFallbackLevels); k++) {
     const parentLevel = level - k;
@@ -68,12 +69,15 @@ export function resolveFallbackTile(
     const img = lookup(parentLevel, parentCol, parentRow);
     if (!img || img === "empty") continue;
 
-    // The ancestor tile's image covers `step`x`step` finer tiles' worth of
-    // DZI area, so our target is one (1/step)-sized sub-rectangle of it.
+    // A full ancestor tile covers `step`x`step` finer tiles' worth of DZI
+    // area, so our target is one (1/step)-sized sub-rectangle of it. Measured
+    // from the tile size, not the image: the last column and row are cut off
+    // at the map's edge. drawImage clips a rectangle that runs past the image
+    // and shrinks the destination with it.
     const fracCol = col - parentCol * step;
     const fracRow = row - parentRow * step;
-    const srcW = img.naturalWidth / step;
-    const srcH = img.naturalHeight / step;
+    const srcW = tileSize / step;
+    const srcH = tileSize / step;
     return {
       parentLevel,
       parentCol,

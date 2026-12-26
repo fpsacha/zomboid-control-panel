@@ -16,6 +16,14 @@ export function heapOfServers(servers: ServerInstance[]): number {
   return servers.reduce((sum, server) => sum + (Number(server.maxMemory) || 0), 0)
 }
 
+// Where one server's memory chart draws its warning and limit lines, in GB:
+// three quarters of its maximum memory, and just under all of it. Null when
+// the maximum isn't known.
+export function heapLines(maxMemory: number | null | undefined): { warnGB: number; limitGB: number } | null {
+  const max = Number(maxMemory)
+  return Number.isFinite(max) && max > 0 ? { warnGB: max * 0.75, limitGB: max * 0.95 } : null
+}
+
 export type PortConflict = {
   kind: 'game' | 'rcon'
   first: ServerInstance

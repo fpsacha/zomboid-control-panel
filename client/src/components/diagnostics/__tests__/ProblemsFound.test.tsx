@@ -1,8 +1,11 @@
 import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import type { Socket } from 'socket.io-client'
+import { SocketContext } from '@/contexts/SocketContext'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { Toaster } from '@/components/ui/toaster'
 import { ConfirmProvider } from '@/contexts/ConfirmContext'
 import { debugApi, modsApi, serverApi, serversApi, type ServerProblemsResult } from '@/lib/api'
 import { getDemoProblems } from '@/lib/demo'
@@ -49,7 +52,22 @@ const HEALTH = {
   }],
 }
 
-function renderIt(result: ServerProblemsResult = getDemoProblems(Date.parse('2026-10-20T12:00:00Z'))) {
+function fakeSocket() {
+  const handlers = new Map<string, Set<(payload?: unknown) => void>>()
+  const socket = {
+    on: (event: string, handler: (payload?: unknown) => void) => {
+      if (!handlers.has(event)) handlers.set(event, new Set())
+      handlers.get(event)!.add(handler)
+    },
+    off: (event: string, handler: (payload?: unknown) => void) => { handlers.get(event)?.delete(handler) },
+  }
+  const fire = (event: string, payload?: unknown) => act(async () => { handlers.get(event)?.forEach((h) => h(payload)) })
+  return { socket: socket as unknown as Socket, fire }
+}
+
+const memoryRow = () => screen.getByRole('heading', { name: 'The server ran out of memory' }).closest('li') as HTMLElement
+
+function renderIt(result: ServerProblemsResult = getDemoProblems(Date.parse('2026-10-20T12:00:00Z')), socket: Socket | null = null) {
   vi.mocked(debugApi.getProblems).mockResolvedValue(result)
   vi.mocked(modsApi.getModHealth).mockResolvedValue(HEALTH as never)
   vi.mocked(modsApi.autofixSnapshot).mockResolvedValue({ snapshotId: 'snap-1' })
@@ -61,7 +79,10 @@ function renderIt(result: ServerProblemsResult = getDemoProblems(Date.parse('202
     <MemoryRouter>
       <TooltipProvider>
         <ConfirmProvider>
-          <ProblemsFound />
+          <SocketContext.Provider value={socket}>
+            <ProblemsFound />
+          </SocketContext.Provider>
+          <Toaster />
         </ConfirmProvider>
       </TooltipProvider>
     </MemoryRouter>,
@@ -177,5 +198,50 @@ describe('Problems found', () => {
     expect(screen.queryByRole('button', { name: /Raise max memory/ })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Fix all safe issues' })).toBeNull()
     expect(screen.getAllByText("Your role can see this problem but can't apply its fixes.").length).toBeGreaterThan(0)
+  })
+})
+
+describe('Problems found, when the server changes under it', () => {
+  it('reads the new active server, and a restart confirmed too late is not sent to it', async () => {
+    const { socket, fire } = fakeSocket()
+    renderIt(undefined, socket)
+    await screen.findByText('The server ran out of memory')
+    fireEvent.click(within(memoryRow()).getByRole('button', { name: /restart/i }))
+    const dialog = await screen.findByRole('alertdialog')
+    const empty = getDemoProblems()
+    vi.mocked(debugApi.getProblems).mockResolvedValue({ ...empty, findings: [], counts: { critical: 0, warning: 0, info: 0, total: 0 } })
+
+    await fire('activeServerChanged', { server: { id: 'other' } })
+    expect(screen.queryByText('The server ran out of memory')).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: /restart/i }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(serverApi.restart).not.toHaveBeenCalled()
+  })
+
+  it('keeps a fixed mark while the old log is read, and drops it when a restart shows the problem again', async () => {
+    const { socket, fire } = fakeSocket()
+    renderIt(undefined, socket)
+    await screen.findByText('The server ran out of memory')
+    fireEvent.click(within(memoryRow()).getByRole('button', { name: /raise/i }))
+    await waitFor(() => expect(within(memoryRow()).queryByRole('button', { name: /raise/i })).not.toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Re-scan' }))
+    await waitFor(() => expect(debugApi.getProblems).toHaveBeenCalledTimes(2))
+    expect(within(memoryRow()).queryByRole('button', { name: /raise/i })).not.toBeInTheDocument()
+
+    await fire('server:status', { running: false })
+    await fire('server:status', { running: true })
+    fireEvent.click(await screen.findByRole('button', { name: 'Re-scan' }))
+    expect(await within(memoryRow()).findByRole('button', { name: /raise/i })).toBeInTheDocument()
+  })
+
+  it('takes the fixed mark back when the change is undone', async () => {
+    renderIt()
+    await screen.findByText('The server ran out of memory')
+    // Toasts outlive a test: wait for this one's fix before looking for Undo.
+    fireEvent.click(within(memoryRow()).getByRole('button', { name: /raise/i }))
+    await waitFor(() => expect(within(memoryRow()).queryByRole('button', { name: /raise/i })).not.toBeInTheDocument())
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    expect(await within(memoryRow()).findByRole('button', { name: /raise/i })).toBeInTheDocument()
   })
 })

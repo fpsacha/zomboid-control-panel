@@ -53,6 +53,19 @@ describe('ImportTemplateDialog: a file that fails to read surfaces an error inst
     expect(screen.getByPlaceholderText(en.pastePlaceholder)).toHaveValue('')
   })
 
+  it('reads the same file again when it is chosen a second time', async () => {
+    render(<ImportTemplateDialog open onClose={vi.fn()} onImported={vi.fn()} />)
+    const input = getFileInput()
+    // A browser fires change only when the input's value differs from before.
+    let value = ''
+    Object.defineProperty(input, 'value', { get: () => value, set: (next: string) => { value = next } })
+    value = 'C:\\fakepath\\template.pztemplate.json'
+    fireEvent.change(input, { target: { files: [makeFile('{"a":1}')] } })
+
+    await waitFor(() => expect(screen.getByPlaceholderText(en.pastePlaceholder)).toHaveValue('{"a":1}'))
+    expect(value).toBe('')
+  })
+
   it('control: a normal file still populates the textarea with no error shown', async () => {
     render(<ImportTemplateDialog open onClose={vi.fn()} onImported={vi.fn()} />)
 

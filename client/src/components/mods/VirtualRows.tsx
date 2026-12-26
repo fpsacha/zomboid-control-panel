@@ -46,7 +46,9 @@ export function VirtualRows<T>({
   })
 
   return (
-    <div ref={scrollRef} className={cn('overflow-y-auto', className)} data-virtualized={virtualize ? '' : undefined}>
+    // relative: an sr-only child is absolutely positioned; without it the list
+    // does not clip it and the page grows by the list's full height (#366).
+    <div ref={scrollRef} className={cn('relative overflow-y-auto', className)} data-virtualized={virtualize ? '' : undefined}>
       {virtualize ? (
         <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
           {virtualizer.getVirtualItems().map((item) => (

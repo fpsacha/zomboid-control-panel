@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { modsApi } from '@/lib/api'
 import type { ConflictScanResult } from '@/types'
@@ -54,6 +54,7 @@ function Harness(props: Partial<FixEverythingDeps>) {
     <>
       <FixEverythingButton onClick={fix.openDialog} disabledReason={deps.blockedReason} busy={fix.busy} />
       {fix.dialog}
+      <button type="button" data-testid="switch-server" onClick={fix.reset} />
     </>
   )
 }
@@ -104,6 +105,37 @@ describe('Fix everything', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Undo' })[0])
     await waitFor(() => expect(m.autofixRestore).toHaveBeenCalledWith('s1'))
     await waitFor(() => expect(m.deleteOrderRule).toHaveBeenCalledWith('r-new'))
+  })
+
+  it('forgets the fixes it was gathering when the active server changes', async () => {
+    prime()
+    let answer: (value: unknown) => void = () => {}
+    m.getModHealth.mockReturnValue(new Promise((resolve) => { answer = resolve }) as never)
+    render(<TooltipProvider><Harness /></TooltipProvider>)
+    fireEvent.click(screen.getByRole('button', { name: /Fix everything/ }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('switch-server'))
+    await act(async () => { answer(HEALTH) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('stops a run in progress when the active server changes, and offers no Undo', async () => {
+    prime()
+    let applied: (value: unknown) => void = () => {}
+    m.applyModHealthFix.mockReturnValue(new Promise((resolve) => { applied = resolve }) as never)
+    render(<TooltipProvider><Harness /></TooltipProvider>)
+    fireEvent.click(screen.getByRole('button', { name: /Fix everything/ }))
+    // The plan is in: until then Apply waits.
+    await screen.findByText('Higher-impact conflicts still open: 1 → 0')
+    fireEvent.click(screen.getByRole('button', { name: 'Apply selected (3)' }))
+    await waitFor(() => expect(m.applyModHealthFix).toHaveBeenCalled())
+
+    fireEvent.click(screen.getByTestId('switch-server'))
+    await act(async () => { applied({ applied: true, health: HEALTH }) })
+    expect(await screen.findByText(/^Stopped at:/)).toBeInTheDocument()
+    expect(m.addOrderRule).not.toHaveBeenCalled()
+    expect(m.saveModOrder).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
   })
 
   it('scans first when the cached scan is stale', async () => {

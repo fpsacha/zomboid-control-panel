@@ -162,6 +162,8 @@
     "liveVehicleCleanupNoPermissionDesc": "區塊及其載具記錄已刪除。從正在執行的伺服器中移除已載入的載具需要 bridge.command 權限，而該角色沒有此權限——管理員可以授予該權限，或者過時的載具會在該區域下次重新載入時自行消失。",
     "liveVehicleCleanupTooFragmentedTitle": "跳過了即時載具清理",
     "liveVehicleCleanupTooFragmentedDesc": "區塊及其載具記錄已刪除。此選擇過於分散，無法即時同步載具——過時的載具會在該區域下次重新載入時自行消失。",
+    "liveVehicleCleanupOtherSaveTitle": "跳過了即時載具清理",
+    "liveVehicleCleanupOtherSaveDesc": "無法確認此存檔屬於目前使用中的伺服器，因此沒有從正在執行的伺服器中移除任何載具。所選存檔中的載具記錄仍已清理。",
     "pathSavedServerDesc": "已儲存到當前伺服器設定——面板下次將使用此路徑。",
     "pathSavedPanelDesc": "已儲存到面板設定。",
     "pathSaveFailedTitle": "無法儲存路徑",

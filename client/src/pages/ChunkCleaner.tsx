@@ -190,6 +190,14 @@ function formatSize(bytes: number): string {
   return `${bytes} B`;
 }
 
+// How many chunks a tile range touches. The start offset counts: 4 tiles
+// from x=7 lie in two 8-tile chunks.
+function chunkSpan(start: number, length: number, tilesPerChunk: number): number {
+  const first = Math.floor(start / tilesPerChunk);
+  const last = Math.floor((start + Math.max(1, length) - 1) / tilesPerChunk);
+  return last - first + 1;
+}
+
 // A single bounding box across a non-contiguous chunk selection covers
 // chunks the operator never selected -- handleDelete's live vehicle-removal
 // step used to send exactly one such box (2026-08-31 bug hunt), so a
@@ -382,6 +390,9 @@ export default function ChunkCleaner() {
   // client-side half and chunks.js's CHUNKS_STALE_SERVER_SCAN for the
   // server-side one.
   const [scanServerId, setScanServerId] = useState<string | null>(null);
+  // Same value, readable right after loadChunks() resolves, before React has
+  // re-rendered with the new state (fetchOverlayData runs at that moment).
+  const scanServerIdRef = useRef<string | null>(null);
   const [loading, setLoading] = useState(false);
   // Live scan progress streamed over the socket while the map is loading.
   // total === 0 means indeterminate (B41 flat saves don't report per-dir progress).
@@ -716,6 +727,9 @@ export default function ChunkCleaner() {
     if (!nextPath) return;
     setCustomPath(nextPath);
     setSelectedSave("");
+    // Drop the old folder's list too: the safety net above would pick its
+    // first save again and scan that name in the new folder.
+    setSaves([]);
     await fetchSaves(nextPath);
   }, [customPathInput, fetchSaves]);
 
@@ -723,9 +737,10 @@ export default function ChunkCleaner() {
     setCustomPath("");
     setCustomPathInput("");
     setSelectedSave("");
+    setSaves([]);
     setDebugInfo(null);
-    await fetchSaves("");
-  }, [fetchSaves]);
+    await selectActiveServerSave(await fetchSaves(""));
+  }, [fetchSaves, selectActiveServerSave]);
 
   // One-click "try this path" handler for the empty-state suggestions panel.
   // Pre-fills the custom path input and triggers a fetch in one motion so the
@@ -735,6 +750,7 @@ export default function ChunkCleaner() {
       setCustomPathInput(suggested);
       setCustomPath(suggested);
       setSelectedSave("");
+      setSaves([]);
       setShowCustomPath(true);
       await fetchSaves(suggested);
     },
@@ -812,6 +828,7 @@ export default function ChunkCleaner() {
     setChunkVehicles([]);
     setChunkSafehouses([]);
     setScanServerId(null);
+    scanServerIdRef.current = null;
 
     // Unique id so concurrent/stale scans don't update each other's progress.
     const scanId = `${thisLoadId}-${Date.now().toString(36)}`;
@@ -861,6 +878,7 @@ export default function ChunkCleaner() {
       setBounds(chunksResult.bounds ?? null);
       setStats(statsResult);
       setScanServerId(chunksResult.resolvedServerId ?? null);
+      scanServerIdRef.current = chunksResult.resolvedServerId ?? null;
     } catch (error) {
       if (thisLoadId !== loadIdRef.current) return;
       toast({
@@ -898,6 +916,7 @@ export default function ChunkCleaner() {
     setChunkVehicles([]);
     setChunkSafehouses([]);
     setScanServerId(null);
+    scanServerIdRef.current = null;
     setSelectedSave("");
     // Clearing saves (not just selectedSave) matters here: the "safety
     // net" effect above re-picks saves[0] the instant selectedSave stops
@@ -926,6 +945,28 @@ export default function ChunkCleaner() {
     };
   }, [socket, customPath, invalidateStaleScan]);
 
+  // PanelBridge always talks to the active server, whatever save is open
+  // here. Its live vehicles and safehouses only belong on this map, and may
+  // only be removed, when the save is certainly that server's own. Anything
+  // uncertain (custom folder, no active server, lookup failed, a switch since
+  // the scan) counts as "no".
+  const isActiveServersSave = useCallback(async () => {
+    const scannedFor = scanServerIdRef.current;
+    if (customPath || !selectedSave || scannedFor === null) return false;
+    try {
+      // getResolvedActive falls back to the first server when none is active,
+      // so isActive has to be checked as well.
+      const { server } = await serversApi.getResolvedActive();
+      return Boolean(
+        server?.isActive &&
+          server.serverName === selectedSave &&
+          String(server.id) === String(scannedFor),
+      );
+    } catch {
+      return false;
+    }
+  }, [customPath, selectedSave]);
+
   // Fetch vehicles + safehouses from PanelBridge, convert to chunk coords
   const fetchOverlayData = useCallback(async () => {
     // Reuses loadChunks' own generation counter -- overlay data is only
@@ -933,6 +974,9 @@ export default function ChunkCleaner() {
     // every caller of fetchOverlayData (the selectedSave effect below,
     // and the post-delete refresh) always runs loadChunks first/around it.
     const thisLoadId = loadIdRef.current;
+    // loadChunks already cleared the previous save's overlay.
+    if (!(await isActiveServersSave())) return;
+    if (thisLoadId !== loadIdRef.current) return;
     try {
       const [vRes, sRes] = await Promise.allSettled([
         // getVehiclesDetailed enumerates every vehicle the server's cell
@@ -1011,8 +1055,8 @@ export default function ChunkCleaner() {
               owner: (s.owner as string) || "",
               x: Math.floor((s.x as number) / tilesPerChunk),
               y: Math.floor((s.y as number) / tilesPerChunk),
-              w: Math.max(1, Math.ceil(((s.w as number) || 1) / tilesPerChunk)),
-              h: Math.max(1, Math.ceil(((s.h as number) || 1) / tilesPerChunk)),
+              w: chunkSpan(s.x as number, (s.w as number) || 1, tilesPerChunk),
+              h: chunkSpan(s.y as number, (s.h as number) || 1, tilesPerChunk),
               players: Array.isArray(s.players) ? (s.players as string[]) : [],
               playerConnected: (s.playerConnected as boolean) || false,
             })),
@@ -1021,7 +1065,7 @@ export default function ChunkCleaner() {
     } catch {
       /* best-effort */
     }
-  }, []);
+  }, [isActiveServersSave]);
 
   useEffect(() => {
     if (selectedSave) {
@@ -2077,14 +2121,15 @@ export default function ChunkCleaner() {
     [scale, offset, getCanvasMousePos],
   );
 
-  const handleMouseLeave = useCallback(() => {
+  const handleMouseLeave = useCallback((e: React.MouseEvent) => {
     hoverWorldRef.current = null;
     if (isPanningRef.current) {
       isPanningRef.current = false;
     }
-    // Commit selection if one was in progress (don't lose the work)
+    // Commit selection if one was in progress (don't lose the work). Shift
+    // still means deselect here, as it does on mouse up.
     if (selectionStart && selectionEnd) {
-      commitSelection(false);
+      commitSelection(e.shiftKey);
     }
     scheduleDraw();
   }, [selectionStart, selectionEnd, commitSelection, scheduleDraw]);
@@ -2182,6 +2227,9 @@ export default function ChunkCleaner() {
       touchRef.current = { ...tr, pinchDist: null, moveDist: 0 };
 
       if (wasTap && tool === "select") {
+        // Without this the browser follows the tap with a mouse click, which
+        // toggles the same chunk straight back.
+        e.preventDefault();
         const canvas = canvasRef.current;
         const ct = e.changedTouches[0];
         if (canvas && ct) {
@@ -2281,7 +2329,14 @@ export default function ChunkCleaner() {
       // (server running, state unknown, active server changed) must leave the
       // live vehicles alone along with the chunks. Best-effort: the
       // authoritative cleanup happened server-side against vehicles.db.
-      if (deleteVehicles && (result.deleted ?? 0) > 0) {
+      if (deleteVehicles && (result.deleted ?? 0) > 0 && !(await isActiveServersSave())) {
+        // The bridge would remove another world's vehicles at these
+        // coordinates, for good. Send nothing and say so.
+        toast({
+          title: t("toasts.liveVehicleCleanupOtherSaveTitle"),
+          description: t("toasts.liveVehicleCleanupOtherSaveDesc"),
+        });
+      } else if (deleteVehicles && (result.deleted ?? 0) > 0) {
         const tilesPerChunk = isB42Ref.current ? 8 : 10;
         // One rectangle per call, not one call for the whole selection's
         // extent -- see decomposeIntoRectangles' own comment for why.
@@ -2984,6 +3039,9 @@ export default function ChunkCleaner() {
                       borderRadius: "0.375rem",
                       border: "1px solid hsl(var(--border))",
                       cursor: tool === "pan" ? "grab" : "crosshair",
+                      // Panning and pinching belong to the handlers below,
+                      // not to the page (as on the World Map).
+                      touchAction: "none",
                     }}
                     onMouseDown={handleMouseDown}
                     onMouseMove={handleMouseMove}

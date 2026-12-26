@@ -75,6 +75,18 @@ describe('Settings › Single Sign-On: one save bar', () => {
     }
   })
 
+  it('saves a client secret typed after the dots of the saved one', async () => {
+    getSettings.mockResolvedValue(SAVED as never)
+    updateSettings.mockResolvedValue({ success: true } as never)
+    const { container } = renderSso()
+    await screen.findByLabelText('Display name')
+    const secret = container.querySelector('#oidc-client-secret') as HTMLInputElement
+    expect(secret.value).not.toBe('')
+    fireEvent.change(secret, { target: { value: secret.value + 'new-secret' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith({ clientSecret: 'new-secret' }))
+  })
+
   it('saves only the changed field, and Discard puts an edit back', async () => {
     getSettings.mockResolvedValue(SAVED as never)
     updateSettings.mockResolvedValue({ success: true } as never)

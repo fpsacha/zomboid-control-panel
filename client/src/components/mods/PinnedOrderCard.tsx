@@ -161,7 +161,7 @@ export function PinnedOrderCard({ store, enabledModIds, modNames, canManage, onC
           {shown.length === 0 ? (
             <p className="px-4 py-6 text-center text-sm text-muted-foreground">{t('card.noMatches', { query: query.trim() })}</p>
           ) : (
-            <ul className="max-h-[28rem] divide-y divide-border/60 overflow-y-auto">{shown.map(renderRule)}</ul>
+            <ul className="relative max-h-[28rem] divide-y divide-border/60 overflow-y-auto">{shown.map(renderRule)}</ul>
           )}
         </>
       )}

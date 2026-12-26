@@ -53,6 +53,7 @@
   "SPAWNPOINTS_OBJECT_REQUIRED": "Objet de points d'apparition requis (indexé par profession)",
   "SPAWNREGIONS_FILE_NOT_FOUND": "Fichier de régions d'apparition introuvable",
   "SPAWNREGIONS_ARRAY_REQUIRED": "Tableau de régions d'apparition requis",
+  "SPAWNREGIONS_NEEDS_RAW_EDITOR": "Ce fichier de régions d'apparition contient des entrées que le formulaire ne peut pas afficher, et l'enregistrement depuis le formulaire les supprimerait. Utilisez plutôt l'éditeur brut. Rien n'a été écrit.",
   "RAW_FILE_INVALID_TYPE": "Type de fichier invalide",
   "FILE_NOT_FOUND": "Fichier introuvable",
   "RAW_CONTENT_STRING_REQUIRED": "Contenu sous forme de chaîne requis",
@@ -693,5 +694,7 @@
   "LOGIN_CORS_BLOCKED": "Connexion bloquée par la politique d'origine du navigateur. Pour une première configuration derrière un reverse proxy, définissez CORS_ORIGINS sur cette URL dans l'environnement du panneau, puis redémarrez-le. Sinon, ouvrez le panneau depuis une adresse locale ou du réseau local ; une fois la configuration terminée, gérez les origines dans Paramètres > Accès distant.",
   "SETUP_FAILED": "Impossible de créer le compte administrateur. Réessayez.",
   "FOLDER_NETWORK_SHARE_REFUSED": "Ce dossier se trouve sur un partage réseau ou est un chemin de périphérique Windows. Choisissez un dossier sur cet ordinateur, ou associez d'abord le partage à une lettre de lecteur.",
-  "PANEL_DATA_FOLDER_REFUSED": "Le dossier de données du panneau ne peut pas être son dossier de programme, un dossier qu'il contient (autre que son propre dossier de données), un dossier qui le contient, ni un dossier que le panneau fournit aux navigateurs web. Choisissez un autre dossier."
+  "PANEL_DATA_FOLDER_REFUSED": "Le dossier de données du panneau ne peut pas être son dossier de programme, un dossier qu'il contient (autre que son propre dossier de données), un dossier qui le contient, ni un dossier que le panneau fournit aux navigateurs web. Choisissez un autre dossier.",
+  "PANEL_PATHS_FIXED_IN_CONTAINER": "Avec Docker, ce sont les volumes du conteneur du panneau qui déterminent où sont ses données et ses journaux. Un dossier choisi ici serait perdu quand le conteneur est recréé, ce que fait chaque mise à jour du panneau. Associez plutôt un autre dossier de l'hôte à /app/data ou /app/logs.",
+  "PANEL_RESTART_NOT_SUPERVISED": "Le panneau s'exécute depuis le code source : rien ne le relancerait après son arrêt. Il est toujours en marche. Pour le redémarrer, arrêtez-le puis relancez-le là où vous l'avez lancé."
 }

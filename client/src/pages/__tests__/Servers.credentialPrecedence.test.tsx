@@ -166,7 +166,8 @@ async function detectSingleServerWithRcon() {
     serverConfigPath: '/srv/detected/data/Server/detected.ini',
     installPath: '/srv/detected',
     validInstallPath: true,
-    hasNoSteam: false,
+    // Every stock Windows install ships StartServer64_nosteam.bat.
+    hasNoSteam: true,
     detectedServers: [
       { serverName: 'detected', iniFile: 'detected.ini', rconPort: 27015, serverPort: 16261, publicName: 'Detected Server', hasRcon: true },
     ],
@@ -231,6 +232,7 @@ describe('Servers -- Add Existing Server credential precedence (manual entry alw
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
     const payload = create.mock.calls[0][0] as Record<string, unknown>
     expect(payload.importIniFrom).toEqual({ dataPath: '/srv/detected/data', serverName: 'detected' })
+    expect(payload.useNoSteam).toBeFalsy()
     expect(payload).not.toHaveProperty('rconPassword')
   })
 

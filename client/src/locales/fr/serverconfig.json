@@ -405,6 +405,10 @@
     "description": "Remplacer le fichier actuel par « {{filename}} » ? Les modifications non enregistrées de la config active seront perdues.",
     "confirmLabel": "Restaurer"
   },
+  "refreshConfirm": {
+    "title": "Recharger les fichiers et abandonner vos modifications ?",
+    "description": "L'actualisation relit tous les fichiers sur le disque. Vos modifications non enregistrées sur cette page seront perdues."
+  },
   "switchEditorConfirm": {
     "rawTitle": "Ignorer vos modifications brutes non enregistrées ?",
     "rawDescription": "L'éditeur brut contient des modifications non enregistrées. Continuer les ignore et recharge le fichier depuis le disque.",

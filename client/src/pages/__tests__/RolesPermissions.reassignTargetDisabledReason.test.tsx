@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import RolesPermissions from '../RolesPermissions'
 import { permissionsApi, usersApi, type CapabilityGroup, type RoleInfo } from '@/lib/api'
@@ -24,7 +24,7 @@ vi.mock('@/lib/api', async () => {
   return {
     ...actual,
     permissionsApi: { ...actual.permissionsApi, getCapabilities: vi.fn(), getRoles: vi.fn(), deleteRole: vi.fn() },
-    usersApi: { ...actual.usersApi, list: vi.fn() },
+    usersApi: { ...actual.usersApi, list: vi.fn(), assignRole: vi.fn() },
   }
 })
 
@@ -125,5 +125,29 @@ describe('RolesPermissions: delete dialog only offers reassign targets the calle
     const adminOption = await screen.findByRole('option', { name: 'admin' })
     expect(adminOption).not.toHaveAttribute('aria-disabled', 'true')
     expect(adminOption.closest('span[tabindex="0"]')).toBeNull()
+  })
+})
+
+describe('RolesPermissions: the delete dialog knows about a member assigned on this page', () => {
+  it('asks where the new member of a role goes', async () => {
+    listUsers.mockResolvedValue({
+      users: [{ id: 'u1', username: 'kate', role: 'Helpers', roleId: 'role-helpers', createdAt: '2026-01-01T00:00:00.000Z', lastLogin: null }],
+    })
+    vi.mocked(usersApi.assignRole).mockResolvedValue({
+      success: true, user: { id: 'u1', username: 'kate', role: 'Viewers', roleId: 'role-viewers' },
+    } as never)
+    render(
+      <TooltipProvider>
+        <RolesPermissions />
+      </TooltipProvider>,
+    )
+    const row = (await screen.findByText('kate')).closest('tr') as HTMLElement
+    fireEvent.pointerDown(within(row).getByRole('combobox'), { button: 0, ctrlKey: false, pointerType: 'mouse' })
+    fireEvent.click(await screen.findByRole('option', { name: 'Viewers' }))
+    await waitFor(() => expect(usersApi.assignRole).toHaveBeenCalledWith('u1', 'role-viewers'))
+    await waitFor(() => expect(within(row).getByRole('combobox')).toBeEnabled())
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete role' })[1])
+    expect(within(await screen.findByRole('dialog')).getByRole('combobox')).toBeInTheDocument()
   })
 })

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
+import { ConfirmProvider } from '@/contexts/ConfirmContext'
+import { UnsavedChangesProvider, useUnsavedChangesGuard } from '@/contexts/UnsavedChangesContext'
 import { SystemHealthBanner } from '../SystemHealthBanner'
 import { systemApi, type StorageHealth } from '@/lib/api'
 import en from '@/locales/en/systemHealthBanner.json'
@@ -164,5 +166,28 @@ describe('SystemHealthBanner', () => {
     )
     await waitFor(() => expect(getStorageHealth).toHaveBeenCalled())
     expect(container).toBeEmptyDOMElement()
+  })
+})
+
+describe('SystemHealthBanner Diagnostics button', () => {
+  it('asks before it leaves a page with unsaved edits', async () => {
+    getStorageHealth.mockResolvedValue(healthWith({ circuitBreaker: { open: true, lastError: 'ENOSPC', failCount: 5, cooldownEndsAt: null } }))
+    function DirtyPage() {
+      useUnsavedChangesGuard(true)
+      return <p>{useLocation().pathname}</p>
+    }
+    render(
+      <MemoryRouter initialEntries={['/config']}>
+        <ConfirmProvider>
+          <UnsavedChangesProvider>
+            <SystemHealthBanner />
+            <DirtyPage />
+          </UnsavedChangesProvider>
+        </ConfirmProvider>
+      </MemoryRouter>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: en.diagnostics }))
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+    expect(screen.getByText('/config')).toBeInTheDocument()
   })
 })

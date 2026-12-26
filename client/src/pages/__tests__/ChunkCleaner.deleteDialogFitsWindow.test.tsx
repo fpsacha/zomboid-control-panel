@@ -100,9 +100,10 @@ function renderChunkCleaner() {
 function setUp() {
   vi.stubGlobal('ResizeObserver', NoopResizeObserver)
   resolveMap.mockRejectedValue(new Error('not needed for this test'))
-  getResolvedActive.mockResolvedValue({ server: null })
+  // The bridge steps only run for the active server's own save.
+  getResolvedActive.mockResolvedValue({ server: { id: 's1', serverName: 'Ashenwood', isActive: true } as never })
   getSaves.mockResolvedValue({ saves: [testSave], debug: null })
-  getChunks.mockResolvedValue({ chunks: [chunkA, chunkB], bounds: { minX: 0, maxX: 10, minY: 0, maxY: 0 }, isB42: false })
+  getChunks.mockResolvedValue({ chunks: [chunkA, chunkB], bounds: { minX: 0, maxX: 10, minY: 0, maxY: 0 }, isB42: false, resolvedServerId: 's1' })
   getStats.mockResolvedValue(testStats)
   deleteChunks.mockResolvedValue({ deleted: 2, vehiclesDeleted: 0, errors: [] })
   sendCommand.mockImplementation((action: string) => {

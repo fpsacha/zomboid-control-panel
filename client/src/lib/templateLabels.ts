@@ -10,6 +10,7 @@ import {
   getIniSettingLabel,
   getSandboxSettingLabel,
 } from "./serverConfigSchema";
+import type { SimTemplateApplyResult } from "./api";
 import { resolveRegisteredTranslation } from "./paramTranslation";
 
 const ACRONYM_LABELS: Record<string, string> = {
@@ -63,4 +64,15 @@ export function formatDiffValue(value: unknown): string {
     return resolveRegisteredTranslation("templateDiffList", isOn ? "on" : "off", undefined) ?? (isOn ? "On" : "Off");
   }
   return String(value);
+}
+
+/**
+ * What an Apply really wrote. The server answers success when it had to leave
+ * the sandbox part out (SandboxVars.lua missing or unreadable), or found
+ * nothing it could set.
+ */
+export function summarizeTemplateApply({ ini, sandbox }: Pick<SimTemplateApplyResult, 'ini' | 'sandbox'>) {
+  const sandboxNotApplied = sandbox && !('applied' in sandbox) ? sandbox.reason : null
+  const appliedCount = (ini?.appliedKeys.length ?? 0) + (sandbox && 'applied' in sandbox ? sandbox.applied.length : 0)
+  return { appliedCount, sandboxNotApplied, complete: sandboxNotApplied === null && appliedCount > 0 }
 }

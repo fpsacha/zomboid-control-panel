@@ -314,6 +314,10 @@
     "description": "Substituir o arquivo atual por \"{{filename}}\"? As alterações não salvas na configuração em uso serão perdidas.",
     "confirmLabel": "Restaurar"
   },
+  "refreshConfirm": {
+    "title": "Recarregar os arquivos e descartar suas alterações?",
+    "description": "Atualizar lê todos os arquivos do disco novamente. As alterações não salvas nesta página serão perdidas."
+  },
   "switchEditorConfirm": {
     "rawTitle": "Descartar as alterações não salvas do texto?",
     "rawDescription": "O editor de texto tem alterações não salvas. Se continuar, elas serão descartadas e o arquivo será carregado de novo do disco.",

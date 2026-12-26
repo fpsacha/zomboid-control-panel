@@ -88,7 +88,12 @@ export function ImportTemplateDialog({ open, onClose, onImported }: ImportTempla
             type="file"
             accept=".json,.pztemplate.json,application/json"
             className="hidden"
-            onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              // Cleared so choosing the same file again (after an edit) fires.
+              e.target.value = ''
+              if (file) void handleFile(file)
+            }}
           />
           <Button variant="outline" onClick={() => fileInputRef.current?.click()} className="w-full">
             <Upload className="h-4 w-4" />

@@ -49,11 +49,16 @@ export function CreateTemplateDialog({ open, onClose, onCreated }: CreateTemplat
     setDescription('')
     setTags('')
     setError(null)
+    // The last capture may be another server's: without this, a failed read
+    // left it in place and Save stored it under the new name.
+    setCapture(null)
     setLoading(true)
+    let closed = false
     Promise.all([serverFilesApi.getIni(), serverFilesApi.getSandbox()])
-      .then(([ini, sandbox]) => setCapture(buildTemplateCapture(ini.settings, sandbox.sandbox)))
-      .catch(() => setError(t('failedToReadConfig')))
-      .finally(() => setLoading(false))
+      .then(([ini, sandbox]) => !closed && setCapture(buildTemplateCapture(ini.settings, sandbox.sandbox)))
+      .catch(() => { if (!closed) setError(t('failedToReadConfig')) })
+      .finally(() => { if (!closed) setLoading(false) })
+    return () => { closed = true }
   }, [open, t])
 
   // This dialog captures the active server's live INI/Sandbox once on open

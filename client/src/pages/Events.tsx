@@ -275,7 +275,6 @@ function getEventSuccessCopy(action: string, t: TFunction) {
     case 'Set time speed':
       return copy('timeSpeedUpdated')
     case 'Teleport':
-    case 'Teleport self':
     case 'Teleport player':
       return copy('teleportComplete')
     case 'Spawn vehicle':
@@ -1028,9 +1027,9 @@ const EVENT_SECTION_IDS = [
 // Sections whose commands act on a chosen player rather than the whole world.
 const TARGETED_SECTIONS: EventSectionKey[] = ['quickSounds', 'targetedSounds', 'horde', 'teleport']
 
-// How long an un-applied Clock pick (hour/day/month) is protected from the
-// 10 s bridge poll after the last edit.
-const CLOCK_EDIT_HOLD_MS = 120_000
+// How long an un-applied edit (clock, climate, visual, time speed) is
+// protected from the 10 s bridge poll after the last change.
+const PENDING_EDIT_HOLD_MS = 120_000
 
 const LG_QUERY = '(min-width: 1024px)'
 
@@ -1108,6 +1107,12 @@ export default function Events() {
   const vehicles = useMemo(() => getVehiclePresets(t), [t])
   const bridgeOperationTemplates = useMemo(() => getBridgeOperationTemplates(t), [t])
   const bridgeOperationForms = useMemo(() => getBridgeOperationForms(t), [t])
+  const defaultBridgeFormValues = useCallback((): Record<string, Record<string, string>> => Object.fromEntries(
+    Object.entries(bridgeOperationForms).map(([operation, form]) => [
+      operation,
+      Object.fromEntries(form.fields.map((field) => [field.key, field.defaultValue ?? ''])),
+    ]),
+  ), [bridgeOperationForms])
   const bridgeOperationGroups = useMemo(() => getBridgeOperationGroups(t), [t])
   const EVENT_SECTION_GROUPS = useMemo(() => ([
     {
@@ -1251,14 +1256,7 @@ export default function Events() {
 
   // Bridge operations (new Lua handlers)
   const [bridgeOperation, setBridgeOperation] = useState<string>('getSafehouses')
-  const [bridgeOperationFormValues, setBridgeOperationFormValues] = useState<Record<string, Record<string, string>>>(() => {
-    return Object.fromEntries(
-      Object.entries(bridgeOperationForms).map(([operation, form]) => {
-        const seeded = Object.fromEntries(form.fields.map((field) => [field.key, field.defaultValue ?? '']))
-        return [operation, seeded]
-      })
-    )
-  })
+  const [bridgeOperationFormValues, setBridgeOperationFormValues] = useState<Record<string, Record<string, string>>>(defaultBridgeFormValues)
   const [bridgeResultData, setBridgeResultData] = useState<BridgeResultData | null>(null)
   const [bridgeFormError, setBridgeFormError] = useState<string | null>(null)
   const [bridgeLastRunAt, setBridgeLastRunAt] = useState<string | null>(null)
@@ -1365,31 +1363,28 @@ export default function Events() {
   }, [playersGuard])
 
   const mountedRef = useRef(true)
-  // Suppress climate-slider overwrites from the 10s bridge poll while the
-  // user is actively dragging or has just released a slider. Updated by
-  // onValueChange on each climate Slider; cleared on apply/reset so the
-  // next poll picks up authoritative game state.
+  // These cards are edited first and sent later with their Apply button, so
+  // the 10 s bridge poll must not put the game's values back over a pending
+  // edit (Dusk, then Apply some seconds later): Apply would then send the old
+  // values. Each card holds the poll off until its edit is applied or reset
+  // (which clears the hold), the server changes, or the operator stops
+  // touching the card for PENDING_EDIT_HOLD_MS. One hold per card, so
+  // applying one does not drop a pending edit on another.
   const climateDirtyUntilRef = useRef(0)
   const markClimateDirty = useCallback(() => {
-    climateDirtyUntilRef.current = Date.now() + 2500
+    climateDirtyUntilRef.current = Date.now() + PENDING_EDIT_HOLD_MS
   }, [])
-  // Same drag-suppression shape as climateDirtyUntilRef, kept separate (not
-  // folded into "climate") since time speed is fetched in a different poll
-  // branch (timeRes, not floatsRes) and a shared name here would read as
-  // climate state gating an unrelated control.
+  const visualDirtyUntilRef = useRef(0)
+  const markVisualDirty = useCallback(() => {
+    visualDirtyUntilRef.current = Date.now() + PENDING_EDIT_HOLD_MS
+  }, [])
   const timeSpeedDirtyUntilRef = useRef(0)
   const markTimeSpeedDirty = useCallback(() => {
-    timeSpeedDirtyUntilRef.current = Date.now() + 2500
+    timeSpeedDirtyUntilRef.current = Date.now() + PENDING_EDIT_HOLD_MS
   }, [])
-  // The Clock card's hour/day/month are edited first and sent later with
-  // "Apply time and date", so a 2.5 s drag window is far too short: the 10 s
-  // poll would put the game's time back over a pending pick (Dusk, then Apply
-  // some seconds later). Hold the poll off until the edit is applied (which
-  // clears this), the server changes, or the operator stops touching the card
-  // for CLOCK_EDIT_HOLD_MS.
   const clockDirtyUntilRef = useRef(0)
   const markClockDirty = useCallback(() => {
-    clockDirtyUntilRef.current = Date.now() + CLOCK_EDIT_HOLD_MS
+    clockDirtyUntilRef.current = Date.now() + PENDING_EDIT_HOLD_MS
     setClockPending(true)
   }, [])
 
@@ -1485,6 +1480,8 @@ export default function Events() {
             setCloudIntensity(Math.round((findFloat(8)?.value ?? 0) * 100))
             setHumidity(Math.round((findFloat(12)?.value ?? 0.5) * 100))
             setPrecipitationIntensity(Math.round((findFloat(3)?.value ?? 0) * 100))
+          }
+          if (Date.now() >= visualDirtyUntilRef.current) {
             setDesaturation(Math.round((findFloat(0)?.value ?? 0) * 100))
             setNightStrength(Math.round((findFloat(2)?.value ?? 0) * 100))
             setAmbient(Math.round((findFloat(9)?.value ?? 0) * 100))
@@ -1591,15 +1588,29 @@ export default function Events() {
   // polled every 30s/10s above, so this is only about closing that window
   // immediately rather than introducing a new fetch), so this reloads
   // unconditionally, matching the Console-shape precedent. The bridge
-  // options effect (safehouses/factions/vehicles) already depends on
-  // `bridgeConnected`, so it re-runs on its own once checkBridgeStatus()
-  // picks up the new server's connectivity -- no separate handling needed.
+  // options lists (safehouses/factions/vehicles) are emptied and reloaded
+  // through their refresh tick: `bridgeConnected` does not change when both
+  // servers are connected.
   useEffect(() => {
     if (!socket) return
     const handleActiveServerChanged = () => {
-      // A pending clock pick was made against the old server's time.
+      // Pending edits were made against the old server's values.
+      climateDirtyUntilRef.current = 0
+      visualDirtyUntilRef.current = 0
+      timeSpeedDirtyUntilRef.current = 0
       clockDirtyUntilRef.current = 0
       setClockPending(false)
+      // So were the Bridge tools forms and the last result, whose rows carry
+      // buttons that act by a vehicle id the new server uses for another car.
+      setBridgeOperationFormValues(defaultBridgeFormValues())
+      setBridgeFormDirty(false)
+      setBridgeFormError(null)
+      setBridgeResultData(null)
+      setBridgeLastRunAt(null)
+      setBridgeSafehouseOptions([])
+      setBridgeFactionOptions([])
+      setBridgeVehicleOptions([])
+      setBridgeOptionsRefreshTick((tick) => tick + 1)
       fetchPlayers()
       checkBridgeStatus()
       // bug-hunt-2026-09-18 (round 20): `selectedPlayer` names a specific
@@ -1622,7 +1633,7 @@ export default function Events() {
     return () => {
       socket.off('activeServerChanged', handleActiveServerChanged)
     }
-  }, [socket, fetchPlayers, checkBridgeStatus])
+  }, [socket, fetchPlayers, checkBridgeStatus, defaultBridgeFormValues])
 
   useEffect(() => {
     if (!bridgeConnected || !canBridgeCommand) {
@@ -1951,6 +1962,8 @@ export default function Events() {
   const getTargetPlayer = useCallback(() => targetAll ? undefined : selectedPlayer || undefined, [targetAll, selectedPlayer])
 
   const parseCoord = (value: string): number | null => {
+    // Number('') is 0: an empty field would aim at the corner of the map.
+    if (value.trim() === '') return null
     const n = Number(value)
     return Number.isFinite(n) ? Math.floor(n) : null
   }
@@ -2067,12 +2080,18 @@ export default function Events() {
   // the authoritative multiplier, not a separate, disconnected value --
   // which is why reading it back (getGameTime's poll, above) is safe to
   // treat as real state.
-  const setGameTimeSpeed = () => executeCommand(`setTimeSpeed ${timeSpeed}`)
+  const setGameTimeSpeed = async () => {
+    const result = await executeCommand(`setTimeSpeed ${timeSpeed}`)
+    // Applied: the next poll may show the game's own value again.
+    timeSpeedDirtyUntilRef.current = 0
+    return result
+  }
 
   // Teleport commands
-  // teleportto only works if admin is in-game and teleports themselves
-  // For teleporting other players, include the selected player explicitly.
-  const teleportToCoords = (x: number, y: number, z: number, targetPlayer?: string) => {
+  // teleportto without a player name moves the admin who typed it in game.
+  // The panel's RCON connection has no player, so the game only answers
+  // "Error": always name the player.
+  const teleportToCoords = (x: number, y: number, z: number, targetPlayer: string) => {
     return executeCommand(buildTeleportToCommand(x, y, z, targetPlayer))
   }
   const teleportPlayerToPlayer = (player1: string, player2: string) =>
@@ -2772,7 +2791,7 @@ export default function Events() {
             note={bridgeConnected ? t('climate.sublabelOnline') : t('climate.sublabelOffline')}
             noteWarning={bridgeKnownOffline}
             actions={bridgeConnected ? (
-              <Button variant="ghost" size="sm" onClick={() => handleBridgeAction('Reset Climate', async () => { const r = await panelBridgeApi.resetClimateOverrides(); climateDirtyUntilRef.current = 0; return r })} disabled={bridgeLoading !== null}>
+              <Button variant="ghost" size="sm" onClick={() => handleBridgeAction('Reset Climate', async () => { const r = await panelBridgeApi.resetClimateOverrides(); climateDirtyUntilRef.current = 0; visualDirtyUntilRef.current = 0; return r })} disabled={bridgeLoading !== null}>
                 <RotateCcw aria-hidden="true" />
                 {t('climate.reset')}
               </Button>
@@ -2929,7 +2948,7 @@ export default function Events() {
             note={bridgeConnected ? t('visual.sublabelOnline') : t('visual.sublabelOffline')}
             noteWarning={bridgeKnownOffline}
             actions={bridgeConnected ? (
-              <Button variant="ghost" size="sm" onClick={() => handleBridgeAction('Reset Climate', async () => { const r = await panelBridgeApi.resetClimateOverrides(); climateDirtyUntilRef.current = 0; return r })} disabled={bridgeLoading !== null}>
+              <Button variant="ghost" size="sm" onClick={() => handleBridgeAction('Reset Climate', async () => { const r = await panelBridgeApi.resetClimateOverrides(); climateDirtyUntilRef.current = 0; visualDirtyUntilRef.current = 0; return r })} disabled={bridgeLoading !== null}>
                 <RotateCcw aria-hidden="true" />
                 {t('visual.reset')}
               </Button>
@@ -2945,7 +2964,7 @@ export default function Events() {
                     </Label>
                     <span className="text-xs font-medium tabular-nums text-primary">{percentOfRange(viewDistance, viewDistanceBounds)}%</span>
                   </div>
-                  <Slider aria-label={t('visual.viewDistanceAria')} value={[viewDistance]} onValueChange={([val]) => { markClimateDirty(); setViewDistance(val) }} min={viewDistanceBounds.min} max={viewDistanceBounds.max} step={sliderStepForRange(viewDistanceBounds)} disabled={!bridgeConnected} />
+                  <Slider aria-label={t('visual.viewDistanceAria')} value={[viewDistance]} onValueChange={([val]) => { markVisualDirty(); setViewDistance(val) }} min={viewDistanceBounds.min} max={viewDistanceBounds.max} step={sliderStepForRange(viewDistanceBounds)} disabled={!bridgeConnected} />
                 </div>
 
                 <div className="space-y-2">
@@ -2956,7 +2975,7 @@ export default function Events() {
                     </Label>
                     <span className="text-xs font-medium tabular-nums text-primary">{percentOfRange(dayLight, dayLightBounds)}%</span>
                   </div>
-                  <Slider aria-label={t('visual.dayLightAria')} value={[dayLight]} onValueChange={([val]) => { markClimateDirty(); setDayLight(val) }} min={dayLightBounds.min} max={dayLightBounds.max} step={sliderStepForRange(dayLightBounds)} disabled={!bridgeConnected} />
+                  <Slider aria-label={t('visual.dayLightAria')} value={[dayLight]} onValueChange={([val]) => { markVisualDirty(); setDayLight(val) }} min={dayLightBounds.min} max={dayLightBounds.max} step={sliderStepForRange(dayLightBounds)} disabled={!bridgeConnected} />
                 </div>
 
                 <div className="space-y-2">
@@ -2967,7 +2986,7 @@ export default function Events() {
                     </Label>
                     <span className="text-xs font-medium tabular-nums text-primary">{nightStrength}%</span>
                   </div>
-                  <Slider aria-label={t('visual.nightStrengthAria')} value={[nightStrength]} onValueChange={([val]) => { markClimateDirty(); setNightStrength(val) }} min={nightStrengthBounds.min} max={nightStrengthBounds.max} step={5} disabled={!bridgeConnected} />
+                  <Slider aria-label={t('visual.nightStrengthAria')} value={[nightStrength]} onValueChange={([val]) => { markVisualDirty(); setNightStrength(val) }} min={nightStrengthBounds.min} max={nightStrengthBounds.max} step={5} disabled={!bridgeConnected} />
                 </div>
 
                 <div className="space-y-2">
@@ -2978,7 +2997,7 @@ export default function Events() {
                     </Label>
                     <span className="text-xs font-medium tabular-nums text-primary">{desaturation}%</span>
                   </div>
-                  <Slider aria-label={t('visual.desaturationAria')} value={[desaturation]} onValueChange={([val]) => { markClimateDirty(); setDesaturation(val) }} min={desaturationBounds.min} max={desaturationBounds.max} step={5} disabled={!bridgeConnected} />
+                  <Slider aria-label={t('visual.desaturationAria')} value={[desaturation]} onValueChange={([val]) => { markVisualDirty(); setDesaturation(val) }} min={desaturationBounds.min} max={desaturationBounds.max} step={5} disabled={!bridgeConnected} />
                 </div>
 
                 <div className="space-y-2">
@@ -2989,7 +3008,7 @@ export default function Events() {
                     </Label>
                     <span className="text-xs font-medium tabular-nums text-primary">{ambient}%</span>
                   </div>
-                  <Slider aria-label={t('visual.ambientAria')} value={[ambient]} onValueChange={([val]) => { markClimateDirty(); setAmbient(val) }} min={ambientBounds.min} max={ambientBounds.max} step={5} disabled={!bridgeConnected} />
+                  <Slider aria-label={t('visual.ambientAria')} value={[ambient]} onValueChange={([val]) => { markVisualDirty(); setAmbient(val) }} min={ambientBounds.min} max={ambientBounds.max} step={5} disabled={!bridgeConnected} />
                 </div>
               </div>
 
@@ -3004,7 +3023,7 @@ export default function Events() {
                       panelBridgeApi.setClimateFloat(9, percentToUnitInterval(ambient)),
                     ])
                     // Allow the next poll to re-sync from authoritative game state.
-                    climateDirtyUntilRef.current = 0
+                    visualDirtyUntilRef.current = 0
                   })}
                   disabled={bridgeLoading !== null || !bridgeConnected}
                   className="h-9 gap-2 text-xs font-medium"
@@ -3229,7 +3248,7 @@ export default function Events() {
                     <Button
                       variant="outline"
                       onClick={() => handleAction('Lightning', () => triggerLightning(pickStrikeTarget()))}
-                      disabled={loading !== null || players.length === 0 || !canEndangerOrImpersonate}
+                      disabled={loading !== null || players.length === 0 || (!targetAll && !selectedPlayer) || !canEndangerOrImpersonate}
                       // eslint-disable-next-line local/no-dead-disabled-title -- already split (this file's own precedent, cited in the rule's docs): the disabled-reason (no players online) lives in the DisabledReason wrapper above; this title carries only the enabled-state hint. Marker added 2026-08-27.
                       title={players.length === 0 ? undefined : t('quickSounds.lightningTooltip')}
                       className="h-9 gap-2 text-xs font-medium text-warning hover:text-warning hover:border-warning/40"
@@ -3242,7 +3261,7 @@ export default function Events() {
                     <Button
                       variant="outline"
                       onClick={() => handleAction('Thunder', () => triggerThunder(pickStrikeTarget()))}
-                      disabled={loading !== null || players.length === 0 || !canEndangerOrImpersonate}
+                      disabled={loading !== null || players.length === 0 || (!targetAll && !selectedPlayer) || !canEndangerOrImpersonate}
                       // eslint-disable-next-line local/no-dead-disabled-title -- already split (this file's own precedent, cited in the rule's docs): the disabled-reason (no players online) lives in the DisabledReason wrapper above; this title carries only the enabled-state hint. Marker added 2026-08-27.
                       title={players.length === 0 ? undefined : t('quickSounds.thunderTooltip')}
                       className="h-9 gap-2 text-xs font-medium"
@@ -3560,19 +3579,6 @@ export default function Events() {
                   <DisabledReason reason={!canRconExecute ? t('common.noPermissionRconExecute') : null}>
                     <Button
                       variant="outline"
-                      onClick={() => handleAction('Teleport self', () => teleportToCoords(teleportCoordX as number, teleportCoordY as number, teleportCoordZ as number))}
-                      disabled={loading !== null || !hasValidTeleportCoords || !canRconExecute}
-                      // eslint-disable-next-line local/no-dead-disabled-title -- pure hint (this file's own precedent, cited in the rule's docs as "Teleport Player/Self"); the parenthetical is an always-relevant server-side note, not tied to the disabled condition (invalid coords / action in flight; the missing rcon.execute reason is the DisabledReason wrapper's). Triaged 2026-08-27.
-                      title={t('teleport.teleportSelfTitle')}
-                      className="h-9 gap-2 text-xs font-medium"
-                    >
-                      {loading === 'Teleport self' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MapPin className="w-3.5 h-3.5" />}
-                      {t('teleport.teleportSelf')}
-                    </Button>
-                  </DisabledReason>
-                  <DisabledReason reason={!canRconExecute ? t('common.noPermissionRconExecute') : null}>
-                    <Button
-                      variant="outline"
                       onClick={() => handleAction('Teleport player', () => teleportToCoords(teleportCoordX as number, teleportCoordY as number, teleportCoordZ as number, selectedPlayer))}
                       disabled={loading !== null || !hasValidTeleportCoords || !selectedPlayer || !canRconExecute}
                       // eslint-disable-next-line local/no-dead-disabled-title -- pure hint (this file's own precedent, cited in the rule's docs as "Teleport Player/Self"); an unconditional action description, no branch of it explains any of the four disable conditions (the missing rcon.execute reason is the DisabledReason wrapper's). Triaged 2026-08-27.
@@ -3824,13 +3830,16 @@ export default function Events() {
                             if (field.type === 'combo') {
                               const options = getBridgeComboOptions(field.key)
                               const hasOptions = options.length > 0
-                              const showManualFallback = !hasOptions && !bridgeOptionsLoading
+                              // Player lists only hold who is online; an offline
+                              // member or owner has to be typed.
+                              const isPlayerField = field.key === 'username' || field.key === 'owner'
+                              const showManualFallback = isPlayerField || (!hasOptions && !bridgeOptionsLoading)
 
                               return (
                                 <div key={field.key} className="space-y-1.5">
                                   <Label htmlFor={fieldId}>{field.label}{field.required ? t('bridgeOps.requiredSuffix') : ''}</Label>
                                   <Select
-                                    value={hasOptions ? value : ''}
+                                    value={options.some((option) => option.value === value) ? value : ''}
                                     onValueChange={(next) => setBridgeFieldValue(field.key, next)}
                                     disabled={bridgeOptionsLoading || !hasOptions}
                                   >

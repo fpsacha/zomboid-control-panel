@@ -610,6 +610,10 @@
             "label": "RCON",
             "message": "Le serveur est hors ligne — RCON se connectera à son démarrage."
           },
+          "warn": {
+            "label": "RCON déconnecté",
+            "message": "RCON n'est pas connecté. Le serveur est peut-être hors ligne, ou l'adresse, le port ou le mot de passe RCON est incorrect."
+          },
           "fail": {
             "label": "RCON déconnecté",
             "message": "Le serveur est en cours d'exécution mais RCON n'est pas connecté. Vérifiez le port et le mot de passe RCON.",
@@ -982,7 +986,11 @@
           },
           "skip": {
             "label": "Battement du mod",
-            "message": "Le serveur est hors ligne — le battement reprendra à son démarrage."
+            "message": "Le serveur est hors ligne — le battement reprendra à son démarrage.",
+            "unknown": {
+              "label": "Battement du mod",
+              "message": "L'état du processus serveur est inconnu — impossible d'en déduire l'état du signal de vie."
+            }
           },
           "fail": {
             "stale": {

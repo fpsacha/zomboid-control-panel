@@ -1039,6 +1039,7 @@
       "title": "RCON conectado",
       "description": "El panel se conectó a tu servidor por RCON."
     },
+    "rconNoAnswer": { "title": "RCON conectado, pero los comandos fallan", "description": "El panel inició sesión en RCON, pero el servidor no respondió a un comando de prueba. Si aún se está iniciando, vuelve a intentarlo cuando esté en marcha." },
     "rconFailed": {
       "title": "Error de conexión RCON",
       "fallback": "El panel no pudo conectarse a RCON. Verifica el host, el puerto, la contraseña y las reglas del cortafuegos."

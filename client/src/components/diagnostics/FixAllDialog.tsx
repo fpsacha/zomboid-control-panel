@@ -23,12 +23,17 @@ const noName = () => undefined
 export function FixAllDialog({
   preview,
   onClose,
-  onChanged,
+  onApplied,
+  onUndone,
+  isCurrent,
 }: {
   preview: FixAllPreview
   onClose: () => void
-  /** After the run or its Undo wrote something: the page scans again. */
-  onChanged: (appliedIds: string[]) => void
+  /** The findings the run fixed, and the same ones once it is undone. */
+  onApplied: (ids: string[]) => void
+  onUndone: (ids: string[]) => void
+  /** False once another server became active: the rest of the run must not reach it. */
+  isCurrent: () => boolean
 }) {
   const { t } = useTranslation('problems')
   const text = useProblemText()
@@ -39,6 +44,7 @@ export function FixAllDialog({
   const [outcome, setOutcome] = useState<{ applied: number; skipped: number; failedLabel?: string; message?: string } | null>(null)
   const [undo, setUndo] = useState<FixAllUndo | null>(null)
   const [undoError, setUndoError] = useState<string | null>(null)
+  const [appliedIds, setAppliedIds] = useState<string[]>([])
 
   const label = useCallback((item: FixAllItem): string => (
     item.type === 'healthFix'
@@ -60,7 +66,10 @@ export function FixAllDialog({
     setProgress({ current: 0, total: selected.length, label: '' })
     const run = await runFixAll(selected, {
       snapshot: () => modsApi.autofixSnapshot(),
-      applyHealthFix: (issue, fix) => modsApi.applyModHealthFix(issue.id, fix.action, fix.params),
+      applyHealthFix: async (issue, fix) => {
+        if (!isCurrent()) throw new Error()
+        return modsApi.applyModHealthFix(issue.id, fix.action, fix.params)
+      },
       setMaxMemory: (serverId, gb) => serversApi.update(serverId, { maxMemory: gb }),
     }, (index, item) => setProgress({
       current: Math.max(0, index) + 1,
@@ -69,7 +78,9 @@ export function FixAllDialog({
     }))
     setUndo(hasUndo(run.undo) ? run.undo : null)
     const failedAt = run.failed ? (run.failed.item ? selected.indexOf(run.failed.item) : 0) : selected.length
-    onChanged(selected.slice(0, failedAt).map((item) => item.finding.id))
+    const ids = selected.slice(0, failedAt).map((item) => item.finding.id)
+    setAppliedIds(ids)
+    onApplied(ids)
     setOutcome({
       applied: run.applied,
       skipped: run.skipped,
@@ -90,7 +101,7 @@ export function FixAllDialog({
         setMaxMemory: (serverId, gb) => serversApi.update(serverId, { maxMemory: gb }),
       })
       setUndo(null)
-      onChanged([])
+      onUndone(appliedIds)
       setPhase('undone')
     } catch (err) {
       setUndoError(getUserErrorMessage(err, t('fixAll.failedFallback')))

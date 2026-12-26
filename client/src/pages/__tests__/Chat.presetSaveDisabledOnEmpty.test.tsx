@@ -68,7 +68,7 @@ function renderChat() {
 
 async function setUp() {
   getPlayers.mockResolvedValue({ players: [] } as Awaited<ReturnType<typeof playersApi.getPlayers>>)
-  getAppSettings.mockResolvedValue({ chatPresets: ['Existing preset'] } as unknown as Awaited<ReturnType<typeof configApi.getAppSettings>>)
+  getAppSettings.mockResolvedValue({ settings: { chatPresets: ['Existing preset'] } } as unknown as Awaited<ReturnType<typeof configApi.getAppSettings>>)
   getChatInfo.mockResolvedValue({ success: false } as Awaited<ReturnType<typeof panelBridgeApi.getChatInfo>>)
 }
 

@@ -53,6 +53,7 @@
   "SPAWNPOINTS_OBJECT_REQUIRED": "Spawn points object required (keyed by profession)",
   "SPAWNREGIONS_FILE_NOT_FOUND": "Spawn regions file not found",
   "SPAWNREGIONS_ARRAY_REQUIRED": "Spawn regions array required",
+  "SPAWNREGIONS_NEEDS_RAW_EDITOR": "This spawn regions file holds entries the form can't show, and saving from the form would delete them. Use the raw editor instead. Nothing was written.",
   "RAW_FILE_INVALID_TYPE": "Invalid file type",
   "FILE_NOT_FOUND": "File not found",
   "RAW_CONTENT_STRING_REQUIRED": "Content string required",
@@ -691,5 +692,7 @@
   "LOGIN_CORS_BLOCKED": "Connection blocked by browser origin policy. For first-time reverse-proxy setup, set CORS_ORIGINS to this URL in the panel environment and restart it. Otherwise open the panel from a local/LAN address; after setup, manage origins in Settings > Remote Access.",
   "SETUP_FAILED": "We couldn't create the admin account. Try again.",
   "FOLDER_NETWORK_SHARE_REFUSED": "This folder is on a network share or is a Windows device path. Choose a folder on this computer, or map the share to a drive letter first.",
-  "PANEL_DATA_FOLDER_REFUSED": "The panel's data folder can't be its program folder, a folder inside it (other than its own data folder), a folder that holds it, or a folder the panel serves to web browsers. Choose another folder."
+  "PANEL_DATA_FOLDER_REFUSED": "The panel's data folder can't be its program folder, a folder inside it (other than its own data folder), a folder that holds it, or a folder the panel serves to web browsers. Choose another folder.",
+  "PANEL_PATHS_FIXED_IN_CONTAINER": "In Docker, the volumes of the panel's container decide where its data and logs are kept. A folder set here would be lost when the container is recreated, which every panel update does. Map another host folder to /app/data or /app/logs instead.",
+  "PANEL_RESTART_NOT_SUPERVISED": "The panel runs from source, so nothing would start it again after it stops. It is still running. To restart it, stop it and start it again where you started it."
 }

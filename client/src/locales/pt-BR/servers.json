@@ -286,6 +286,7 @@
   "deleteDialog": {
     "title": "Remover servidor do painel?",
     "description": "Isso remove o servidor \"{{name}}\" do gerenciamento do painel.",
+    "launcherFileNotDeletable": "Este servidor aponta para um arquivo de inicialização, não para uma pasta, então o painel não pode excluir os arquivos dele. Exclua-os no host.",
     "alsoDeleteFilesLabel": "Excluir também os arquivos do servidor",
     "alsoDeleteFilesDesc": "Isso exclui permanentemente todos os arquivos em:",
     "dataPathNestedWarningTitle": "Isso também vai excluir o save do mundo",
@@ -316,6 +317,7 @@
     "selectBranch": "Selecionar branch",
     "publicStable": "Público (estável)",
     "currentBadge": "atual",
+    "branchUnknown": "O painel não consegue saber qual branch este servidor tem instalado. Escolha-o aqui: outro branch substitui a versão do jogo.",
     "branchHintDefault": "Selecione o branch da Steam de onde baixar",
     "branchDescriptions": {
       "public": "Versão estável atual. Recomendada para a maioria dos servidores.",

@@ -7,7 +7,9 @@ export function formatModSettingLabel(value: string | undefined, groupName?: str
   let label = String(value || '').trim()
   if (!label) return ''
 
-  const isInternalKey = /^Sandbox_/i.test(label) || /[_\.]/.test(label) || /[a-z\d][A-Z]/.test(label)
+  // A key has no spaces. A label that has some was written for people, so its
+  // dots and capitals ("0.5", "PvP") are meant.
+  const isInternalKey = /^Sandbox_/i.test(label) || (!/\s/.test(label) && (/[_\.]/.test(label) || /[a-z\d][A-Z]/.test(label)))
   if (!isInternalKey) return label
 
   label = label.replace(/^Sandbox_/i, '')

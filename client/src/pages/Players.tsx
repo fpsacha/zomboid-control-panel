@@ -103,7 +103,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { PageAlerts, type PageAlert } from '@/components/PageAlerts'
 import { DisabledReason } from '@/components/DisabledReason'
 import { useUrlParamState } from '@/hooks/useUrlParamState'
-import { useUnsavedChangesGuard } from '@/contexts/UnsavedChangesContext'
+import { useConfirmLeave, useUnsavedChangesGuard } from '@/contexts/UnsavedChangesContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { useConfirm } from '@/contexts/ConfirmContext'
 import { useSocket } from '@/contexts/SocketContext'
@@ -198,7 +198,7 @@ const TELEPORT_PRESETS = [
   { name: 'Rosewood', x: '8000', y: '11300', z: '0' },
   { name: 'Louisville', x: '12500', y: '3500', z: '0' },
   { name: 'March Ridge', x: '9900', y: '12800', z: '0' },
-  { name: 'Ekron', x: '4500', y: '9000', z: '0' },
+  { name: 'Ekron', x: '550', y: '9750', z: '0' },
   { name: 'Military Base', x: '10300', y: '12900', z: '0' },
 ]
 
@@ -416,14 +416,16 @@ export default function Players() {
   const [teleportX, setTeleportX] = useState('')
   const [teleportY, setTeleportY] = useState('')
   const [teleportZ, setTeleportZ] = useState('0')
-  const [teleportTarget, setTeleportTarget] = useState('')
+  // null = not edited: the field shows the selected player. An emptied field
+  // is '' and stays empty (same for the voice-ban name below).
+  const [teleportTarget, setTeleportTarget] = useState<string | null>(null)
 
   // SteamID Ban states
   const [banSteamId, setBanSteamId] = useState('')
   const [steamBanReason, setSteamBanReason] = useState('')
 
   // Voice Ban states
-  const [voiceBanUsername, setVoiceBanUsername] = useState('')
+  const [voiceBanUsername, setVoiceBanUsername] = useState<string | null>(null)
   const [voiceBanEnabled, setVoiceBanEnabled] = useState(true)
 
   // Power states (local tracking since server doesn't report these)
@@ -1006,6 +1008,7 @@ export default function Players() {
       setTypingManualTarget(false)
       setSettledManualTarget('')
       setPlayers([])
+      setPeakPlayers(0)
       setPlayerPowers({})
       setRosterVitals({})
       setPlayerStats({})
@@ -1066,11 +1069,15 @@ export default function Players() {
   // NEXT player's dialog opened pre-filled with the previous player's target
   // (heading Bob, teleport Alice) or with the level last granted (Set enabled,
   // already on "admin"). The character export has the same reset in
-  // CharacterImportExportDialog.
+  // CharacterImportExportDialog. So are the kick and ban reasons and the "ban
+  // the IP too" tick: ticked for Alice and cancelled, it was still on for Bob.
   useEffect(() => {
-    setTeleportTarget('')
+    setTeleportTarget(null)
     setAccessLevel('')
-    setVoiceBanUsername('')
+    setVoiceBanUsername(null)
+    setKickReason('')
+    setBanReason('')
+    setBanIp(false)
   }, [selectedPlayer])
 
   // `fn` normally resolves to something the caller doesn't inspect (kick,
@@ -1198,8 +1205,8 @@ export default function Players() {
     return undefined
   }
 
-  const handleTeleport = (targetOverride?: string) => {
-    const target = (targetOverride ?? teleportTarget ?? '').trim() || selectedPlayer
+  const handleTeleport = () => {
+    const target = (teleportTarget ?? selectedPlayer).trim()
     if (!target || !teleportX || !teleportY) return
     const label = t('actions.teleportPlayer')
     handleAction(label, async () => {
@@ -1214,7 +1221,7 @@ export default function Players() {
       setTeleportX('')
       setTeleportY('')
       setTeleportZ('0')
-      setTeleportTarget('')
+      setTeleportTarget(null)
     }, target)
   }
 
@@ -1511,8 +1518,11 @@ export default function Players() {
       playerCardRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
     })
   }
-  // A roster click selects at once, even mid-typing.
-  const pickRosterPlayer = (name: string) => {
+  // A roster click selects at once, even mid-typing. Another player's note
+  // replaces the one in the box, so an unsaved note asks first.
+  const confirmLeave = useConfirmLeave()
+  const pickRosterPlayer = async (name: string) => {
+    if (canModerate && noteDirty && name !== selectedPlayer && !(await confirmLeave())) return
     selectPlayer(name)
     revealPlayerCard()
   }
@@ -3221,7 +3231,7 @@ export default function Players() {
         setTeleportDialogOpen(open)
         // A target typed over the selected player's name is for this
         // opening only; closing without teleporting drops it.
-        if (!open) setTeleportTarget('')
+        if (!open) setTeleportTarget(null)
       }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
@@ -3239,7 +3249,7 @@ export default function Players() {
               <Label htmlFor="teleport-target">{t('teleportDialog.targetLabel')}</Label>
               <Input
                 id="teleport-target"
-                value={teleportTarget || selectedPlayer}
+                value={teleportTarget ?? selectedPlayer}
                 onChange={(e) => setTeleportTarget(e.target.value)}
                 placeholder={t('teleportDialog.targetPlaceholder')}
               />
@@ -3311,8 +3321,8 @@ export default function Players() {
           </DialogBody>
           <DialogFooter>
             <Button
-              onClick={() => handleTeleport(teleportTarget || selectedPlayer)}
-              disabled={loading || !teleportX || !teleportY || !(teleportTarget || selectedPlayer)}
+              onClick={handleTeleport}
+              disabled={loading || !teleportX || !teleportY || !(teleportTarget ?? selectedPlayer).trim()}
             >
               {loading ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : null}
               {t('teleportDialog.submit')}
@@ -3321,7 +3331,10 @@ export default function Players() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={voiceBanDialogOpen} onOpenChange={setVoiceBanDialogOpen}>
+      <Dialog open={voiceBanDialogOpen} onOpenChange={(open) => {
+        setVoiceBanDialogOpen(open)
+        if (!open) setVoiceBanUsername(null)
+      }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('voiceBanDialog.title')}</DialogTitle>
@@ -3333,7 +3346,7 @@ export default function Players() {
             <div>
               <Label>{t('voiceBanDialog.usernameLabel')}</Label>
               <Input
-                value={voiceBanUsername || selectedPlayer}
+                value={voiceBanUsername ?? selectedPlayer}
                 onChange={(e) => setVoiceBanUsername(e.target.value)}
                 placeholder={t('voiceBanDialog.usernamePlaceholder')}
               />
@@ -3352,16 +3365,16 @@ export default function Players() {
           <DialogFooter>
             <Button
               onClick={() => {
-                const target = voiceBanUsername || selectedPlayer
+                const target = (voiceBanUsername ?? selectedPlayer).trim()
                 if (!target) return
                 setVoiceBanUsername(target)
                 handleAction(voiceBanEnabled ? t('actions.voiceBan') : t('actions.voiceUnban'),
                   () => playersApi.voiceBan(target, voiceBanEnabled), () => {
                     setVoiceBanDialogOpen(false)
-                    setVoiceBanUsername('')
+                    setVoiceBanUsername(null)
                   }, target)
               }}
-              disabled={loading || (!voiceBanUsername && !selectedPlayer)}
+              disabled={loading || !(voiceBanUsername ?? selectedPlayer).trim()}
             >
               {loading ? <Loader2 className="w-4 h-4 me-2 animate-spin" /> : null}
               {voiceBanEnabled ? (

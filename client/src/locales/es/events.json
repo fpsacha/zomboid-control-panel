@@ -335,8 +335,6 @@
     "y": "y",
     "z": "z",
     "zTip": "El piso del edificio, no una altura — 0 es la planta baja, valores más altos son pisos superiores.",
-    "teleportSelf": "teletransportarse",
-    "teleportSelfTitle": "Teletransportarse (el administrador debe estar dentro del juego)",
     "teleportTarget": "teletransportar a {{target}}",
     "targetFallback": "objetivo",
     "teleportPlayerTitle": "Teletransportar al jugador seleccionado a coordenadas",

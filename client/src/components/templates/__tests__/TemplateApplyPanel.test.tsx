@@ -88,6 +88,34 @@ describe('TemplateApplyOutcome', () => {
     expect(screen.getByText('Disk full')).toBeInTheDocument()
   })
 
+  it.each([
+    [{ appliedKeys: ['PVP'], skippedKeys: [] }, 'Template partly applied', true],
+    [null, 'Template not applied', false],
+  ])('does not call it applied when the sandbox part was left out (ini: %j)', (ini, title, restartNote) => {
+    render(
+      <TemplateApplyOutcome
+        applyError={null}
+        applyResult={{ success: true, ini, sandbox: { skipped: true, reason: 'SandboxVars.lua not found' }, backups: [] }}
+        canManage
+      />,
+    )
+    expect(screen.queryByText('Template Applied')).not.toBeInTheDocument()
+    expect(screen.getByText(title)).toBeInTheDocument()
+    expect(screen.getByText('Sandbox settings were not applied: SandboxVars.lua not found')).toBeInTheDocument()
+    expect(screen.queryByText(/next time the server restarts/) !== null).toBe(restartNote)
+  })
+
+  it('says applied when both parts went in', () => {
+    render(
+      <TemplateApplyOutcome
+        applyError={null}
+        applyResult={{ success: true, ini: { appliedKeys: ['PVP'], skippedKeys: [] }, sandbox: { applied: ['settings.Zombies'], skipped: [] }, backups: [] } as never}
+        canManage
+      />,
+    )
+    expect(screen.getByText('Template Applied')).toBeInTheDocument()
+  })
+
   it('shows nothing before an Apply', () => {
     const { container } = render(<TemplateApplyOutcome applyError={null} applyResult={null} canManage />)
     expect(container).toBeEmptyDOMElement()

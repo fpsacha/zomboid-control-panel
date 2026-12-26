@@ -615,11 +615,13 @@ async function fetchWithRetry(
         // allowed once, and only when the server explicitly says the access
         // token expired, or that it got none (isRefreshableAuthFailure).
         // This remains safe for mutations because the server rejected the
-        // original request before performing it.
+        // original request before performing it. It covers /api/auth/ too:
+        // only the login check answers with these codes, and it leaves the
+        // sign-in, refresh and reset routes alone. A wrong current password
+        // is a 400.
         if (
           response.status === 401 &&
           !authenticationReplayUsed &&
-          !url.includes("/api/auth/") &&
           isRefreshableAuthFailure(401, await responseCode(response), sentToken)
         ) {
           authenticationReplayUsed = true;
@@ -991,6 +993,10 @@ export const serverApi = {
   getBranches: (steamcmdPath?: string) =>
     apiGet(
       `/server/branches${steamcmdPath ? `?steamcmdPath=${encodeURIComponent(steamcmdPath)}` : ""}`,
+      // Each try starts a SteamCMD that can need longer than the default
+      // 15 s, so wait for one instead of starting more.
+      { timeout: 45000 },
+      0,
     ) as Promise<{ branches: SteamBranch[]; source: string; message: string }>,
 
   // Ports and folders for another server on this host -- see
@@ -1965,8 +1971,9 @@ export const modsApi = {
       modIdsStripped: number;
       mapFoldersStripped: number;
     }>,
+  // One Steam request per added or removed item, all before the answer.
   collectionSync: () =>
-    apiPost("/mods/collection/sync", {}) as Promise<{
+    apiPost("/mods/collection/sync", {}, { timeout: 10 * 60 * 1000 }) as Promise<{
       success: boolean;
       collectionId: string;
       added: string[];
@@ -2051,15 +2058,14 @@ export const modsApi = {
     workshopId: string,
     selectedModIds?: string[],
     includeAllModIds?: boolean,
-    displayName?: string,
-    mapFolder?: string,
+    /** discoverModIds' mapFolders, for an item the server has not downloaded yet. */
+    mapFolders?: string[],
   ) =>
     apiPost("/mods/add-mod-advanced", {
       workshopId,
       selectedModIds,
       includeAllModIds,
-      displayName,
-      mapFolder,
+      mapFolders,
     }) as Promise<{
       success: boolean;
       workshopId: string;
@@ -2082,6 +2088,8 @@ export const modsApi = {
       workshopId: string;
       selectedModIds?: string[];
       includeAllModIds?: boolean;
+      /** Typed by the admin, for an item the server has not downloaded yet. */
+      mapFolders?: string[];
     }>,
     track?: boolean,
   ) =>
@@ -2472,6 +2480,10 @@ export interface ConflictWinnerSuggestion {
   params?: { ruleId?: string; files?: number; conflicting?: number; otherFiles?: number; workshopId?: string };
 }
 
+// A delete answers once every file is copied to the backup and removed, up to
+// 100,000 of them.
+const CHUNK_DELETE_TIMEOUT_MS = 10 * 60 * 1000;
+
 // Chunks API (Chunk Cleaner)
 // Large saves can have 50k+ chunk files — directory traversal takes time, so we
 // use a generous timeout. The chunk scan streams `chunkScan:progress` over the
@@ -2526,7 +2538,7 @@ export const chunksApi = {
       deleteVehicles,
       force,
       expectedServerId,
-    }),
+    }, { timeout: CHUNK_DELETE_TIMEOUT_MS }),
   deleteRegion: (
     saveName: string,
     minX: number,
@@ -2552,7 +2564,7 @@ export const chunksApi = {
       deleteVehicles,
       force,
       expectedServerId,
-    }),
+    }, { timeout: CHUNK_DELETE_TIMEOUT_MS }),
   browse: (browsePath?: string) =>
     apiGet(
       `/chunks/browse${browsePath ? `?path=${encodeURIComponent(browsePath)}` : ""}`,
@@ -3014,8 +3026,9 @@ export const serversApi = {
       alreadyRunning?: boolean;
       message?: string;
     }>,
+  // Answers once the server is down, like serverApi.stop.
   stop: (id: string | number) =>
-    apiPost(`/servers/${id}/stop`) as Promise<{
+    apiPost(`/servers/${id}/stop`, undefined, { timeout: 3 * 60 * 1000 }) as Promise<{
       success: boolean;
       alreadyStopped?: boolean;
       confirmed?: boolean;
@@ -3026,6 +3039,9 @@ export const serversApi = {
       success: boolean;
       message?: string;
     }>,
+  // The Steam branch this server's install is on; null when unknown.
+  getInstalledBranch: (id: string | number) =>
+    apiGet(`/servers/${id}/installed-branch`, undefined, 0) as Promise<{ branch: string | null }>,
   steamUpdate: (
     steamcmdPath: string,
     installPath: string,
@@ -3113,8 +3129,9 @@ export const dockerApi = {
 
 // Server Files API (INI, Sandbox, Spawn Points)
 export interface SpawnPoint {
-  worldX: number;
-  worldY: number;
+  // Absent in Build 42 files, where posX/posY are whole-map coordinates.
+  worldX?: number;
+  worldY?: number;
   posX: number;
   posY: number;
   posZ?: number;
@@ -3646,6 +3663,13 @@ export interface BridgeCommandResult<T = Record<string, unknown>> {
 // cost. Raising their timeout too would not fix that contention, only wait
 // longer to observe it.
 export const BRIDGE_SLOW_ENUMERATION_TIMEOUT_MS = 75000;
+
+// Above the server's own 120 s for these two (SLOW_ACTIONS in
+// server/services/panelBridge.js), for the same reason.
+const BRIDGE_UTILITIES_TIMEOUT_MS = 135000;
+
+// Above two bridge commands at 60 s each (commandTimeoutMs over SFTP).
+const BRIDGE_CHARACTER_IMPORT_TIMEOUT_MS = 135000;
 
 // Panel Bridge API (for direct Lua mod communication)
 // An SFTP host whose SSH host key the panel is refusing (server/services/
@@ -4386,14 +4410,14 @@ export const panelBridgeApi = {
     apiPost("/panel-bridge/utilities/restore", {
       power: power !== false,
       water: water !== false,
-    }) as Promise<UtilitiesChangeResult>,
+    }, { timeout: BRIDGE_UTILITIES_TIMEOUT_MS }) as Promise<UtilitiesChangeResult>,
 
   // Shut off utilities
   shutOffUtilities: (power?: boolean, water?: boolean) =>
     apiPost("/panel-bridge/utilities/shutoff", {
       power: power !== false,
       water: water !== false,
-    }) as Promise<UtilitiesChangeResult>,
+    }, { timeout: BRIDGE_UTILITIES_TIMEOUT_MS }) as Promise<UtilitiesChangeResult>,
 
   // =============================================
   // V1.5.0 CHARACTER EXPORT/IMPORT
@@ -4401,14 +4425,17 @@ export const panelBridgeApi = {
 
   // Export character data (XP, perks, skills, traits)
   exportCharacter: (username: string): Promise<CharacterExportResponse> =>
-    apiPost("/panel-bridge/character/export", { username }),
+    apiPost("/panel-bridge/character/export", { username }, { timeout: BRIDGE_SLOW_ENUMERATION_TIMEOUT_MS }),
 
-  // Import character data (apply XP, perks to player)
+  // Import character data (apply XP, perks to player). The route runs two
+  // bridge commands in a row (a snapshot export, then the import), up to 60 s
+  // each over SFTP. Giving up earlier reports a failure for an import that
+  // still lands, and trying again adds every item a second time.
   importCharacter: (
     username: string,
     data: CharacterImportData,
   ): Promise<CharacterImportResponse> =>
-    apiPost("/panel-bridge/character/import", { username, data }),
+    apiPost("/panel-bridge/character/import", { username, data }, { timeout: BRIDGE_CHARACTER_IMPORT_TIMEOUT_MS }),
 
   // =============================================
   // ZOMBIE CONTROLS
@@ -4800,7 +4827,12 @@ export const backupApi = {
         xhr.open("POST", `${API_BASE}/backup/upload`, true);
         if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
         xhr.setRequestHeader("Content-Type", "application/zip");
-        xhr.setRequestHeader("X-Backup-Filename", file.name);
+        // A header holds Latin-1 only: any other letter made this throw. The
+        // server keeps just these characters of the name anyway.
+        xhr.setRequestHeader(
+          "X-Backup-Filename",
+          file.name.replace(/[^A-Za-z0-9_.\- ]/g, "_"),
+        );
         let lastActivity = Date.now();
         let timedOut = false;
         xhr.upload.onprogress = (e) => {
@@ -4855,7 +4887,11 @@ export const backupApi = {
     if (status >= 200 && status < 300 && payload?.success) {
       return payload;
     }
-    throw new Error(payload?.error || `Upload failed (HTTP ${status})`);
+    throw new ApiError(payload?.error || `Upload failed (HTTP ${status})`, {
+      status,
+      code: payload?.code,
+      data: payload,
+    });
   },
 
   // Download a backup file with authentication
@@ -5042,7 +5078,8 @@ export const serversDetectApi = {
       path,
       confirm: true,
       ...(options?.confirmShared ? { confirmShared: true } : {}),
-    }),
+      // A whole game install, deleted before the answer.
+    }, { timeout: 10 * 60 * 1000 }),
 };
 
 // Update Checker API
@@ -5424,7 +5461,7 @@ export const usersApi = {
   create: (data: {
     username: string;
     password: string;
-    role: "admin" | "technician" | "moderator";
+    roleId: string;
   }): Promise<{ success: boolean; user: ManagedUserAccount }> =>
     apiPost("/auth/users", data),
 

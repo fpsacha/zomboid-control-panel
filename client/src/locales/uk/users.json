@@ -67,7 +67,6 @@
   "toasts": {
     "userCreatedTitle": "Обліковий запис створено",
     "userCreatedDescription": "{{username}} тепер може входити як «{{role}}».",
-    "userCreatedRoleAssignFailedDescription": "{{username}} створено з роллю «moderator», але призначити роль «{{role}}» не вдалося: {{reason}}. Змініть її в розділі «Ролі та дозволи».",
     "userDeletedTitle": "Обліковий запис видалено",
     "userDeletedDescription": "{{username}} більше не може входити.",
     "actionFailedTitle": "Не вдалося виконати дію",

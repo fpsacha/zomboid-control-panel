@@ -271,15 +271,9 @@ export function SpawnBrowser({ mode, open, onOpenChange, playerName, onSpawn }: 
   /* ---------- Keyboard ---------- */
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      if (search) {
-        e.preventDefault()
-        setSearch('')
-        return
-      }
-      // otherwise let Radix close
-      return
-    }
+    // Enter on a button that is not a list row (category, Rescan, quantity,
+    // Close) must press that button, not spawn the selected row.
+    if (e.key === 'Enter' && (e.target as HTMLElement).closest('button:not([role="option"])')) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setHighlightIndex(prev => Math.min(prev + 1, rows.length - 1))
@@ -384,6 +378,13 @@ export function SpawnBrowser({ mode, open, onOpenChange, playerName, onSpawn }: 
           'grid grid-rows-[auto_auto_1fr_auto]'
         )}
         onKeyDown={handleKeyDown}
+        // Radix closes on Escape before onKeyDown sees it: the first Escape
+        // clears the search, the next one closes.
+        onEscapeKeyDown={(e) => {
+          if (!search) return
+          e.preventDefault()
+          setSearch('')
+        }}
       >
         {/* ========== HEADER ========== */}
         <header className="flex items-center gap-3 border-b border-border/70 bg-card/60 px-5 h-14 shrink-0">

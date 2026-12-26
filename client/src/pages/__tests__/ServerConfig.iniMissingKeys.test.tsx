@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import ServerConfig from '../ServerConfig'
+import { MASKED_SECRET } from '@/lib/maskedSecret'
 import { serverApi, serverFilesApi, serversApi } from '@/lib/api'
 
 // GH#182 follow-up. The form filled every schema key a file lacked with the
@@ -88,7 +89,18 @@ describe('ServerConfig.tsx INI tab: keys the file does not have', () => {
     await clickSave()
 
     await waitFor(() => expect(saveIni).toHaveBeenCalledTimes(1))
-    expect(saveIni).toHaveBeenCalledWith({ PublicName: 'Other', PVP: 'true' })
+    expect(saveIni).toHaveBeenCalledWith({ PublicName: 'Other' })
+  })
+
+  it('a password typed after the dots of the saved one is sent without them', async () => {
+    mockLoads({ RCONPassword: MASKED_SECRET })
+    renderIniTab('RCONPassword')
+
+    fireEvent.change(await screen.findByDisplayValue(MASKED_SECRET), { target: { value: MASKED_SECRET + 'new-pass' } })
+    await clickSave()
+
+    await waitFor(() => expect(saveIni).toHaveBeenCalledTimes(1))
+    expect(saveIni).toHaveBeenCalledWith({ RCONPassword: 'new-pass' })
   })
 
   it('a key the file lacks is sent once the operator sets it (ShowCoordinates, new in 42.21)', async () => {
@@ -102,7 +114,7 @@ describe('ServerConfig.tsx INI tab: keys the file does not have', () => {
     await clickSave()
 
     await waitFor(() => expect(saveIni).toHaveBeenCalledTimes(1))
-    expect(saveIni).toHaveBeenCalledWith({ PublicName: 'Mine', ShowCoordinates: 'true' })
+    expect(saveIni).toHaveBeenCalledWith({ ShowCoordinates: 'true' })
   })
 
   it('shows the 42.21 defaults for a missing key: Public and Enable Safehouses are off', async () => {
@@ -138,7 +150,7 @@ describe('ServerConfig.tsx INI tab: keys the file does not have', () => {
     await clickSave()
 
     await waitFor(() => expect(saveIni).toHaveBeenCalledTimes(1))
-    expect(saveIni).toHaveBeenCalledWith({ PublicName: 'Mine', PingFrequency: '20' })
+    expect(saveIni).toHaveBeenCalledWith({ PingFrequency: '20' })
   })
 
   it('SteamScoreboard=admin (B41) shows Off -- what B42 falls back to -- and says the game does not accept the value', async () => {

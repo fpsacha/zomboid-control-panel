@@ -41,7 +41,7 @@
     "onlineCaption_one": "joueur",
     "onlineCaption_other": "joueurs",
     "rosterDetail": "Déjà vus, hors ligne",
-    "peakToday": "Pic du jour",
+    "peakToday": "Pic depuis l'ouverture de la page",
     "roster": "Effectif",
     "rosterCaption": "vus",
     "rosterTip": "Joueurs avec qui vous vous êtes déjà connecté, actuellement hors ligne. Quelqu'un en ligne à l'instant n'est pas compté ici tant qu'il ne s'est pas déconnecté — c'est pourquoi ce nombre peut afficher 0 alors qu'une carte joueur est active au-dessus.",

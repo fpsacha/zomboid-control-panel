@@ -154,6 +154,8 @@ export interface InstallInFlightMarker {
   installPath: string;
   serverName: string;
   startedAt: number;
+  /** The install's own data folder; null (or absent, from an older panel) for the default one. */
+  zomboidDataPath?: string | null;
 }
 
 export function readInstallInFlightMarker(): InstallInFlightMarker | null {
@@ -444,6 +446,11 @@ export default function ServerSetup() {
   // A leftover marker from a PREVIOUS page load (see readInstallInFlightMarker
   // above) -- not this session's own install, which uses `installing` above.
   const [resumeMarker, setResumeMarker] = useState<InstallInFlightMarker | null>(null);
+  // Set once the operator continues that install: settings that load after
+  // the click are the active server's and must not replace its values.
+  const resumedRef = useRef(false);
+  // The server this wizard just created, for "Start Server Now".
+  const createdServerIdRef = useRef<string | number | null>(null);
   const [installProgress, setInstallProgress] = useState<{
     percent: number;
     downloaded: string;
@@ -626,11 +633,11 @@ export default function ServerSetup() {
           setHasSteamCmd(true);
         }
         if (settings.serverPath) {
-          setInstallPath(settings.serverPath);
+          if (!resumedRef.current) setInstallPath(settings.serverPath);
           settingsInstallPathRef.current = settings.serverPath;
         }
-        if (settings.serverName) setServerName(settings.serverName);
-        if (settings.zomboidDataPath) {
+        if (settings.serverName && !resumedRef.current) setServerName(settings.serverName);
+        if (settings.zomboidDataPath && !resumedRef.current) {
           setZomboidDataPath(settings.zomboidDataPath);
           setUseCustomDataPath(true);
         }
@@ -987,6 +994,7 @@ export default function ServerSetup() {
           // aim it at whatever was active before (or nothing).
           if (createResult.server?.id) {
             try {
+              createdServerIdRef.current = createResult.server.id;
               await serversApi.activate(createResult.server.id);
               setLogs((prev) => [
                 ...prev,
@@ -1324,7 +1332,12 @@ export default function ServerSetup() {
       // outcome arrives later over the socket (see handleInstallComplete).
       // Remember that an install is in flight so a reload before then can
       // still tell the user something was attempted, instead of forgetting.
-      writeInstallInFlightMarker({ installPath, serverName, startedAt: Date.now() });
+      writeInstallInFlightMarker({
+        installPath,
+        serverName,
+        startedAt: Date.now(),
+        zomboidDataPath: useCustomDataPath ? zomboidDataPath : null,
+      });
     } catch (error) {
       installOperationPathRef.current = null;
       const rawMessage = rawErrorMessageIntentional(error, t("common.unknownError"));
@@ -1438,6 +1451,7 @@ export default function ServerSetup() {
         // just-configured server is the active one.
         if (createResult.server?.id) {
           try {
+            createdServerIdRef.current = createResult.server.id;
             await serversApi.activate(createResult.server.id);
             addLog("success", t("toasts.activeServerSwitchedLog"));
           } catch (error) {
@@ -1504,7 +1518,15 @@ export default function ServerSetup() {
     if (!canControlServer) return;
     setStartingServer(true);
     try {
-      await serverApi.start();
+      // serverApi.start() starts whichever server is active, and that can have
+      // changed since the install finished.
+      const createdId = createdServerIdRef.current;
+      const active = createdId === null ? null : (await serversApi.getActive()).server;
+      if (createdId === null || String(active?.id) === String(createdId)) {
+        await serverApi.start();
+      } else {
+        await serversApi.start(createdId);
+      }
       toast({
         title: t("toasts.serverStartingTitle"),
         description: t("toasts.serverStartingDesc"),
@@ -1721,6 +1743,10 @@ export default function ServerSetup() {
     setResumedInstall(true);
     setInstallPath(resumeMarker.installPath);
     setServerName(resumeMarker.serverName);
+    // Not the active server's data folder, which the settings prefilled.
+    resumedRef.current = true;
+    setZomboidDataPath(resumeMarker.zomboidDataPath || "");
+    setUseCustomDataPath(!!resumeMarker.zomboidDataPath);
     goTo("full", 2); // Server Config -- where installPath/serverName live
     setResumeMarker(null);
   };
@@ -1955,10 +1981,10 @@ export default function ServerSetup() {
               value={maxMemory}
               className="h-8 w-20 bg-background text-end font-mono"
               clamp={n => Math.min(128, Math.max(1, n))}
-              onChange={value => {
-                setMaxMemory(value)
-                if (value < minMemory) setMinMemory(value)
-              }}
+              onChange={setMaxMemory}
+              // On leaving the field, not per key: the "1" of a typed 16 would
+              // pull the minimum down to 1 for good.
+              onBlur={() => { if (maxMemory < minMemory) setMinMemory(maxMemory) }}
               aria-label={t("common.maxRamAria")}
             />
           </div>

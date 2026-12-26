@@ -344,7 +344,7 @@ export function ConflictsPanel({
                   <div className="px-3 py-1.5 text-[11px] font-medium text-warning/80 border-b border-border/30 bg-warning/5">
                     {(() => { const n = streamConflicts[streamConflicts.length - 1]?.conflictsSoFar ?? streamConflicts.length; return t('conflictsFoundSoFar', { count: n }) })()}
                   </div>
-                  <div className="max-h-32 overflow-y-auto">
+                  <div className="relative max-h-32 overflow-y-auto">
                     {streamConflicts.slice(-8).map((c) => (
                       <div key={`${c.file}:${c.conflictsSoFar}`} className={`flex items-center gap-2 px-3 py-1 text-[11px] conflict-stream-enter ${
                         c.severity === 'high' ? 'bg-destructive/5' : c.severity === 'medium' ? 'bg-warning/5' : ''
@@ -917,7 +917,7 @@ export function ConflictsPanel({
 
                           {/* Pairs list */}
                           {filteredPairs.length > 0 ? (
-                            <div className="max-h-[min(calc(100vh-420px),70vh)] min-h-[200px] overflow-y-auto rounded-lg border border-border/20 pe-1">
+                            <div className="relative max-h-[min(calc(100vh-420px),70vh)] min-h-[200px] overflow-y-auto rounded-lg border border-border/20 pe-1">
                               <div className="p-1.5 space-y-2">
                                 {(groupByWinner
                                   ? groupedPairs
@@ -948,7 +948,7 @@ export function ConflictsPanel({
                                   const posB = loadOrderMap.get(pair.modB.modId)
                                   const winner = posA != null && posB != null ? (posA > posB ? 'A' : posB > posA ? 'B' : null) : null
                                   return (
-                                    <AccordionItem key={pairKey} value={pairKey} className={`border rounded-lg px-0 overflow-hidden border-s-[3px] conflict-pair-enter ${
+                                    <AccordionItem key={pairKey} value={pairKey} data-conflict-pair={pairKey} className={`border rounded-lg px-0 overflow-hidden border-s-[3px] conflict-pair-enter ${
                                       maxSeverity === 'high' ? 'border-s-destructive/60 bg-destructive/[0.02]' : maxSeverity === 'medium' ? 'border-s-warning/50' : 'border-s-primary/40'
                                     }`} style={{ animationDelay: `${Math.min(pairIdx * 50, 400)}ms` }}>
                                       <AccordionTrigger className="px-3 py-2.5 hover:no-underline hover:bg-muted/20 [&[data-state=open]]:bg-muted/15 transition-colors">
@@ -1262,6 +1262,9 @@ export function ConflictsPanel({
                       // not enabled. That must not read as fixed here any
                       // more than it does in handleFixAll below.
                       setDepAddResults(prev => ({ ...prev, [key]: result.modId !== null ? 'added' as const : 'error' as const }));
+                      // The page's own mod list must know it, or "Make X
+                      // win" and the other lists still go by the one before.
+                      fetchData();
                     } catch {
                       setDepAddResults(prev => ({ ...prev, [key]: 'error' as const }));
                     } finally {
@@ -1360,6 +1363,7 @@ export function ConflictsPanel({
                         }
                         return next
                       })
+                      fetchData() // as in handleAddDep
                     } catch (err) {
                       reportClientError('Failed to add all dependencies.', err)
                       for (const r of addableRows) {
@@ -1401,7 +1405,7 @@ export function ConflictsPanel({
                       {/* Flat list — one row per dependency. Added rows
                           stay visible (with strikethrough) so users can
                           undo an accidental add via the Remove button. */}
-                      <div className="rounded-lg border border-border/30 overflow-hidden divide-y divide-border/20 max-h-[min(calc(100vh-380px),70vh)] min-h-[200px] overflow-y-auto">
+                      <div className="relative rounded-lg border border-border/30 overflow-hidden divide-y divide-border/20 max-h-[min(calc(100vh-380px),70vh)] min-h-[200px] overflow-y-auto">
                         {rows.map((row) => {
                           const added = depAddResults[row.key] === 'added'
                           const adding = depAdding.includes(row.key)
@@ -1666,7 +1670,9 @@ export function ConflictsPanel({
             setModDetailsId(null)
             // Defer scroll until accordion has opened
             setTimeout(() => {
-              const el = document.querySelector(`[data-state][value="${CSS.escape(key)}"]`) as HTMLElement | null
+              // Radix does not write an item's `value` to the page. Compared as
+              // text, not in a selector: a mod ID can hold any character.
+              const el = Array.from(document.querySelectorAll<HTMLElement>('[data-conflict-pair]')).find(item => item.dataset.conflictPair === key)
               el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
             }, 120)
           }

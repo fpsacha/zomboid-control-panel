@@ -1,5 +1,8 @@
 {
   "appliedTitle": "Modèl Aplike",
+  "partlyAppliedTitle": "Modèl aplike an pati",
+  "notAppliedTitle": "Modèl pa aplike",
+  "sandboxNotApplied": "Paramèt sandbox yo pa aplike: {{reason}}",
   "iniKeysUpdated_one": "{{count}} kle INI mete ajou. ",
   "iniKeysUpdated_other": "{{count}} kle INI mete ajou. ",
   "iniKeysUpdated_many": "{{count}} kle INI mete ajou. ",

@@ -69,11 +69,16 @@ export function AutoUpdateResultBanner({ serverRunning }: { serverRunning?: bool
       setScheduled(null)
       refreshResult()
     }
+    // Called off (turned off, another server active, the server busy): no
+    // restart is coming.
+    const handleCancelled = () => setScheduled(null)
     socket.on('server:autoUpdateScheduled', handleScheduled)
     socket.on('server:autoUpdateComplete', handleComplete)
+    socket.on('server:autoUpdateCancelled', handleCancelled)
     return () => {
       socket.off('server:autoUpdateScheduled', handleScheduled)
       socket.off('server:autoUpdateComplete', handleComplete)
+      socket.off('server:autoUpdateCancelled', handleCancelled)
     }
   }, [socket, refreshResult])
 
@@ -97,6 +102,9 @@ export function AutoUpdateResultBanner({ serverRunning }: { serverRunning?: bool
   if (!scheduled && !showResult) return null
 
   const isFailure = result?.status === 'failed'
+  // Installed, but the relaunch failed: no plain success until it is up again.
+  const leftDown = !isFailure && result?.serverUp === false && serverRunning !== true
+  const isAlert = isFailure || leftDown
 
   return (
     <>
@@ -119,21 +127,25 @@ export function AutoUpdateResultBanner({ serverRunning }: { serverRunning?: bool
       )}
       {showResult && result && (
         <div
-          role={isFailure ? 'alert' : 'status'}
-          aria-live={isFailure ? 'assertive' : 'polite'}
+          role={isAlert ? 'alert' : 'status'}
+          aria-live={isAlert ? 'assertive' : 'polite'}
           className={cn(
             'mb-3 flex items-start gap-3 rounded-md border px-3 py-2.5',
-            isFailure ? 'border-destructive/35 bg-destructive/[0.05]' : 'border-success/35 bg-success/[0.05]'
+            isFailure
+              ? 'border-destructive/35 bg-destructive/[0.05]'
+              : leftDown
+                ? 'border-warning/35 bg-warning/[0.05]'
+                : 'border-success/35 bg-success/[0.05]'
           )}
         >
-          {isFailure
-            ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
+          {isAlert
+            ? <AlertTriangle className={cn('mt-0.5 h-4 w-4 shrink-0', isFailure ? 'text-destructive' : 'text-warning')} aria-hidden="true" />
             : <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />}
           <div className="min-w-0 flex-1 space-y-0.5">
-            <p className={cn('text-sm font-medium', isFailure ? 'text-destructive' : 'text-success')}>
+            <p className={cn('text-sm font-medium', isFailure ? 'text-destructive' : leftDown ? 'text-warning' : 'text-success')}>
               {isFailure ? t('autoUpdateResult.failedTitle') : t('autoUpdateResult.successTitle')}
             </p>
-            {isFailure && (
+            {isAlert && (
               <p className="text-sm font-medium text-foreground">
                 {getAutoUpdateServerStateMessage(t, typeof serverRunning === 'boolean' ? serverRunning : result.serverUp)}
               </p>

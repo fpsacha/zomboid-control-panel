@@ -41,7 +41,7 @@
     "onlineCaption_one": "Spieler",
     "onlineCaption_other": "Spieler",
     "rosterDetail": "Schon gesehen, jetzt offline",
-    "peakToday": "Höchststand heute",
+    "peakToday": "Höchststand seit Öffnen der Seite",
     "roster": "Liste",
     "rosterCaption": "gesehen",
     "rosterTip": "Spieler, mit denen du dich schon einmal verbunden hast, aktuell offline. Jemand, der gerade online ist, wird hier erst nach der Trennung gezählt — deshalb kann diese Zahl 0 sein, während oben eine Spielerkarte live angezeigt wird.",

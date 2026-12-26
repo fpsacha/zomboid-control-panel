@@ -610,6 +610,10 @@
             "label": "RCON",
             "message": "El servidor está sin conexión; RCON se conectará cuando se inicie."
           },
+          "warn": {
+            "label": "RCON desconectado",
+            "message": "RCON no está conectado. Es posible que el servidor esté sin conexión o que la dirección, el puerto o la contraseña de RCON sean incorrectos."
+          },
           "fail": {
             "label": "RCON desconectado",
             "message": "El servidor está en ejecución, pero RCON no está conectado. Debe revisarse el puerto y la contraseña de RCON.",
@@ -982,7 +986,11 @@
           },
           "skip": {
             "label": "Latido del mod",
-            "message": "El servidor está apagado; el latido se reanuda al iniciarse."
+            "message": "El servidor está apagado; el latido se reanuda al iniciarse.",
+            "unknown": {
+              "label": "Latido del mod",
+              "message": "Se desconoce el estado del proceso del servidor; no se puede deducir de él el estado de la señal de actividad."
+            }
           },
           "fail": {
             "stale": {

@@ -117,7 +117,7 @@ export default function RolesPermissions({ embedded = false }: { embedded?: bool
   const [savingCells, setSavingCells] = useState<Set<string>>(new Set())
   const [savingUserRows, setSavingUserRows] = useState<Set<string>>(new Set())
 
-  // Latest capability set per role, including ones still in flight. A plain
+  // Capability sets sent per role and not answered yet, oldest first. A plain
   // ref rather than state -- it has to be readable synchronously by a second
   // toggle fired before the first one's response has re-rendered `roles`.
   // Without this, two toggles on the same role computed nextCapabilities
@@ -126,7 +126,11 @@ export default function RolesPermissions({ embedded = false }: { embedded?: bool
   // landed second silently reverted the first -- fail-open on a revocation
   // (uncheck A, then uncheck B before A's response lands: request 2 still
   // has A in it, and if it resolves after request 1, A comes back).
-  const pendingCapabilitiesRef = useRef<Map<string, string[]>>(new Map())
+  // A refused one just leaves the list: the set it was built on still counts.
+  const pendingCapabilitiesRef = useRef<Map<string, string[][]>>(new Map())
+  const toggleSeqRef = useRef(0)
+  // The newest toggle per role whose answer is on screen.
+  const shownSeqRef = useRef<Map<string, number>>(new Map())
 
   // Focus-restore-after-delete pattern -- see Users.tsx's handleDelete /
   // effect (same fix, first written up there) for the full reasoning:
@@ -227,18 +231,18 @@ export default function RolesPermissions({ embedded = false }: { embedded?: bool
     nextCapabilities: string[],
     confirmSelfCapabilityLoss: boolean,
     existingCapabilities: string[],
+    seq: number,
   ): Promise<boolean> {
     try {
       const { role: updated } = await permissionsApi.updateRole(role.id, {
         capabilities: nextCapabilities,
         confirmSelfCapabilityLoss,
       })
-      // Only commit this response if no newer toggle on this role has been
-      // issued while it was in flight -- an older response landing after a
-      // newer one already committed the right state must not clobber it
-      // back (the mirror image of the request-construction race above: two
-      // in-flight requests can resolve in either order over the network).
-      if (pendingCapabilitiesRef.current.get(role.id) === nextCapabilities) {
+      // Two in-flight requests can answer in either order: an older answer
+      // must not clobber a newer one. It is shown while a newer one is still
+      // out, as that one may be refused and this change did save.
+      if (seq > (shownSeqRef.current.get(role.id) ?? 0)) {
+        shownSeqRef.current.set(role.id, seq)
         setRoles((prev) => prev.map((r) => (r.id === role.id ? { ...r, ...updated } : r)))
       }
       return true
@@ -252,7 +256,7 @@ export default function RolesPermissions({ embedded = false }: { embedded?: bool
           confirmLabel: t('confirmSelfCapabilityLoss.confirm'),
           cancelLabel: t('confirmSelfCapabilityLoss.cancel'),
         })
-        if (ok) return applyRoleCapabilities(role, nextCapabilities, true, existingCapabilities)
+        if (ok) return applyRoleCapabilities(role, nextCapabilities, true, existingCapabilities, seq)
         return false
       }
       if (error instanceof ApiError && error.code === 'ROLE_LOCKOUT_LAST_MANAGER') {
@@ -282,20 +286,21 @@ export default function RolesPermissions({ embedded = false }: { embedded?: bool
     // Base off the latest known set for this role (including any still
     // in-flight change), not the `role` object closed over at render time --
     // see pendingCapabilitiesRef's comment above.
-    const baseCapabilities = pendingCapabilitiesRef.current.get(role.id) ?? role.capabilities
+    const pending = pendingCapabilitiesRef.current.get(role.id) ?? []
+    const baseCapabilities = pending[pending.length - 1] ?? role.capabilities
     const nextCapabilities = checked
       ? [...baseCapabilities, cap.key]
       : baseCapabilities.filter((c) => c !== cap.key)
-    pendingCapabilitiesRef.current.set(role.id, nextCapabilities)
+    pendingCapabilitiesRef.current.set(role.id, [...pending, nextCapabilities])
 
-    const ok = await applyRoleCapabilities(role, nextCapabilities, false, baseCapabilities)
+    const ok = await applyRoleCapabilities(role, nextCapabilities, false, baseCapabilities, ++toggleSeqRef.current)
 
-    // Only clear the pending marker if nothing newer has queued behind this
-    // call while it was in flight -- otherwise a later toggle's own pending
-    // value gets discarded here.
-    if (pendingCapabilitiesRef.current.get(role.id) === nextCapabilities) {
-      pendingCapabilitiesRef.current.delete(role.id)
-    }
+    // Saved: it replaced everything sent before it. Refused: only it goes.
+    const sent = pendingCapabilitiesRef.current.get(role.id) ?? []
+    pendingCapabilitiesRef.current.set(
+      role.id,
+      ok ? sent.slice(sent.indexOf(nextCapabilities) + 1) : sent.filter((set) => set !== nextCapabilities),
+    )
 
     if (ok) {
       toast({
@@ -458,6 +463,14 @@ export default function RolesPermissions({ embedded = false }: { embedded?: bool
       const { user: updated } = await usersApi.assignRole(user.id, roleId)
       setUsers((prev) =>
         prev ? prev.map((u) => (u.id === user.id ? { ...u, role: updated.role, roleId: updated.roleId } : u)) : prev,
+      )
+      // Deleting a role asks where its members go when the count isn't zero.
+      setRoles((prev) =>
+        prev.map((r) => {
+          if (r.id === roleId) return { ...r, memberCount: r.memberCount + 1 }
+          if (r.id === currentRole?.id) return { ...r, memberCount: Math.max(0, r.memberCount - 1) }
+          return r
+        }),
       )
       const newRole = roles.find((r) => r.id === roleId)
       toast({
