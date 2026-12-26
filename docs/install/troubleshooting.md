@@ -652,7 +652,9 @@ folder permissions to) an account that can read the path.
      yet."* and offers **Install now** if it isn't), unless you're on a
      remote server without shared filesystem access — see the Indifferent
      Broccoli / remote-SFTP guide, [hosted.md](hosted.md), for that path
-     instead.
+     instead. Project Zomboid 42.23 and later also need the panel's copy in
+     `Zomboid/mods/ZCPB/` (see
+     [PanelBridge can't use its files on 42.23 or later](#panelbridge-cant-use-its-files-on-4223-or-later)).
    - **Steam Workshop**: the block says whether the server loaded it.
      *"Takes effect at the next start."* means the server hasn't started
      since the switch. For anything else, see
@@ -711,11 +713,39 @@ back to panel-installed doesn't fix that.
   both entries from the `.ini`, sets `DoLuaChecksum=false`, and starts the
   server. Try the Workshop again later. On a hosted server, **Switch to
   panel-installed** lists the same changes for you to make: remove the two
-  entries, upload `PanelBridge.lua` to `media/lua/server/`, set
-  `DoLuaChecksum=false`, and restart from your provider's dashboard.
+  entries, upload PanelBridge (see [hosted.md](hosted.md#option-b--upload-panelbridgelua)),
+  set `DoLuaChecksum=false`, and restart from your provider's dashboard.
 - **Steam couldn't be reached:** check the network, firewall or proxy of
   the machine that runs the server, then click **Start server** once Steam
   can be reached.
+
+---
+
+### PanelBridge can't use its files on 42.23 or later
+
+**What you see:** the panel says *"Restart the server to bring PanelBridge
+back"*, *"PanelBridge needs an update for this game version"* or *"This game
+version blocks the Local bridge"*. The server's console has
+`[PanelBridge] ERROR: could not write …` next to `… is only for mods, which
+get their own storage`.
+
+**What it means:** since 42.23, Project Zomboid only lets mods read and
+write files. The panel therefore keeps a second copy of PanelBridge in the
+server's Zomboid data folder, as `mods/ZCPB/`, and the file in the game
+folder runs that copy. It isn't in `Mods=`, so the game doesn't tell joining
+players about it and they download nothing.
+
+**What to do:**
+- Click **Restart now** (or **Install now**, then restart). The console then
+  shows `[PanelBridge] Running the server-only mod copy: …`.
+- Don't add `ZCPB` to `Mods=` for this: players would be told to have the
+  mod and refused without it. That line belongs to Workshop delivery only.
+- If the panel still offers only the Workshop, it couldn't use the `mods`
+  folder: a `ZCPB` folder it didn't make is already there, or it has no
+  write access. Delete or rename that folder, or fix the access, and restart
+  the server from the panel. The panel log names the reason.
+- On a hosted server you upload that copy yourself: see
+  [hosted.md](hosted.md#option-b--upload-panelbridgelua).
 
 ---
 
