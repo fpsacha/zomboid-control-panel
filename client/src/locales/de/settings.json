@@ -27,7 +27,7 @@
     "confirmNewPasswordLocalReset": "Neues Passwort für lokales Zurücksetzen bestätigen",
     "buyMeCoffeeKofi": "Mir einen Kaffee auf Ko-fi spendieren",
     "recoveryTokenLocalReset": "Wiederherstellungs-Token für die lokale Zurücksetzung",
-    "sandboxRangeOverride": "Allow values outside the known range"
+    "sandboxRangeOverride": "Werte außerhalb des bekannten Bereichs zulassen"
   },
   "tabs": {
     "groups": {
@@ -119,9 +119,9 @@
     "saveButton": "Änderungen speichern"
   },
   "restartWait": {
-    "failedTitle": "The panel hasn't come back",
-    "failedDescription": "It's been a few minutes since the restart and the panel still isn't responding. It may still be starting (this can take longer than usual right after an update), or it may have failed to start. Check the panel's console/log output for errors before trying again.",
-    "checkAgain": "Check Again",
+    "failedTitle": "Das Panel ist nicht zurückgekehrt",
+    "failedDescription": "Seit dem Neustart sind einige Minuten vergangen, und das Panel antwortet immer noch nicht. Vielleicht startet es noch (direkt nach einem Update kann das länger dauern als sonst), oder der Start ist fehlgeschlagen. Prüfe die Konsolen- bzw. Protokollausgabe des Panels auf Fehler, bevor du es erneut versuchst.",
+    "checkAgain": "Erneut prüfen",
     "rolledBackTitle": "Update nicht angewendet",
     "rolledBackDescription": "Das Panel wurde neu gestartet, läuft aber mit v{{running}} statt v{{expected}}: Das Update wurde zurückgesetzt oder nicht angewendet. Unter „Updates“ siehst du, was passiert ist."
   },
@@ -157,15 +157,15 @@
     "themeDesc": "Wähle zwischen dem düsteren Survival-Look oder einem klaren, hellen Design.",
     "dateFormatLabel": "Datumsformat",
     "dateFormatDesc": "Wie Datumsangaben im Panel in diesem Browser erscheinen. „Automatisch“ richtet sich nach deiner Sprache und der Region deines Browsers.",
-    "confirmRestartTitle": "Restart the panel?",
+    "confirmRestartTitle": "Panel neu starten?",
     "restartGameServerPreserved": "Der erkannte Launcher isoliert Panel-Neustarts. Laufende Project-Zomboid-Server bleiben online.",
     "restartGameServerRisk": "Diese Installation verwendet nicht den geschützten Linux-Launcher. Ein Neustart des Panels kann laufende Project-Zomboid-Serverprozesse stoppen.",
     "restartGameServerUnknown": "Das Panel konnte nicht feststellen, ob laufende Project-Zomboid-Server diesen Neustart überstehen.",
     "confirmRestartRisk": "Mir ist bewusst, dass laufende Spielserver dabei gestoppt werden können.",
-    "sandboxRangeOverrideTitle": "Setting Value Ranges",
-    "sandboxRangeOverrideDesc": "Controls whether the Server Settings and Sandbox tabs' Save buttons block a value outside its known minimum/maximum.",
-    "sandboxRangeOverrideLabel": "Allow values outside the known range",
-    "sandboxRangeOverrideHint": "Off by default. The Server Settings and Sandbox tabs still show when a value is outside its known range, but with this on, Save no longer blocks it -- useful when this panel's range table is out of date for your game version."
+    "sandboxRangeOverrideTitle": "Wertebereiche der Einstellungen",
+    "sandboxRangeOverrideDesc": "Legt fest, ob „Speichern“ in den Tabs „Servereinstellungen“ und „Sandbox“ einen Wert außerhalb des bekannten Minimums/Maximums blockiert.",
+    "sandboxRangeOverrideLabel": "Werte außerhalb des bekannten Bereichs zulassen",
+    "sandboxRangeOverrideHint": "Standardmäßig aus. Die Tabs „Servereinstellungen“ und „Sandbox“ zeigen weiterhin an, wenn ein Wert außerhalb des bekannten Bereichs liegt, aber „Speichern“ blockiert ihn dann nicht mehr. Nützlich, wenn die Bereichstabelle dieses Panels für deine Spielversion veraltet ist."
   },
   "access": {
     "cardTitle": "Fernzugriff (CORS)",
@@ -234,9 +234,9 @@
     "expectedVersion": " Erwartet wurde v{{version}}.",
     "stagedStillPresent": " Die heruntergeladene Datei befindet sich noch auf der Festplatte; du kannst den Neustart erneut versuchen.",
     "stagedGone": " Die bereitgestellte Binärdatei ist nicht mehr vorhanden — lade das Update erneut herunter, bevor du es erneut versuchst.",
-    "stagedGoneAfterHandshakeFailure": " The staged update was applied, then automatically rolled back — re-downloading the same version will very likely fail the same way.",
+    "stagedGoneAfterHandshakeFailure": " Das bereitgestellte Update wurde angewendet und dann automatisch zurückgesetzt. Dieselbe Version erneut herunterzuladen wird sehr wahrscheinlich genauso fehlschlagen.",
     "likelyCauseLabel": "Wahrscheinliche Ursache:",
-    "startupHandshakeFailed": "the update applied successfully (the new version launched) but it exited before finishing startup, so the panel automatically rolled back to the previous version. This is not a missing or corrupted download — see the log below for the exact reason the new version exited.",
+    "startupHandshakeFailed": "Das Update wurde angewendet (die neue Version ist gestartet), aber die neue Version hat sich beendet, bevor der Start abgeschlossen war. Das Panel ist deshalb automatisch zur vorherigen Version zurückgekehrt. Der Download fehlt nicht und ist nicht beschädigt. Den genauen Grund für das Beenden findest du im Protokoll unten.",
     "avQuarantine": "Virenschutz oder Controlled Folder Access hat die neue Binärdatei nach der Platzierung gelöscht.",
     "avExclusionHint": "Füge diesen Ordner zu deinen Virenschutzausnahmen hinzu und versuche es erneut:",
     "windowsDefenderLabel": "Windows Defender:",
@@ -248,13 +248,13 @@
     "helperBlockedRecoveryNote": "Start.bat wählt automatisch die neueste Binärdatei aus, sodass das Update angewendet wird. Um dies künftig zu vermeiden, füge den Panel-Ordner zu den Virenschutzausnahmen hinzu.",
     "noHelperLogTitle": "Es wurde kein Hilfsprotokoll geschrieben.",
     "noHelperLogDesc": "Das Hilfsskript wurde möglicherweise durch eine Ausführungsrichtlinie oder den Virenschutz blockiert. Prüfe den Windows Defender-Schutzverlauf.",
-    "rollbackFailedRetryWarning": "the automatic rollback did not fully complete. The panel is likely to retry this exact update again on the next restart and fail the same way, until this is cleared by hand.",
-    "rollbackFailedCosmetic": "the update rolled back successfully. One leftover file could not be removed automatically and is safe to delete by hand.",
-    "rollbackFailedRecoveryLabel": "Files to delete:",
-    "rollbackFailedRecoveryNote": "close this panel first, then delete these three files from the install folder below:",
-    "rollbackFailedRecoveryNoteCosmetic": "delete this file from the install folder below:",
-    "unknownCauseTitle": "Cause could not be determined automatically.",
-    "unknownCauseDesc": "The helper log doesn't match a known failure signature. See the log below for detail.",
+    "rollbackFailedRetryWarning": "Das automatische Rollback wurde nicht vollständig abgeschlossen. Das Panel wird dieses Update beim nächsten Neustart wahrscheinlich erneut versuchen und wieder genauso scheitern, bis du das von Hand bereinigst.",
+    "rollbackFailedCosmetic": "Das Update wurde erfolgreich zurückgesetzt. Eine übrig gebliebene Datei konnte nicht automatisch entfernt werden; du kannst sie gefahrlos von Hand löschen.",
+    "rollbackFailedRecoveryLabel": "Zu löschende Dateien:",
+    "rollbackFailedRecoveryNote": "Schließe zuerst dieses Panel und lösche dann diese drei Dateien aus dem unten genannten Installationsordner:",
+    "rollbackFailedRecoveryNoteCosmetic": "Lösche diese Datei aus dem unten genannten Installationsordner:",
+    "unknownCauseTitle": "Die Ursache konnte nicht automatisch ermittelt werden.",
+    "unknownCauseDesc": "Das Hilfsprotokoll passt zu keinem bekannten Fehlermuster. Einzelheiten stehen im Protokoll unten.",
     "showHelperLog": "Hilfsprotokoll anzeigen",
     "refreshLog": "Protokoll aktualisieren",
     "couldNotReadLog": {
@@ -266,7 +266,7 @@
     "preflight": {
       "packagedBuildGit": "Selbstaktualisierungen sind nur in gepackten Builds verfügbar. Im Entwicklungsmodus hole den neuesten Code mit git.",
       "packagedBuildDocker": "Selbstaktualisierungen sind nur in gepackten Builds verfügbar. Ziehe das neuere Image und erstelle den Container neu: docker compose pull && docker compose up -d.",
-      "dockerNotChecked": "Docker updates are applied by a separate update controller container. The panel does not run its own preflight checks (disk space, permissions, etc.) for this mode -- those are the controller's responsibility.",
+      "dockerNotChecked": "Docker-Updates werden von einem separaten Update-Controller-Container angewendet. In diesem Modus führt das Panel keine eigenen Vorabprüfungen durch (Speicherplatz, Berechtigungen usw.); dafür ist der Controller zuständig.",
       "dockerUpdaterOutdated": "Der Updater-Container stammt aus einer älteren Version: Er stoppt das Panel und den Spielserver, bevor er die neue Version baut, und das kann mehrere Minuten dauern. Führe stattdessen einmal bootstrap.sh auf dem Docker-Host aus. Das aktualisiert das Panel und den Updater; spätere Updates brauchen dann nur einen kurzen Stopp.",
       "noReleaseInfo": "Noch keine Release-Informationen im Cache. Klicke zuerst auf Nach Updates suchen.",
       "databaseUnreadable": "Die Panel-Datenbank kann vor dem Update nicht gelesen werden: {{error}}. Starte das Panel zuerst neu: Es versucht beim Start automatisch, db.json aus den eigenen Backups in data/backups wiederherzustellen.",
@@ -277,7 +277,7 @@
       "folderNotWritableOther": "Der Panel-Ordner ist für diesen Prozess nicht beschreibbar: {{detail}}. Überprüfe die Berechtigungen des Installationsordners für das Konto, unter dem das Panel läuft.",
       "exeNotRenameable": "Windows lässt diesen Prozess seine eigene Programmdatei nicht umbenennen. Starte das Panel als Administrator oder verschiebe es aus einem geschützten Ordner.",
       "diskSpace": "Nicht genügend freier Speicherplatz. Benötigt werden etwa {{neededMb}} MB, verfügbar sind {{freeMb}} MB.",
-      "diskSpaceUnknown": "Could not determine free disk space before update. Proceeding without this check -- verify you have enough free space manually if the apply fails partway through.",
+      "diskSpaceUnknown": "Der freie Speicherplatz konnte vor dem Update nicht ermittelt werden. Es geht ohne diese Prüfung weiter. Falls das Anwenden mittendrin fehlschlägt, prüfe selbst, ob genug Speicherplatz frei ist.",
       "oneDrive": "Das Panel befindet sich in einem mit OneDrive synchronisierten Ordner. Die Synchronisierung kann die ausführbare Datei beim Ersetzen kurzzeitig sperren. Pausiere OneDrive vor dem Anwenden oder verschiebe das Panel an einen nicht synchronisierten Ort (zum Beispiel C:\\ZomboidPanel).",
       "syncSuspect": "Das Panel befindet sich auf dem Desktop oder in Dokumente. Wenn du OneDrive-Backup oder Known Folder Move verwendest, wird dieser Ordner synchronisiert und kann die ausführbare Datei beim Anwenden sperren. Verschiebe das Panel an einen nicht synchronisierten Ort.",
       "programFiles": "Das Panel ist unter Programme installiert. Windows benötigt Administratorrechte, um Dateien dort zu ersetzen. Wenn das Anwenden fehlschlägt, starte das Panel als Administrator neu.",
@@ -354,12 +354,12 @@
     "reverseProxyDesc": "Wenn TLS von Nginx, Caddy oder Cloudflare Tunnel terminiert wird, lass HTTPS im Panel deaktiviert und leite lokales HTTP per Proxy weiter.",
     "restartRequiredTitle": "Neustart erforderlich",
     "restartRequiredDesc": "HTTPS-Änderungen erfordern einen Neustart. Speichere zuerst und starte dann unter Einstellungen › Allgemein neu.",
-    "certPathPlaceholder": "Path to the certificate PEM file",
-    "certPathPlaceholderWindows": "Example: C:\\certs\\panel.fullchain.pem",
-    "certPathPlaceholderPosix": "Example: /etc/zomboid-panel/panel.fullchain.pem",
-    "keyPathPlaceholder": "Path to the private key PEM file",
-    "keyPathPlaceholderWindows": "Example: C:\\certs\\panel.privkey.pem",
-    "keyPathPlaceholderPosix": "Example: /etc/zomboid-panel/panel.privkey.pem"
+    "certPathPlaceholder": "Pfad zur PEM-Datei des Zertifikats",
+    "certPathPlaceholderWindows": "Beispiel: C:\\certs\\panel.fullchain.pem",
+    "certPathPlaceholderPosix": "Beispiel: /etc/zomboid-panel/panel.fullchain.pem",
+    "keyPathPlaceholder": "Pfad zur PEM-Datei des privaten Schlüssels",
+    "keyPathPlaceholderWindows": "Beispiel: C:\\certs\\panel.privkey.pem",
+    "keyPathPlaceholderPosix": "Beispiel: /etc/zomboid-panel/panel.privkey.pem"
   },
   "connection": {
     "cardTitle": "RCON-Verbindung",

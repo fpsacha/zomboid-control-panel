@@ -10,8 +10,8 @@
     "title_many": "{{count}} paramètres apparaissent plus d'une fois dans ce fichier de configuration : {{keys}}"
   },
   "serverChangedBanner": {
-    "title": "Active server changed",
-    "desc": "The active server changed while this page was open. The settings below are still from the previous server -- reload before saving, or the save would overwrite the new active server's config."
+    "title": "Serveur actif changé",
+    "desc": "Le serveur actif a changé pendant que cette page était ouverte. Les paramètres ci-dessous sont encore ceux du serveur précédent. Rechargez avant d'enregistrer, sinon la configuration du nouveau serveur actif sera écrasée."
   },
   "loading": "Chargement de la configuration…",
   "loadErrorTitle": "Les données de configuration n'ont pas pu être entièrement chargées",
@@ -152,10 +152,10 @@
   "sandboxTab": {
     "sectionLabel": "Sandbox",
     "build42Body": "Les valeurs et le libellé des options sandbox de cet éditeur sont alignés sur les valeurs par défaut de Project Zomboid Build 42.",
-    "liveRangesUnavailableTitle": "Showing built-in ranges",
-    "liveRangesUnavailableBody": "Couldn't reach a running server to confirm the real minimum/maximum for these settings, so the ranges shown are this panel's own built-in table and may be out of date. Start the server and retry for the exact bounds.",
-    "outOfRangeAllowedTitle": "Values outside the known range will still be saved",
-    "outOfRangeAllowedBody": "{{settings}} are outside the range this panel knows, but the range override in Settings is on, so Save will not block them."
+    "liveRangesUnavailableTitle": "Plages intégrées affichées",
+    "liveRangesUnavailableBody": "Aucun serveur en cours d'exécution n'a pu être joint pour confirmer le minimum/maximum réel de ces paramètres. Les plages affichées viennent donc de la table intégrée à ce panneau et peuvent être obsolètes. Démarrez le serveur et réessayez pour obtenir les limites exactes.",
+    "outOfRangeAllowedTitle": "Les valeurs hors de la plage connue seront quand même enregistrées",
+    "outOfRangeAllowedBody": "{{settings}} : hors de la plage connue de ce panneau, mais les valeurs hors plage sont autorisées dans Paramètres, donc Enregistrer ne les bloquera pas."
   },
   "spawnPointsTab": {
     "sectionLabel": "Points de spawn",
@@ -4060,7 +4060,7 @@
       "label": "Advanced"
     }
   },
-  "unrecognizedSandboxOptionWarning": "This server is currently set to {{value}}, which this panel does not recognize. The value is preserved and will not be changed unless you pick a different option here.",
+  "unrecognizedSandboxOptionWarning": "Ce serveur est actuellement réglé sur {{value}}, une valeur que ce panneau ne reconnaît pas. Elle est conservée et ne changera que si vous choisissez une autre option ici.",
   "unrecognizedIniBooleanWarning": {
     "defaultOff": "Ce serveur est actuellement réglé sur {{value}}, une valeur que le jeu n'accepte pas : il utilise donc « Désactivé » (sa valeur par défaut) jusqu'à ce que vous modifiiez cette option.",
     "defaultOn": "Ce serveur est actuellement réglé sur {{value}}, une valeur que le jeu n'accepte pas : il utilise donc « Activé » (sa valeur par défaut) jusqu'à ce que vous modifiiez cette option."

@@ -10,8 +10,8 @@
     "title_many": "{{count}} ajustes aparecen más de una vez en este archivo de configuración: {{keys}}"
   },
   "serverChangedBanner": {
-    "title": "Active server changed",
-    "desc": "The active server changed while this page was open. The settings below are still from the previous server -- reload before saving, or the save would overwrite the new active server's config."
+    "title": "Cambió el servidor activo",
+    "desc": "El servidor activo cambió mientras esta página estaba abierta. Los ajustes de abajo siguen siendo los del servidor anterior. Recarga antes de guardar; si no, se sobrescribirá la configuración del nuevo servidor activo."
   },
   "loading": "Cargando configuración…",
   "loadErrorTitle": "No se pudieron cargar todos los datos de configuración",
@@ -152,10 +152,10 @@
   "sandboxTab": {
     "sectionLabel": "Sandbox",
     "build42Body": "Los valores de Sandbox y la redacción de las opciones en este editor están alineados con los valores predeterminados de Project Zomboid Build 42.",
-    "liveRangesUnavailableTitle": "Showing built-in ranges",
-    "liveRangesUnavailableBody": "Couldn't reach a running server to confirm the real minimum/maximum for these settings, so the ranges shown are this panel's own built-in table and may be out of date. Start the server and retry for the exact bounds.",
-    "outOfRangeAllowedTitle": "Values outside the known range will still be saved",
-    "outOfRangeAllowedBody": "{{settings}} are outside the range this panel knows, but the range override in Settings is on, so Save will not block them."
+    "liveRangesUnavailableTitle": "Se muestran los rangos integrados",
+    "liveRangesUnavailableBody": "No se pudo contactar con un servidor en ejecución para confirmar el mínimo/máximo real de estos ajustes, así que los rangos mostrados vienen de la tabla integrada de este panel y pueden estar desactualizados. Inicia el servidor y vuelve a intentarlo para ver los límites exactos.",
+    "outOfRangeAllowedTitle": "Los valores fuera del rango conocido se guardarán igualmente",
+    "outOfRangeAllowedBody": "{{settings}}: fuera del rango que conoce este panel, pero en Ajustes están permitidos los valores fuera de rango, así que Guardar no los bloqueará."
   },
   "spawnPointsTab": {
     "sectionLabel": "Puntos de aparición",
@@ -4060,7 +4060,7 @@
       "label": "Advanced"
     }
   },
-  "unrecognizedSandboxOptionWarning": "This server is currently set to {{value}}, which this panel does not recognize. The value is preserved and will not be changed unless you pick a different option here.",
+  "unrecognizedSandboxOptionWarning": "Este servidor está configurado actualmente con {{value}}, un valor que este panel no reconoce. El valor se conserva y no cambiará a menos que elijas otra opción aquí.",
   "unrecognizedIniBooleanWarning": {
     "defaultOff": "Este servidor está configurado actualmente con {{value}}, un valor que el juego no acepta, así que usa «Desactivado» (su valor predeterminado) hasta que cambies esta opción.",
     "defaultOn": "Este servidor está configurado actualmente con {{value}}, un valor que el juego no acepta, así que usa «Activado» (su valor predeterminado) hasta que cambies esta opción."

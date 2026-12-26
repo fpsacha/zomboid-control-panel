@@ -12,8 +12,8 @@
     "desc": "此編輯器讀取的是最後一份副本，而模組頁面讀取的是第一份，因此兩者對同一設定顯示的值可能不一致。"
   },
   "serverChangedBanner": {
-    "title": "Active server changed",
-    "desc": "The active server changed while this page was open. The settings below are still from the previous server -- reload before saving, or the save would overwrite the new active server's config."
+    "title": "使用中的伺服器已變更",
+    "desc": "此頁面開啟期間，使用中的伺服器已變更。下方設定仍來自先前的伺服器。請先重新載入再儲存，否則會覆寫新的使用中伺服器的設定。"
   },
   "pageHeader": {
     "title": "伺服器設定",
@@ -146,10 +146,10 @@
   "sandboxTab": {
     "sectionLabel": "沙盒",
     "build42Body": "此編輯器中的沙盒數值與選項文字均與 Project Zomboid Build 42 預設值保持一致。",
-    "liveRangesUnavailableTitle": "Showing built-in ranges",
-    "liveRangesUnavailableBody": "Couldn't reach a running server to confirm the real minimum/maximum for these settings, so the ranges shown are this panel's own built-in table and may be out of date. Start the server and retry for the exact bounds.",
-    "outOfRangeAllowedTitle": "Values outside the known range will still be saved",
-    "outOfRangeAllowedBody": "{{settings}} are outside the range this panel knows, but the range override in Settings is on, so Save will not block them."
+    "liveRangesUnavailableTitle": "正在顯示內建範圍",
+    "liveRangesUnavailableBody": "無法連線到正在執行的伺服器來確認這些設定的實際最小值/最大值，因此顯示的範圍來自此面板的內建表格，可能已過時。啟動伺服器後重試，即可檢視準確的界限。",
+    "outOfRangeAllowedTitle": "超出已知範圍的值仍會儲存",
+    "outOfRangeAllowedBody": "{{settings}} 超出此面板已知的範圍，但「設定」中已允許超出範圍的值，因此「儲存」不會阻止它們。"
   },
   "spawnPointsTab": {
     "sectionLabel": "出生點",
@@ -4049,7 +4049,7 @@
       "label": "Advanced"
     }
   },
-  "unrecognizedSandboxOptionWarning": "This server is currently set to {{value}}, which this panel does not recognize. The value is preserved and will not be changed unless you pick a different option here.",
+  "unrecognizedSandboxOptionWarning": "此伺服器目前設定為 {{value}}，此面板無法識別該值。該值會被保留，除非在此選擇其他選項，否則不會變更。",
   "unrecognizedIniBooleanWarning": {
     "defaultOff": "此伺服器目前設定為 {{value}}，遊戲不接受此值，因此在你變更此項之前會使用「關」（預設值）。",
     "defaultOn": "此伺服器目前設定為 {{value}}，遊戲不接受此值，因此在你變更此項之前會使用「開」（預設值）。"

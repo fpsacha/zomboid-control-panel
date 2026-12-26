@@ -3353,7 +3353,7 @@ export default function ServerConfig() {
       tone: 'error',
       title: t('serverChangedBanner.title'),
       description: t('serverChangedBanner.desc'),
-      action: { label: t('retry'), onClick: () => loadData({ manual: true }) },
+      action: { label: t('files:actions.reload'), onClick: () => loadData({ manual: true }) },
     })
   }
   // A server.ini line the game can't make an option of ("= x", "Version=")

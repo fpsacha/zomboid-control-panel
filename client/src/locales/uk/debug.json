@@ -838,9 +838,9 @@
       "storage": {
         "lockProtection": {
           "warn": {
-            "label": "Duplicate-instance protection is disabled",
-            "message": "The panel could not create its startup lock file ({{code}}) and is running without protection against a second instance starting against the same data directory.",
-            "hint": "This is expected on a deliberately read-only or access-restricted data directory. If that wasn't intentional, check permissions on the data directory; otherwise make sure your deployment only ever runs one panel instance at a time."
+            "label": "Захист від запуску другого екземпляра вимкнено",
+            "message": "Панель не змогла створити файл блокування під час запуску ({{code}}) і працює без захисту від запуску другого екземпляра з тим самим каталогом даних.",
+            "hint": "Це нормально, якщо каталог даних навмисно доступний лише для читання або має обмежений доступ. Якщо це не навмисно, перевірте права доступу до каталогу даних; інакше подбайте, щоб одночасно працював лише один екземпляр панелі."
           }
         },
         "saveSize": {
@@ -981,9 +981,9 @@
         },
         "rollback": {
           "warn": {
-            "label": "An update was automatically rolled back",
-            "message": "Version {{version}} failed to complete its startup handshake and was automatically reverted. You are currently running v{{currentVersion}}.",
-            "hint": "This build likely has a real problem, not a one-off -- check logs/supervisor.log from around the time of the revert before retrying the same version. Delete .update-rollback-notice.json from the install folder to dismiss this notice."
+            "label": "Оновлення було автоматично відкочено",
+            "message": "Версія {{version}} не змогла завершити запуск, і її було автоматично відкочено. Зараз працює v{{currentVersion}}.",
+            "hint": "Імовірно, ця версія має справжню проблему, а не разовий збій. Перш ніж знову пробувати ту саму версію, перегляньте logs/supervisor.log приблизно за час відкочування. Щоб прибрати це сповіщення, видаліть .update-rollback-notice.json з теки встановлення."
           }
         }
       },

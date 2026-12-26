@@ -37,6 +37,7 @@ The player count in an open tab is right again after a panel restart, also when 
 Importing a character says so when the item limit left some items out.
 Remote servers over SFTP: old PanelBridge result files are cleaned up instead of piling up on the host.
 The browser extension's small text is easier to read.
+Texts about failed updates, restarts and setting ranges are translated in all languages.
 World Map no longer shows a loaded car a second time at its saved spot (needs the new PanelBridge).
 World Map is about three times faster with many players, vehicles and safehouses.
 Windows: the panel starts PowerShell to look for a running server about once a minute instead of 7-8 times, and stays responsive while it reads long mod lists.

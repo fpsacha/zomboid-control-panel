@@ -33,7 +33,7 @@
     "newPasswordLocalReset": "Новий пароль для локального скидання",
     "confirmNewPasswordLocalReset": "Підтвердьте новий пароль для локального скидання",
     "buyMeCoffeeKofi": "Пригостити мене кавою на Ko-fi",
-    "sandboxRangeOverride": "Allow values outside the known range"
+    "sandboxRangeOverride": "Дозволити значення поза відомим діапазоном"
   },
   "tabs": {
     "groups": {
@@ -125,9 +125,9 @@
     "saveButton": "Зберегти зміни"
   },
   "restartWait": {
-    "failedTitle": "The panel hasn't come back",
-    "failedDescription": "It's been a few minutes since the restart and the panel still isn't responding. It may still be starting (this can take longer than usual right after an update), or it may have failed to start. Check the panel's console/log output for errors before trying again.",
-    "checkAgain": "Check Again",
+    "failedTitle": "Панель не відновила роботу",
+    "failedDescription": "Після перезапуску минуло кілька хвилин, а панель досі не відповідає. Можливо, вона ще запускається (одразу після оновлення це може тривати довше, ніж зазвичай) або не змогла запуститися. Перш ніж пробувати знову, перевірте консоль і журнали панелі на помилки.",
+    "checkAgain": "Перевірити ще раз",
     "rolledBackTitle": "Оновлення не застосовано",
     "rolledBackDescription": "Панель перезапустилася, але працює на v{{running}}, а не v{{expected}}: оновлення відкочено або не застосовано. У розділі «Оновлення» видно, що сталося."
   },
@@ -168,10 +168,10 @@
     "themeDesc": "Оберіть похмурий survival-стиль або чисту світлу тему.",
     "dateFormatLabel": "Формат дати",
     "dateFormatDesc": "Як дати відображаються в панелі в цьому браузері. «Автоматично» враховує вашу мову та регіон браузера.",
-    "sandboxRangeOverrideTitle": "Setting Value Ranges",
-    "sandboxRangeOverrideDesc": "Controls whether the Server Settings and Sandbox tabs' Save buttons block a value outside its known minimum/maximum.",
-    "sandboxRangeOverrideLabel": "Allow values outside the known range",
-    "sandboxRangeOverrideHint": "Off by default. The Server Settings and Sandbox tabs still show when a value is outside its known range, but with this on, Save no longer blocks it -- useful when this panel's range table is out of date for your game version."
+    "sandboxRangeOverrideTitle": "Діапазони значень налаштувань",
+    "sandboxRangeOverrideDesc": "Визначає, чи кнопка «Зберегти» на вкладках «Налаштування сервера» та «Пісочниця» блокує значення поза відомим мінімумом/максимумом.",
+    "sandboxRangeOverrideLabel": "Дозволити значення поза відомим діапазоном",
+    "sandboxRangeOverrideHint": "Типово вимкнено. Вкладки «Налаштування сервера» та «Пісочниця» й далі показують, коли значення поза відомим діапазоном, але з цим параметром «Зберегти» його більше не блокує. Корисно, коли таблиця діапазонів цієї панелі застаріла для вашої версії гри."
   },
   "access": {
     "cardTitle": "Віддалений доступ (CORS)",
@@ -240,9 +240,9 @@
     "expectedVersion": " Очікувалася v{{version}}.",
     "stagedStillPresent": " Завантажений файл усе ще на диску; ви можете повторити перезапуск.",
     "stagedGone": " Підготовленого файлу більше немає — завантажте оновлення ще раз, перш ніж повторювати.",
-    "stagedGoneAfterHandshakeFailure": " The staged update was applied, then automatically rolled back — re-downloading the same version will very likely fail the same way.",
+    "stagedGoneAfterHandshakeFailure": " Підготовлене оновлення було застосовано, а потім автоматично відкочено. Повторне завантаження тієї самої версії, найімовірніше, завершиться такою ж помилкою.",
     "likelyCauseLabel": "Ймовірна причина:",
-    "startupHandshakeFailed": "the update applied successfully (the new version launched) but it exited before finishing startup, so the panel automatically rolled back to the previous version. This is not a missing or corrupted download — see the log below for the exact reason the new version exited.",
+    "startupHandshakeFailed": "оновлення успішно застосовано (нова версія запустилася), але нова версія завершила роботу до кінця запуску, тому панель автоматично повернулася до попередньої версії. Завантажений файл не зник і не пошкоджений: точну причину дивіться в журналі нижче.",
     "avQuarantine": "антивірус або контрольований доступ до папок видалив новий виконуваний файл після його розміщення.",
     "avExclusionHint": "Додайте цю теку до винятків антивіруса та повторіть спробу:",
     "windowsDefenderLabel": "Windows Defender:",
@@ -257,13 +257,13 @@
     "helperBlockedRecoveryNote": "Start.bat автоматично обирає найновіший виконуваний файл, тож оновлення застосується. Щоб такого не сталося надалі, додайте теку панелі до винятків антивіруса.",
     "noHelperLogTitle": "Журнал помічника не було записано.",
     "noHelperLogDesc": "Скрипт-помічник міг бути заблокований політикою виконання або антивірусом. Перевірте історію захисту Windows Defender.",
-    "rollbackFailedRetryWarning": "the automatic rollback did not fully complete. The panel is likely to retry this exact update again on the next restart and fail the same way, until this is cleared by hand.",
-    "rollbackFailedCosmetic": "the update rolled back successfully. One leftover file could not be removed automatically and is safe to delete by hand.",
-    "rollbackFailedRecoveryLabel": "Files to delete:",
-    "rollbackFailedRecoveryNote": "close this panel first, then delete these three files from the install folder below:",
-    "rollbackFailedRecoveryNoteCosmetic": "delete this file from the install folder below:",
-    "unknownCauseTitle": "Cause could not be determined automatically.",
-    "unknownCauseDesc": "The helper log doesn't match a known failure signature. See the log below for detail.",
+    "rollbackFailedRetryWarning": "автоматичне відкочування не завершилося повністю. Імовірно, панель знову спробує встановити це саме оновлення під час наступного перезапуску й зазнає такої ж невдачі, доки це не буде виправлено вручну.",
+    "rollbackFailedCosmetic": "оновлення успішно відкочено. Один залишковий файл не вдалося видалити автоматично; його можна безпечно видалити вручну.",
+    "rollbackFailedRecoveryLabel": "Файли для видалення:",
+    "rollbackFailedRecoveryNote": "спочатку закрийте цю панель, а потім видаліть ці три файли з теки встановлення, вказаної нижче:",
+    "rollbackFailedRecoveryNoteCosmetic": "видаліть цей файл із теки встановлення, вказаної нижче:",
+    "unknownCauseTitle": "Не вдалося автоматично визначити причину.",
+    "unknownCauseDesc": "Журнал помічника не відповідає жодній відомій помилці. Подробиці дивіться в журналі нижче.",
     "showHelperLog": "Показати журнал помічника",
     "refreshLog": "Оновити журнал",
     "couldNotReadLog": {
@@ -275,7 +275,7 @@
     "preflight": {
       "packagedBuildGit": "Самооновлення доступне лише у зібраних пакунках. У режимі розробки отримайте найновіший код через git.",
       "packagedBuildDocker": "Самооновлення доступне лише у зібраних пакунках. Завантажте новіший образ і перестворіть контейнер: docker compose pull && docker compose up -d.",
-      "dockerNotChecked": "Docker updates are applied by a separate update controller container. The panel does not run its own preflight checks (disk space, permissions, etc.) for this mode -- those are the controller's responsibility.",
+      "dockerNotChecked": "Оновлення Docker застосовує окремий контейнер-контролер оновлень. У цьому режимі панель не виконує власних попередніх перевірок (місце на диску, права доступу тощо): за них відповідає контролер.",
       "dockerUpdaterOutdated": "Контейнер оновлення — зі старішого випуску: він зупиняє панель та ігровий сервер, перш ніж збирати нову версію, а це може тривати кілька хвилин. Натомість один раз запустіть bootstrap.sh на хості Docker. Це оновить панель і контейнер оновлення, а наступні оновлення потребуватимуть лише короткої зупинки.",
       "noReleaseInfo": "Дані про випуск ще не кешовано — спершу натисніть «Перевірити оновлення».",
       "databaseUnreadable": "Не вдається прочитати базу даних панелі перед оновленням: {{error}}. Спершу перезапустіть панель — під час запуску вона автоматично намагається відновити db.json із власних резервних копій у data/backups.",
@@ -286,7 +286,7 @@
       "folderNotWritableOther": "Цей процес не може писати в теку панелі: {{detail}}. Перевірте дозволи теки встановлення для облікового запису, від імені якого працює панель.",
       "exeNotRenameable": "Windows не дозволяє цьому процесу перейменувати власний файл програми. Спробуйте запустити панель від імені адміністратора або перемістіть її із захищеної теки.",
       "diskSpace": "Недостатньо вільного місця на диску. Потрібно близько {{neededMb}} МБ, доступно {{freeMb}} МБ.",
-      "diskSpaceUnknown": "Could not determine free disk space before update. Proceeding without this check -- verify you have enough free space manually if the apply fails partway through.",
+      "diskSpaceUnknown": "Не вдалося визначити вільне місце на диску перед оновленням. Оновлення триває без цієї перевірки. Якщо застосування перерветься на півдорозі, перевірте вручну, чи достатньо вільного місця.",
       "oneDrive": "Панель лежить у теці, яку синхронізує OneDrive. Синхронізація може ненадовго заблокувати виконуваний файл під час його заміни. Призупиніть OneDrive, перш ніж натискати «Перезапустити та застосувати», або перемістіть панель у несинхронізоване місце (наприклад, C:\\ZomboidPanel).",
       "syncSuspect": "Панель лежить на робочому столі або в «Документах». Якщо ви користуєтеся резервним копіюванням OneDrive або Known Folder Move, ця тека синхронізується й може заблокувати виконуваний файл під час застосування. Варто перемістити панель у несинхронізоване місце.",
       "programFiles": "Панель встановлено в Program Files. Windows вимагає прав адміністратора, щоб замінювати там файли. Якщо застосувати не вдасться, перезапустіть панель від імені адміністратора.",

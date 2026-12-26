@@ -27,7 +27,7 @@
     "confirmNewPasswordLocalReset": "確認本地重設的新密碼",
     "buyMeCoffeeKofi": "在 Ko-fi 請我喝杯咖啡",
     "recoveryTokenLocalReset": "用於本地重設的恢復權杖",
-    "sandboxRangeOverride": "Allow values outside the known range"
+    "sandboxRangeOverride": "允許超出已知範圍的值"
   },
   "tabs": {
     "groups": {
@@ -119,9 +119,9 @@
     "saveButton": "儲存變更"
   },
   "restartWait": {
-    "failedTitle": "The panel hasn't come back",
-    "failedDescription": "It's been a few minutes since the restart and the panel still isn't responding. It may still be starting (this can take longer than usual right after an update), or it may have failed to start. Check the panel's console/log output for errors before trying again.",
-    "checkAgain": "Check Again",
+    "failedTitle": "面板尚未恢復",
+    "failedDescription": "重新啟動已過了幾分鐘，面板仍未回應。它可能仍在啟動（剛更新後可能比平常更久），也可能啟動失敗。重試前，請先檢查面板的主控台或日誌輸出中是否有錯誤。",
+    "checkAgain": "再次檢查",
     "rolledBackTitle": "更新未套用",
     "rolledBackDescription": "面板已重新啟動，但執行的是 v{{running}}，而不是 v{{expected}}：更新已回復或未能套用。「更新」區段會顯示具體情況。"
   },
@@ -162,10 +162,10 @@
     "restartGameServerRisk": "此安裝未使用受保護的 Linux 啟動器。重新啟動面板可能會停止正在執行的 Project Zomboid 伺服器程序。",
     "restartGameServerUnknown": "面板無法確定正在執行的 Project Zomboid 伺服器是否能在此次重新啟動後存活。",
     "confirmRestartRisk": "我瞭解正在執行的遊戲伺服器可能會被停止。",
-    "sandboxRangeOverrideTitle": "Setting Value Ranges",
-    "sandboxRangeOverrideDesc": "Controls whether the Server Settings and Sandbox tabs' Save buttons block a value outside its known minimum/maximum.",
-    "sandboxRangeOverrideLabel": "Allow values outside the known range",
-    "sandboxRangeOverrideHint": "Off by default. The Server Settings and Sandbox tabs still show when a value is outside its known range, but with this on, Save no longer blocks it -- useful when this panel's range table is out of date for your game version."
+    "sandboxRangeOverrideTitle": "設定值範圍",
+    "sandboxRangeOverrideDesc": "控制「伺服器設定」和「沙盒」分頁的「儲存」按鈕是否阻止超出已知最小值/最大值的值。",
+    "sandboxRangeOverrideLabel": "允許超出已知範圍的值",
+    "sandboxRangeOverrideHint": "預設關閉。「伺服器設定」和「沙盒」分頁仍會提示值超出已知範圍，但開啟後，「儲存」不再阻止它。當此面板的範圍表對目前的遊戲版本而言已過時時很有用。"
   },
   "access": {
     "cardTitle": "允許連線來源（CORS）",
@@ -234,9 +234,9 @@
     "expectedVersion": " 預期版本為 v{{version}}。",
     "stagedStillPresent": " 已下載的檔案仍在磁碟上，可重試重新啟動。",
     "stagedGone": " 已暫存的執行檔已遺失——請在重試前重新下載更新。",
-    "stagedGoneAfterHandshakeFailure": " The staged update was applied, then automatically rolled back — re-downloading the same version will very likely fail the same way.",
+    "stagedGoneAfterHandshakeFailure": " 已暫存的更新已套用，隨後被自動回復。重新下載同一版本很可能會以同樣的方式失敗。",
     "likelyCauseLabel": "可能原因：",
-    "startupHandshakeFailed": "the update applied successfully (the new version launched) but it exited before finishing startup, so the panel automatically rolled back to the previous version. This is not a missing or corrupted download — see the log below for the exact reason the new version exited.",
+    "startupHandshakeFailed": "更新已成功套用（新版本已啟動），但新版本在完成啟動前就結束了，因此面板自動回復到上一個版本。這不是下載缺失或損毀造成的。新版本結束的確切原因請檢視下方日誌。",
     "avQuarantine": "防毒軟體或「受控資料夾訪問」在放置新執行檔後將其刪除。",
     "avExclusionHint": "將此資料夾新增到防毒軟體排除列表後重試：",
     "windowsDefenderLabel": "Windows Defender：",
@@ -248,13 +248,13 @@
     "helperBlockedRecoveryNote": "Start.bat 會自動選擇最新的執行檔，因此更新將會套用。為避免以後再次發生，請將面板資料夾新增到防毒軟體排除列表。",
     "noHelperLogTitle": "未寫入輔助日誌。",
     "noHelperLogDesc": "輔助指令碼可能被執行策略或防毒軟體阻止。請檢視 Windows Defender 保護歷史記錄。",
-    "rollbackFailedRetryWarning": "the automatic rollback did not fully complete. The panel is likely to retry this exact update again on the next restart and fail the same way, until this is cleared by hand.",
-    "rollbackFailedCosmetic": "the update rolled back successfully. One leftover file could not be removed automatically and is safe to delete by hand.",
-    "rollbackFailedRecoveryLabel": "Files to delete:",
-    "rollbackFailedRecoveryNote": "close this panel first, then delete these three files from the install folder below:",
-    "rollbackFailedRecoveryNoteCosmetic": "delete this file from the install folder below:",
-    "unknownCauseTitle": "Cause could not be determined automatically.",
-    "unknownCauseDesc": "The helper log doesn't match a known failure signature. See the log below for detail.",
+    "rollbackFailedRetryWarning": "自動回復未能完全完成。在手動清理之前，面板很可能會在下次重新啟動時再次嘗試同一更新，並以同樣的方式失敗。",
+    "rollbackFailedCosmetic": "更新已成功回復。有一個殘留檔案無法自動刪除，可以放心手動刪除。",
+    "rollbackFailedRecoveryLabel": "要刪除的檔案：",
+    "rollbackFailedRecoveryNote": "請先關閉此面板，然後從下方的安裝資料夾中刪除這三個檔案：",
+    "rollbackFailedRecoveryNoteCosmetic": "請從下方的安裝資料夾中刪除此檔案：",
+    "unknownCauseTitle": "無法自動判斷原因。",
+    "unknownCauseDesc": "輔助日誌與任何已知的失敗特徵都不相符。詳情請檢視下方日誌。",
     "showHelperLog": "顯示輔助日誌",
     "refreshLog": "重新整理日誌",
     "couldNotReadLog": {
@@ -266,7 +266,7 @@
     "preflight": {
       "packagedBuildGit": "自動更新僅適用於打包版本。開發模式下，請使用 git 獲取最新程式碼。",
       "packagedBuildDocker": "自動更新僅適用於打包版本。請拉取新映像並重新建立容器：docker compose pull && docker compose up -d。",
-      "dockerNotChecked": "Docker updates are applied by a separate update controller container. The panel does not run its own preflight checks (disk space, permissions, etc.) for this mode -- those are the controller's responsibility.",
+      "dockerNotChecked": "Docker 更新由獨立的更新控制器容器套用。在此模式下，面板不會自行執行預先檢查（磁碟空間、權限等），這些由控制器負責。",
       "dockerUpdaterOutdated": "更新程式容器來自較舊的版本：它會先停止面板和遊戲伺服器，再構建新版本，這可能需要幾分鐘。請改為在 Docker 主機上執行一次 bootstrap.sh。這會同時更新面板和更新程式，之後的更新只需短暫停機。",
       "noReleaseInfo": "尚未快取版本資訊，請先點擊「檢查更新」。",
       "databaseUnreadable": "更新前無法讀取面板資料庫：{{error}}。請先重新啟動面板：啟動時它會自動嘗試從 data/backups 中的自身備份還原 db.json。",
@@ -277,7 +277,7 @@
       "folderNotWritableOther": "此程序無法寫入面板資料夾：{{detail}}。請檢查執行面板的帳號對安裝資料夾的寫入權限。",
       "exeNotRenameable": "Windows 不允許此程序重新命名它自己的程式檔。請嘗試以管理員身分執行，或將面板移出受保護的資料夾。",
       "diskSpace": "可用磁碟空間不足。大約需要 {{neededMb}} MB，目前有 {{freeMb}} MB。",
-      "diskSpaceUnknown": "Could not determine free disk space before update. Proceeding without this check -- verify you have enough free space manually if the apply fails partway through.",
+      "diskSpaceUnknown": "更新前無法確定可用磁碟空間，將略過此檢查繼續。如果套用過程中途失敗，請手動確認是否有足夠的可用空間。",
       "oneDrive": "面板位於 OneDrive 同步資料夾中。替換執行檔時，同步可能會短暫鎖定檔案。請在點擊「重新啟動並套用」前暫停 OneDrive，或將面板移到不同步的位置（例如 C:\\ZomboidPanel）。",
       "syncSuspect": "面板位於桌面或文件資料夾中。如果你使用 OneDrive 備份或 Known Folder Move，該資料夾會被同步，並可能在套用更新時鎖定執行檔。建議將面板移到不同步的位置。",
       "programFiles": "面板安裝在 Program Files 下。Windows 需要管理員權限才能替換其中的檔案。如果套用失敗，請以管理員身分重新啟動面板。",

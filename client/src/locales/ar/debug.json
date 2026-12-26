@@ -890,9 +890,9 @@
       "storage": {
         "lockProtection": {
           "warn": {
-            "label": "Duplicate-instance protection is disabled",
-            "message": "The panel could not create its startup lock file ({{code}}) and is running without protection against a second instance starting against the same data directory.",
-            "hint": "This is expected on a deliberately read-only or access-restricted data directory. If that wasn't intentional, check permissions on the data directory; otherwise make sure your deployment only ever runs one panel instance at a time."
+            "label": "الحماية من تشغيل نسخة ثانية مُعطَّلة",
+            "message": "تعذّر على اللوحة إنشاء ملف القفل الخاص ببدء التشغيل ({{code}})، وهي تعمل دون حماية من بدء نسخة ثانية على دليل البيانات نفسه.",
+            "hint": "هذا متوقع إذا كان دليل البيانات للقراءة فقط أو مقيَّد الوصول عمدًا. إذا لم يكن ذلك مقصودًا، فتحقّق من أذونات دليل البيانات؛ وإلا فاحرص على ألا تعمل سوى نسخة واحدة من اللوحة في الوقت نفسه."
           }
         },
         "saveSize": {
@@ -1033,9 +1033,9 @@
         },
         "rollback": {
           "warn": {
-            "label": "An update was automatically rolled back",
-            "message": "Version {{version}} failed to complete its startup handshake and was automatically reverted. You are currently running v{{currentVersion}}.",
-            "hint": "This build likely has a real problem, not a one-off -- check logs/supervisor.log from around the time of the revert before retrying the same version. Delete .update-rollback-notice.json from the install folder to dismiss this notice."
+            "label": "تم التراجع عن تحديث تلقائيًا",
+            "message": "لم يتمكن الإصدار {{version}} من إكمال بدء التشغيل، وتم التراجع عنه تلقائيًا. الإصدار قيد التشغيل حاليًا v{{currentVersion}}.",
+            "hint": "من المرجَّح أن في هذا الإصدار مشكلة حقيقية وليست عارضة. راجع logs/supervisor.log في وقت قريب من التراجع قبل محاولة تثبيت الإصدار نفسه مجددًا. احذف .update-rollback-notice.json من مجلد التثبيت لإخفاء هذا الإشعار."
           }
         }
       },

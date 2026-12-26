@@ -37,7 +37,7 @@
     "newPasswordLocalReset": "كلمة المرور الجديدة لإعادة التعيين المحلية",
     "confirmNewPasswordLocalReset": "تأكيد كلمة المرور الجديدة لإعادة التعيين المحلية",
     "buyMeCoffeeKofi": "ادعمني بقهوة على Ko-fi",
-    "sandboxRangeOverride": "Allow values outside the known range"
+    "sandboxRangeOverride": "السماح بقيم خارج النطاق المعروف"
   },
   "tabs": {
     "groups": {
@@ -129,9 +129,9 @@
     "saveButton": "حفظ التغييرات"
   },
   "restartWait": {
-    "failedTitle": "The panel hasn't come back",
-    "failedDescription": "It's been a few minutes since the restart and the panel still isn't responding. It may still be starting (this can take longer than usual right after an update), or it may have failed to start. Check the panel's console/log output for errors before trying again.",
-    "checkAgain": "Check Again",
+    "failedTitle": "لم تعد اللوحة إلى العمل",
+    "failedDescription": "مرّت بضع دقائق على إعادة التشغيل وما زالت اللوحة لا تستجيب. ربما لا تزال قيد بدء التشغيل (قد يستغرق ذلك وقتًا أطول من المعتاد بعد التحديث مباشرة)، أو ربما فشل بدء تشغيلها. ابحث عن أخطاء في وحدة تحكم اللوحة أو سجلاتها قبل المحاولة مجددًا.",
+    "checkAgain": "التحقق مجددًا",
     "rolledBackTitle": "لم يُطبَّق التحديث",
     "rolledBackDescription": "أُعيد تشغيل اللوحة لكنها تعمل بالإصدار v{{running}} وليس v{{expected}}: تم التراجع عن التحديث أو لم يُطبَّق. يعرض قسم التحديثات ما حدث."
   },
@@ -172,10 +172,10 @@
     "themeDesc": "اختر بين مظهر البقاء الخشن أو سمة فاتحة نظيفة.",
     "dateFormatLabel": "تنسيق التاريخ",
     "dateFormatDesc": "طريقة عرض التواريخ في اللوحة على هذا المتصفح. يتبع الخيار «تلقائي» لغتك ومنطقة متصفحك.",
-    "sandboxRangeOverrideTitle": "Setting Value Ranges",
-    "sandboxRangeOverrideDesc": "Controls whether the Server Settings and Sandbox tabs' Save buttons block a value outside its known minimum/maximum.",
-    "sandboxRangeOverrideLabel": "Allow values outside the known range",
-    "sandboxRangeOverrideHint": "Off by default. The Server Settings and Sandbox tabs still show when a value is outside its known range, but with this on, Save no longer blocks it -- useful when this panel's range table is out of date for your game version."
+    "sandboxRangeOverrideTitle": "نطاقات قيم الإعدادات",
+    "sandboxRangeOverrideDesc": "يحدد ما إذا كان زر «حفظ» في تبويبي «إعدادات الخادم» و«Sandbox» يمنع حفظ قيمة خارج الحد الأدنى/الأقصى المعروف لها.",
+    "sandboxRangeOverrideLabel": "السماح بقيم خارج النطاق المعروف",
+    "sandboxRangeOverrideHint": "مُعطَّل افتراضيًا. يستمر تبويبا «إعدادات الخادم» و«Sandbox» في التنبيه عندما تكون القيمة خارج نطاقها المعروف، لكن عند تفعيل هذا الخيار لا يمنع «حفظ» ذلك. يفيد هذا عندما يكون جدول النطاقات في هذه اللوحة قديمًا بالنسبة إلى إصدار لعبتك."
   },
   "access": {
     "cardTitle": "الوصول عن بُعد (CORS)",
@@ -244,9 +244,9 @@
     "expectedVersion": " الإصدار المتوقع v{{version}}.",
     "stagedStillPresent": " الملف المُنزَّل ما زال على القرص؛ ويمكنك إعادة محاولة إعادة التشغيل.",
     "stagedGone": " الملف الثنائي المُجهَّز لم يعد موجودًا — أعد تنزيل التحديث قبل المحاولة من جديد.",
-    "stagedGoneAfterHandshakeFailure": " The staged update was applied, then automatically rolled back — re-downloading the same version will very likely fail the same way.",
+    "stagedGoneAfterHandshakeFailure": " طُبِّق التحديث المُجهَّز ثم تم التراجع عنه تلقائيًا. من المرجَّح جدًا أن تفشل إعادة تنزيل الإصدار نفسه بالطريقة نفسها.",
     "likelyCauseLabel": "السبب المرجَّح:",
-    "startupHandshakeFailed": "the update applied successfully (the new version launched) but it exited before finishing startup, so the panel automatically rolled back to the previous version. This is not a missing or corrupted download — see the log below for the exact reason the new version exited.",
+    "startupHandshakeFailed": "طُبِّق التحديث بنجاح (بدأ الإصدار الجديد)، لكن الإصدار الجديد توقف قبل اكتمال بدء التشغيل، فعادت اللوحة تلقائيًا إلى الإصدار السابق. ليس السبب تنزيلًا مفقودًا أو تالفًا. راجع السجل أدناه لمعرفة السبب الدقيق للتوقف.",
     "avQuarantine": "حذف برنامج مكافحة الفيروسات أو ميزة الوصول المتحكَّم به إلى المجلدات الملفَ الثنائي الجديد بعد وضعه.",
     "avExclusionHint": "أضف هذا المجلد إلى استثناءات مكافح الفيروسات وأعد المحاولة:",
     "windowsDefenderLabel": "Windows Defender:",
@@ -261,13 +261,13 @@
     "helperBlockedRecoveryNote": "يختار Start.bat أحدث ملف ثنائي تلقائيًا، لذا سيُطبَّق التحديث. ولمنع تكرار ذلك مستقبلًا، أضف مجلد اللوحة إلى استثناءات مكافح الفيروسات.",
     "noHelperLogTitle": "لم يُكتب أي سجل للبرنامج المساعد.",
     "noHelperLogDesc": "ربما مُنع السكربت المساعد بسبب نهج التنفيذ أو مكافح الفيروسات. راجع سجل الحماية في Windows Defender.",
-    "rollbackFailedRetryWarning": "the automatic rollback did not fully complete. The panel is likely to retry this exact update again on the next restart and fail the same way, until this is cleared by hand.",
-    "rollbackFailedCosmetic": "the update rolled back successfully. One leftover file could not be removed automatically and is safe to delete by hand.",
-    "rollbackFailedRecoveryLabel": "Files to delete:",
-    "rollbackFailedRecoveryNote": "close this panel first, then delete these three files from the install folder below:",
-    "rollbackFailedRecoveryNoteCosmetic": "delete this file from the install folder below:",
-    "unknownCauseTitle": "Cause could not be determined automatically.",
-    "unknownCauseDesc": "The helper log doesn't match a known failure signature. See the log below for detail.",
+    "rollbackFailedRetryWarning": "لم تكتمل عملية التراجع التلقائي بالكامل. من المرجَّح أن تحاول اللوحة تطبيق هذا التحديث نفسه عند إعادة التشغيل التالية وأن تفشل بالطريقة نفسها، إلى أن تُحل المشكلة يدويًا.",
+    "rollbackFailedCosmetic": "تم التراجع عن التحديث بنجاح. تعذّرت إزالة ملف متبقٍّ واحد تلقائيًا، ويمكنك حذفه يدويًا بأمان.",
+    "rollbackFailedRecoveryLabel": "الملفات المطلوب حذفها:",
+    "rollbackFailedRecoveryNote": "أغلق هذه اللوحة أولًا، ثم احذف هذه الملفات الثلاثة من مجلد التثبيت المذكور أدناه:",
+    "rollbackFailedRecoveryNoteCosmetic": "احذف هذا الملف من مجلد التثبيت المذكور أدناه:",
+    "unknownCauseTitle": "تعذّر تحديد السبب تلقائيًا.",
+    "unknownCauseDesc": "لا يطابق سجل البرنامج المساعد أي نمط فشل معروف. راجع السجل أدناه للاطلاع على التفاصيل.",
     "showHelperLog": "عرض سجل البرنامج المساعد",
     "refreshLog": "تحديث السجل",
     "couldNotReadLog": {
@@ -279,7 +279,7 @@
     "preflight": {
       "packagedBuildGit": "التحديث الذاتي متاح في الإصدارات المحزَّمة فقط. في وضع التطوير، اسحب أحدث شيفرة باستخدام git.",
       "packagedBuildDocker": "التحديث الذاتي متاح في الإصدارات المحزَّمة فقط. اسحب الصورة الأحدث وأعد إنشاء الحاوية: docker compose pull && docker compose up -d.",
-      "dockerNotChecked": "Docker updates are applied by a separate update controller container. The panel does not run its own preflight checks (disk space, permissions, etc.) for this mode -- those are the controller's responsibility.",
+      "dockerNotChecked": "تُطبَّق تحديثات Docker بواسطة حاوية منفصلة لوحدة التحكم في التحديث. في هذا الوضع لا تُجري اللوحة فحوصاتها المسبقة (مساحة القرص والأذونات وغيرها)، فهي من مسؤولية وحدة التحكم.",
       "dockerUpdaterOutdated": "حاوية التحديث من إصدار أقدم: فهي توقف اللوحة وخادم اللعبة قبل أن تبني الإصدار الجديد، وقد يستغرق ذلك عدة دقائق. شغّل bootstrap.sh مرة واحدة على مضيف Docker بدلًا من ذلك. هذا يحدّث اللوحة وحاوية التحديث معًا، ولن تحتاج التحديثات اللاحقة إلا إلى توقف قصير.",
       "noReleaseInfo": "لا توجد معلومات إصدار مخزَّنة بعد — انقر على \"التحقق من التحديثات\" أولًا.",
       "databaseUnreadable": "تعذّرت قراءة قاعدة بيانات اللوحة قبل التحديث: {{error}}. أعد تشغيل اللوحة أولًا — فهي تحاول تلقائيًا استعادة db.json من نسخها الاحتياطية في data/backups عند بدء التشغيل.",
@@ -290,7 +290,7 @@
       "folderNotWritableOther": "لا تستطيع هذه العملية الكتابة في مجلد اللوحة: {{detail}}. تحقق من صلاحيات دليل التثبيت للحساب الذي يشغّل اللوحة.",
       "exeNotRenameable": "لا يسمح Windows لهذه العملية بإعادة تسمية ملف برنامجها الخاص. جرّب التشغيل بصلاحيات المسؤول، أو انقل اللوحة خارج مجلد محمي.",
       "diskSpace": "لا توجد مساحة قرص حرة كافية. المطلوب نحو {{neededMb}} ميغابايت، والمتوفر {{freeMb}} ميغابايت.",
-      "diskSpaceUnknown": "Could not determine free disk space before update. Proceeding without this check -- verify you have enough free space manually if the apply fails partway through.",
+      "diskSpaceUnknown": "تعذّر تحديد مساحة القرص المتاحة قبل التحديث. ستستمر العملية دون هذا الفحص. إذا فشل التطبيق في منتصفه، فتحقّق يدويًا من توفر مساحة كافية.",
       "oneDrive": "اللوحة موجودة داخل مجلد تتم مزامنته عبر OneDrive. وقد تقفل المزامنة الملف التنفيذي للحظات أثناء استبداله. أوقف OneDrive مؤقتًا قبل النقر على \"إعادة التشغيل والتطبيق\"، أو انقل اللوحة إلى موقع غير متزامن (مثل C:\\ZomboidPanel).",
       "syncSuspect": "اللوحة موجودة على سطح المكتب أو في مجلد Documents. إذا كنت تستخدم النسخ الاحتياطي في OneDrive أو نقل المجلدات المعروفة، فهذا المجلد مرتبط بالمزامنة وقد يقفل الملف التنفيذي أثناء التطبيق. ففكّر في نقل اللوحة إلى موقع غير متزامن.",
       "programFiles": "اللوحة مثبَّتة داخل Program Files. ويتطلب Windows صلاحيات المسؤول لاستبدال الملفات هناك. إذا فشل التطبيق، فأعد تشغيل اللوحة بصلاحيات المسؤول.",
