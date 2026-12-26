@@ -189,7 +189,7 @@ export const FileDiffViewer = memo(function FileDiffViewer({ file, modAId, modBI
         )}
         {winnerName && loserName && (
           <span className="text-[10px] shrink-0 text-muted-foreground max-w-[180px] truncate" title={t('winnerTooltip', { winner: winnerName, loser: loserName })}>
-            <span className="text-success/80">{winnerName}</span>
+            <span className="text-success">{winnerName}</span>
             <span className="text-muted-foreground/50"> &gt; </span>
             <span className="text-muted-foreground line-through">{loserName}</span>
           </span>

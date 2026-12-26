@@ -130,7 +130,7 @@ export function CharacterCondition({
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground">
           {hasPosition && (
             <span className="flex items-center gap-1.5">
-              <MapPin className="h-3.5 w-3.5 text-primary/70" aria-hidden="true" />
+              <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               <span className="sr-only">{t('character.summary.position')}</span>
               <bdi dir="ltr" className="tabular-nums">
                 {Math.round(summary.x as number)}, {Math.round(summary.y as number)}
@@ -140,7 +140,7 @@ export function CharacterCondition({
           )}
           {typeof health.temperature === 'number' && (
             <span className="flex items-center gap-1.5">
-              <Thermometer className="h-3.5 w-3.5 text-primary/70" aria-hidden="true" />
+              <Thermometer className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               <span className="sr-only">{t('character.condition.temperature')}</span>
               <span className="tabular-nums">{formatNumber(health.temperature, language, 1)}°</span>
             </span>

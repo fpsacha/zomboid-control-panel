@@ -2731,7 +2731,7 @@ export default function Events() {
                       })
                     }}
                   />
-                  <Button variant="outline" onClick={() => handleBridgeAction('Stop All Weather', () => panelBridgeApi.stopWeather())} disabled={bridgeLoading !== null || !bridgeConnected} className="h-9 gap-2 text-xs font-medium text-destructive/85 hover:text-destructive hover:border-destructive/40">
+                  <Button variant="outline" onClick={() => handleBridgeAction('Stop All Weather', () => panelBridgeApi.stopWeather())} disabled={bridgeLoading !== null || !bridgeConnected} className="h-9 gap-2 text-xs font-medium text-destructive hover:text-destructive hover:border-destructive/40">
                     {bridgeLoading === 'Stop All Weather' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Cloud className="w-3.5 h-3.5" />}
                     {t('severe.stopAllWeather')}
                   </Button>
@@ -2775,7 +2775,7 @@ export default function Events() {
                       {bridgeLoading === 'Helicopter Event' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plane className="w-3.5 h-3.5" />}
                       {t('severe.triggerHelicopter')}
                     </Button>
-                    <Button variant="outline" onClick={() => handleBridgeAction('Stop Helicopter Event', () => panelBridgeApi.stopHelicopterEvent())} disabled={bridgeLoading !== null || !bridgeConnected} className="h-9 gap-2 text-xs font-medium text-destructive/85 hover:text-destructive hover:border-destructive/40">
+                    <Button variant="outline" onClick={() => handleBridgeAction('Stop Helicopter Event', () => panelBridgeApi.stopHelicopterEvent())} disabled={bridgeLoading !== null || !bridgeConnected} className="h-9 gap-2 text-xs font-medium text-destructive hover:text-destructive hover:border-destructive/40">
                       {bridgeLoading === 'Stop Helicopter Event' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <X className="w-3.5 h-3.5" />}
                       {t('severe.stopHelicopter')}
                     </Button>
@@ -2831,7 +2831,7 @@ export default function Events() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs font-medium text-foreground/85 flex items-center gap-1.5">
-                      <Eye className="w-3.5 h-3.5 text-primary/80" />
+                      <Eye className="w-3.5 h-3.5 text-primary" />
                       {t('climate.fog')}
                     </Label>
                     <span className="text-xs font-medium tabular-nums text-primary">{fogIntensity}%</span>
@@ -2842,7 +2842,7 @@ export default function Events() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs font-medium text-foreground/85 flex items-center gap-1.5">
-                      <Wind className="w-3.5 h-3.5 text-primary/80" />
+                      <Wind className="w-3.5 h-3.5 text-primary" />
                       {t('climate.wind')}
                     </Label>
                     <span className="text-xs font-medium tabular-nums text-primary">{windIntensity}%</span>
@@ -2853,7 +2853,7 @@ export default function Events() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs font-medium text-foreground/85 flex items-center gap-1.5">
-                      <Thermometer className="w-3.5 h-3.5 text-primary/80" />
+                      <Thermometer className="w-3.5 h-3.5 text-primary" />
                       {t('climate.temperature')}
                     </Label>
                     <span className="text-xs font-medium tabular-nums text-primary">{temperature}°C</span>
@@ -2864,7 +2864,7 @@ export default function Events() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs font-medium text-foreground/85 flex items-center gap-1.5">
-                      <Cloud className="w-3.5 h-3.5 text-primary/80" />
+                      <Cloud className="w-3.5 h-3.5 text-primary" />
                       {t('climate.clouds')}
                     </Label>
                     <span className="text-xs font-medium tabular-nums text-primary">{cloudIntensity}%</span>
@@ -2875,7 +2875,7 @@ export default function Events() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs font-medium text-foreground/85 flex items-center gap-1.5">
-                      <Droplets className="w-3.5 h-3.5 text-primary/80" />
+                      <Droplets className="w-3.5 h-3.5 text-primary" />
                       {t('climate.humidity')}
                     </Label>
                     <span className="text-xs font-medium tabular-nums text-primary">{humidity}%</span>
@@ -2886,7 +2886,7 @@ export default function Events() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs font-medium text-foreground/85 flex items-center gap-1.5">
-                      <CloudRain className="w-3.5 h-3.5 text-primary/80" />
+                      <CloudRain className="w-3.5 h-3.5 text-primary" />
                       {t('climate.precipitation')}
                     </Label>
                     <span className="text-xs font-medium tabular-nums text-primary">{precipitationIntensity}%</span>
@@ -2959,7 +2959,7 @@ export default function Events() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs font-medium text-foreground/85 flex items-center gap-1.5">
-                      <Telescope className="w-3.5 h-3.5 text-primary/80" />
+                      <Telescope className="w-3.5 h-3.5 text-primary" />
                       {t('visual.viewDistance')}
                     </Label>
                     <span className="text-xs font-medium tabular-nums text-primary">{percentOfRange(viewDistance, viewDistanceBounds)}%</span>
@@ -2970,7 +2970,7 @@ export default function Events() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs font-medium text-foreground/85 flex items-center gap-1.5">
-                      <SunMedium className="w-3.5 h-3.5 text-primary/80" />
+                      <SunMedium className="w-3.5 h-3.5 text-primary" />
                       {t('visual.dayLight')}
                     </Label>
                     <span className="text-xs font-medium tabular-nums text-primary">{percentOfRange(dayLight, dayLightBounds)}%</span>
@@ -2981,7 +2981,7 @@ export default function Events() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs font-medium text-foreground/85 flex items-center gap-1.5">
-                      <Moon className="w-3.5 h-3.5 text-primary/80" />
+                      <Moon className="w-3.5 h-3.5 text-primary" />
                       {t('visual.nightStrength')}
                     </Label>
                     <span className="text-xs font-medium tabular-nums text-primary">{nightStrength}%</span>
@@ -2992,7 +2992,7 @@ export default function Events() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs font-medium text-foreground/85 flex items-center gap-1.5">
-                      <Contrast className="w-3.5 h-3.5 text-primary/80" />
+                      <Contrast className="w-3.5 h-3.5 text-primary" />
                       {t('visual.desaturation')}
                     </Label>
                     <span className="text-xs font-medium tabular-nums text-primary">{desaturation}%</span>
@@ -3003,7 +3003,7 @@ export default function Events() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs font-medium text-foreground/85 flex items-center gap-1.5">
-                      <Lightbulb className="w-3.5 h-3.5 text-primary/80" />
+                      <Lightbulb className="w-3.5 h-3.5 text-primary" />
                       {t('visual.ambient')}
                     </Label>
                     <span className="text-xs font-medium tabular-nums text-primary">{ambient}%</span>
@@ -3298,7 +3298,7 @@ export default function Events() {
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <Label className="text-xs font-medium text-foreground/85 flex items-center gap-1.5">
-                        <Target className="w-3.5 h-3.5 text-primary/80" /> {t('targetedSounds.radius')}
+                        <Target className="w-3.5 h-3.5 text-primary" /> {t('targetedSounds.radius')}
                       </Label>
                       <span className="text-xs font-medium tabular-nums text-primary">{soundRadius}m</span>
                     </div>
@@ -3307,7 +3307,7 @@ export default function Events() {
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <Label className="text-xs font-medium text-foreground/85 flex items-center gap-1.5">
-                        <Volume2 className="w-3.5 h-3.5 text-primary/80" /> {t('targetedSounds.volume')}
+                        <Volume2 className="w-3.5 h-3.5 text-primary" /> {t('targetedSounds.volume')}
                       </Label>
                       <span className="text-xs font-medium tabular-nums text-primary">{soundVolume}</span>
                     </div>

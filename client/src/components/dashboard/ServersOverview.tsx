@@ -415,7 +415,7 @@ export function ServersOverview({
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                  <span className={cn(state === 'running' && 'text-success/80', state === 'unknown' && 'text-warning/80')}>
+                  <span className={cn(state === 'running' && 'text-success', state === 'unknown' && 'text-warning')}>
                     {t(`serversOverview.state.${state}`)}
                   </span>
                   {state === 'running' && !server.isRemote && <ServerUptime startedAt={status?.startedAt} />}

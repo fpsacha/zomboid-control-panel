@@ -2773,7 +2773,7 @@ export default function ChunkCleaner() {
                           )}
                       </div>
                       {(debugInfo?.hint || loadError) && (
-                        <p className="text-xs text-warning/90 pt-1 flex gap-1.5">
+                        <p className="text-xs text-warning pt-1 flex gap-1.5">
                           <AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" />
                           <span>{resolveDebugHint(debugInfo) || loadError}</span>
                         </p>
@@ -2791,7 +2791,7 @@ export default function ChunkCleaner() {
                           )}
                           {debugInfo.rejection.reason ===
                             "install-folder" && (
-                            <p className="text-xs text-destructive/90">
+                            <p className="text-xs text-destructive">
                               {t("canvas.installFolderHint")}
                             </p>
                           )}

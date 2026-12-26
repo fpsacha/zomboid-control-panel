@@ -235,7 +235,7 @@ export interface WorkItem {
 
 const WORK_STATE_TONE: Record<'default' | 'good' | 'warning' | 'bad', string> = {
   default: 'text-muted-foreground',
-  good: 'text-success/80',
+  good: 'text-success',
   warning: 'text-warning',
   bad: 'text-destructive',
 }

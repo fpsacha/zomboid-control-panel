@@ -530,7 +530,7 @@ export function SpawnBrowser({ mode, open, onOpenChange, playerName, onSpawn }: 
                 {t('resultsCount', { count: totalFiltered })}
               </span>
               {capped && (
-                <span className="min-w-0 truncate text-[10px] uppercase tracking-wider text-warning/80 font-semibold ms-auto" title={t('showingFirstN', { max: MAX_VISIBLE })}>
+                <span className="min-w-0 truncate text-[10px] uppercase tracking-wider text-warning font-semibold ms-auto" title={t('showingFirstN', { max: MAX_VISIBLE })}>
                   {t('showingFirstN', { max: MAX_VISIBLE })}
                 </span>
               )}

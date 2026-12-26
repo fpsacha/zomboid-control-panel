@@ -4584,7 +4584,6 @@ export default function ServerConfig() {
                                       <Tooltip>
                                         <TooltipTrigger asChild>
                                           <button
-                                            aria-label={t('modSettingsTab.resetToDefaultTooltip', { value: formatRawConfigValue(opt.default) })}
                                             type="button"
                                             className="flex items-center gap-1 whitespace-nowrap rounded text-xs text-muted-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
                                             onClick={() => {

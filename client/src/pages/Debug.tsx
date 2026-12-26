@@ -3591,7 +3591,7 @@ export default function Debug() {
                                 : check.status === "warn"
                                   ? "text-warning"
                                   : check.status === "info"
-                                    ? "text-primary/70"
+                                    ? "text-primary"
                                     : "text-muted-foreground";
                           // Fix-action matching (below) keys off check.id and
                           // sniffs check.hint's ENGLISH text — must run
@@ -4262,7 +4262,7 @@ export default function Debug() {
                                             <span className="inline-flex items-center gap-1 rounded-full border border-primary/35 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
                                               <CheckCircle className="w-2.5 h-2.5" />{" "}
                                               {t("worldMapTab.tileLoadedBadge")}
-                                              <span className="font-mono tabular-nums text-primary/80">
+                                              <span className="font-mono tabular-nums text-primary">
                                                 {meta!.w}×{meta!.h}
                                               </span>
                                             </span>
@@ -5016,7 +5016,7 @@ export default function Debug() {
                                       {translated.message}
                                     </div>
                                     {translated.hint && (
-                                      <div className="text-xs mt-1 text-primary/80">
+                                      <div className="text-xs mt-1 text-primary">
                                         <span className="font-semibold">
                                           {t("common.fixLabel")}
                                         </span>{" "}

@@ -2752,7 +2752,7 @@ export default function Mods() {
                   ? 'border-warning/40 bg-warning/10 text-warning'
                   : !mod.last_checked
                     ? 'border-border/50 bg-muted/30 text-muted-foreground'
-                    : 'border-primary/25 bg-primary/[0.06] text-primary/85'
+                    : 'border-primary/25 bg-primary/[0.06] text-primary'
               }
               fallbackIcon={<Package className="h-8 w-8" aria-hidden="true" />}
             />
@@ -4186,7 +4186,7 @@ export default function Mods() {
             )}
           </div>
 
-          <div className="ms-auto flex items-center gap-2">
+          <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
             {/* A disabled Button never fires the pointer events its own
                 Tooltip needs, so the permission reason lives in
                 DisabledReason's wrapper; enabled, the hint Tooltip works as
@@ -4599,7 +4599,7 @@ export default function Mods() {
                                 {someSelected ? t('deactivatedTab.selectedCount', { count: selectedDeactivated.length }) : t('deactivatedTab.selectAllCount', { count: deactivatedIds.length })}
                               </span>
                             </div>
-                            <div className="ms-auto flex items-center gap-2">
+                            <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
                               <DisabledReason reason={!canManageMods ? t('permissions.noModsManage') : null}>
                                 <Button
                                   variant="outline"
@@ -5293,7 +5293,7 @@ export default function Mods() {
                                     className={`mod-toggle-pill inline-flex max-w-[200px] items-center gap-1 truncate rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 ${canManageMods ? 'cursor-pointer' : ''} ${styleClass}`}
                                   >
                                     {isScanClashing && <AlertTriangle className="h-2.5 w-2.5 shrink-0 text-destructive" />}
-                                    {!isScanClashing && hasScanOverlap && <AlertTriangle className="h-2.5 w-2.5 shrink-0 text-warning/70" />}
+                                    {!isScanClashing && hasScanOverlap && <AlertTriangle className="h-2.5 w-2.5 shrink-0 text-warning" />}
                                     <span className="truncate">{mod.id}</span>
                                   </button>
                                 </DisabledReason>
@@ -5444,7 +5444,7 @@ export default function Mods() {
                         } catch (e) { reportClientError('Failed to remove orphaned mod', e); toast({ variant: 'destructive', title: t('toasts.failedToRemoveOrphanedModTitle'), description: getUserErrorMessage(e, t('toasts.failedToRemoveOrphanedModFallback')) }) } finally { busyRef.current = false }
                       }}
                       disabled={!canManageMods || orphanBridgeLocked}
-                      className="grid h-8 w-8 place-items-center rounded text-destructive/80 transition-colors duration-150 hover:bg-destructive/15 hover:text-destructive focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive/50 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="grid h-8 w-8 place-items-center rounded text-destructive transition-colors duration-150 hover:bg-destructive/15 hover:text-destructive focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive/50 disabled:cursor-not-allowed disabled:opacity-40"
                       // eslint-disable-next-line local/no-dead-disabled-title -- pure hint (what removing this orphan does); the disabled-reason is already covered by the wrapping <DisabledReason> above. Triaged 2026-08-27.
                       title={t('activeMods.removeOrphanTooltip', { id })}
                       aria-label={t('activeMods.removeOrphanAria', { id })}

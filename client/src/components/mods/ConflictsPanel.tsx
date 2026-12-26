@@ -341,7 +341,7 @@ export function ConflictsPanel({
               {/* Live conflict feed */}
               {streamConflicts.length > 0 && (
                 <div className="rounded-lg border border-border/30 bg-muted/10 overflow-hidden" aria-live="polite">
-                  <div className="px-3 py-1.5 text-[11px] font-medium text-warning/80 border-b border-border/30 bg-warning/5">
+                  <div className="px-3 py-1.5 text-[11px] font-medium text-warning border-b border-border/30 bg-warning/5">
                     {(() => { const n = streamConflicts[streamConflicts.length - 1]?.conflictsSoFar ?? streamConflicts.length; return t('conflictsFoundSoFar', { count: n }) })()}
                   </div>
                   <div className="relative max-h-32 overflow-y-auto">
@@ -649,7 +649,7 @@ export function ConflictsPanel({
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <div className="text-center cursor-help opacity-70">
-                            <div className="tabular-nums font-medium text-success/70 leading-none text-[11px]">{conflicts.identicalSkipped}</div>
+                            <div className="tabular-nums font-medium text-success leading-none text-[11px]">{conflicts.identicalSkipped}</div>
                             <div className="text-muted-foreground mt-1 leading-none text-[10px]">{t('identical')}</div>
                           </div>
                         </TooltipTrigger>
@@ -662,7 +662,7 @@ export function ConflictsPanel({
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <div className="text-center cursor-help opacity-70">
-                            <div className="tabular-nums font-medium text-success/70 leading-none text-[11px]">{(conflicts.additiveSkipped ?? 0) + (conflicts.pzAdditiveSkipped ?? 0)}</div>
+                            <div className="tabular-nums font-medium text-success leading-none text-[11px]">{(conflicts.additiveSkipped ?? 0) + (conflicts.pzAdditiveSkipped ?? 0)}</div>
                             <div className="text-muted-foreground mt-1 leading-none text-[10px]">{t('additive')}</div>
                           </div>
                         </TooltipTrigger>
@@ -681,7 +681,7 @@ export function ConflictsPanel({
                         <TooltipTrigger asChild>
                           <div className="text-center cursor-help">
                             <div className="tabular-nums font-semibold text-warning leading-none">{conflicts.warnings!.length}</div>
-                            <div className="text-warning/70 mt-1 leading-none">{t('warningsCount', { count: conflicts.warnings!.length })}</div>
+                            <div className="text-warning mt-1 leading-none">{t('warningsCount', { count: conflicts.warnings!.length })}</div>
                           </div>
                         </TooltipTrigger>
                         <TooltipContent side="bottom" className="max-w-xs text-xs space-y-0.5">
@@ -708,7 +708,7 @@ export function ConflictsPanel({
             {conflicts.modsScanned > 0 && conflicts.totalConflicts === 0 && dedupedDepCount === 0 && (
               <div className="flex items-center justify-center py-8 text-muted-foreground scan-complete-flash">
                 <div className="text-center max-w-xs">
-                  <CheckCircle className="w-8 h-8 mx-auto text-success/70 mb-2" aria-hidden="true" />
+                  <CheckCircle className="w-8 h-8 mx-auto text-success mb-2" aria-hidden="true" />
                   <p className="font-medium text-foreground text-sm">{t('noConflictsFound')}</p>
                   <p className="text-xs mt-1 text-muted-foreground">
                     {t('modsScannedNoOverlap', { count: conflicts.modsScanned })}
@@ -792,7 +792,7 @@ export function ConflictsPanel({
                                 { key: 'real' as const, label: t('severityReal'), count: severityCounts.real, dot: 'bg-warning', color: 'text-warning' },
                                 { key: 'high' as const, label: t('severityCritical'), count: severityCounts.high, dot: 'bg-destructive', color: 'text-destructive' },
                                 { key: 'medium' as const, label: t('severityMedium'), count: severityCounts.medium, dot: 'bg-warning', color: 'text-warning' },
-                                { key: 'low' as const, label: t('severityLow'), count: severityCounts.low, dot: 'bg-primary/60', color: 'text-primary/70' },
+                                { key: 'low' as const, label: t('severityLow'), count: severityCounts.low, dot: 'bg-primary/60', color: 'text-primary' },
                                 { key: 'all' as const, label: t('severityAll'), count: severityCounts.all, dot: null },
                               ].map(tab => (
                                 <button
@@ -926,7 +926,7 @@ export function ConflictsPanel({
                                   <div key={__group.key}>
                                     {groupByWinner && groupedPairs.length > 1 && (
                                       <div className="px-2 pt-1 pb-1.5 flex items-baseline gap-2 text-[11px]">
-                                        <CheckCircle className="w-3 h-3 text-success/70 self-center shrink-0" aria-hidden="true" />
+                                        <CheckCircle className="w-3 h-3 text-success self-center shrink-0" aria-hidden="true" />
                                         <span className={`font-semibold truncate ${__group.key.startsWith('__') ? 'text-muted-foreground' : 'text-foreground/85'}`} title={__group.name}>
                                           {__group.name || t('pairsFallbackName')}
                                         </span>
@@ -980,7 +980,7 @@ export function ConflictsPanel({
                                                   {mod.modName}
                                                 </span>
                                                 {isWinner && (
-                                                  <span className="text-[10px] leading-none mt-0.5 text-success/80">
+                                                  <span className="text-[10px] leading-none mt-0.5 text-success">
                                                     {t('loadsLater')}
                                                   </span>
                                                 )}
@@ -1007,19 +1007,19 @@ export function ConflictsPanel({
                                                     {(pair.highCount > 0 || pair.mediumCount > 0 || pair.lowCount > 0) && (
                                                       <span className="flex items-center gap-0.5 ms-1 ps-1.5 border-s border-border/40">
                                                         {pair.highCount > 0 && (
-                                                          <span className="inline-flex items-center gap-0.5 text-[10px] tabular-nums text-destructive/80">
+                                                          <span className="inline-flex items-center gap-0.5 text-[10px] tabular-nums text-destructive">
                                                             <span className="w-1 h-1 rounded-full bg-destructive" aria-hidden="true" />
                                                             {pair.highCount}
                                                           </span>
                                                         )}
                                                         {pair.mediumCount > 0 && (
-                                                          <span className="inline-flex items-center gap-0.5 text-[10px] tabular-nums text-warning/80">
+                                                          <span className="inline-flex items-center gap-0.5 text-[10px] tabular-nums text-warning">
                                                             <span className="w-1 h-1 rounded-full bg-warning" aria-hidden="true" />
                                                             {pair.mediumCount}
                                                           </span>
                                                         )}
                                                         {pair.lowCount > 0 && (
-                                                          <span className="inline-flex items-center gap-0.5 text-[10px] tabular-nums text-primary/70">
+                                                          <span className="inline-flex items-center gap-0.5 text-[10px] tabular-nums text-primary">
                                                             <span className="w-1 h-1 rounded-full bg-primary/60" aria-hidden="true" />
                                                             {pair.lowCount}
                                                           </span>
@@ -1239,7 +1239,7 @@ export function ConflictsPanel({
                     return (
                       <div className="flex items-center justify-center py-10 text-muted-foreground">
                         <div className="text-center max-w-xs">
-                          <CheckCircle className="w-8 h-8 mx-auto text-success/70 mb-2" aria-hidden="true" />
+                          <CheckCircle className="w-8 h-8 mx-auto text-success mb-2" aria-hidden="true" />
                           <p className="font-medium text-foreground text-sm">{t('allDepsSatisfied')}</p>
                           <p className="text-xs mt-1 text-muted-foreground">{t('allDepsSatisfiedDesc')}</p>
                         </div>
@@ -1380,7 +1380,7 @@ export function ConflictsPanel({
                         <span className="text-xs text-muted-foreground">
                           {t('missingCount', { count: rows.length })}
                           {addableRows.length < rows.length - addedCount && (
-                            <span className="ms-1 text-warning/80">— {t('unresolvedCount', { count: rows.length - addableRows.length - addedCount })}</span>
+                            <span className="ms-1 text-warning">— {t('unresolvedCount', { count: rows.length - addableRows.length - addedCount })}</span>
                           )}
                           {addedCount > 0 && <span className="text-success ms-1">{t('addedCountParen', { count: addedCount })}</span>}
                         </span>
@@ -1423,7 +1423,7 @@ export function ConflictsPanel({
 
                               {/* Dep name + required-by (two-line) */}
                               <div className="flex-1 min-w-0">
-                                <span className={`text-sm font-medium block truncate ${added ? 'text-success/80 line-through' : 'text-foreground/90'}`}>
+                                <span className={`text-sm font-medium block truncate ${added ? 'text-success line-through' : 'text-foreground/90'}`}>
                                   {row.depName}
                                 </span>
                 <span className="text-[11px] text-muted-foreground block truncate">
@@ -1729,9 +1729,9 @@ export function ConflictsPanel({
                           <div className="text-sm font-medium truncate" title={other.modName}>{other.modName}</div>
                           <div className="text-[11px] text-muted-foreground flex items-center gap-2 flex-wrap">
                             <span className="tabular-nums">{t('filesCount', { count: p.files.length })}</span>
-                            {p.highCount > 0 && <span className="text-destructive/80 tabular-nums">{t('highCountShort', { count: p.highCount })}</span>}
-                            {p.mediumCount > 0 && <span className="text-warning/80 tabular-nums">{t('medCountShort', { count: p.mediumCount })}</span>}
-                            {p.lowCount > 0 && <span className="text-primary/70 tabular-nums">{t('lowCountShort', { count: p.lowCount })}</span>}
+                            {p.highCount > 0 && <span className="text-destructive tabular-nums">{t('highCountShort', { count: p.highCount })}</span>}
+                            {p.mediumCount > 0 && <span className="text-warning tabular-nums">{t('medCountShort', { count: p.mediumCount })}</span>}
+                            {p.lowCount > 0 && <span className="text-primary tabular-nums">{t('lowCountShort', { count: p.lowCount })}</span>}
                             {otherPos != null && <span>{t('loadHash', { pos: otherPos })}</span>}
                           </div>
                         </div>

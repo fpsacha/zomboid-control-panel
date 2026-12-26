@@ -86,6 +86,10 @@ contextual `primary` (Start when stopped, Restart when running). Loading uses
 - Micro-label above a small block, a sub-nav group or a stat: `.label-micro` (`text-micro
   font-semibold uppercase text-muted-foreground`). Sans, never mono, never a `// prefix`.
 - Large in-page state heading (e.g. "No Servers Configured"): `text-xl font-semibold text-foreground`.
+- Status text: `text-primary|destructive|success|warning|info` use the `--*-text` tokens, readable on
+  the page and card backgrounds in both themes (fills and borders keep the plain tokens). Don't fade
+  text with an opacity (`text-muted-foreground/60`, `text-success/80`): it drops below 4.5:1.
+- A list that failed to load is not empty: show the error, not the empty state or a count of 0.
 
 ## Cards and grouped blocks
 

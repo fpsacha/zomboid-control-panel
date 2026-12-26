@@ -86,7 +86,7 @@ export function CharacterSummary({ sheet, record }: { sheet: CharacterSheet; rec
         {occupation && (
           <Fact label={t('character.summary.occupation')}>
             <span className="inline-flex items-center gap-1.5">
-              <Briefcase className="h-3.5 w-3.5 text-primary/70" aria-hidden="true" />
+              <Briefcase className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               {occupation}
             </span>
           </Fact>
@@ -137,7 +137,7 @@ export function CharacterSummary({ sheet, record }: { sheet: CharacterSheet; rec
 
       {hasRecord && record && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          <Trophy className="h-3.5 w-3.5 text-primary/70" aria-hidden="true" />
+          <Trophy className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
           <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">{t('character.summary.record')}</span>
           <span className="tabular-nums text-foreground/85">
             {t('character.summary.recordLine', {
