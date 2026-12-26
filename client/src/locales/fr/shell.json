@@ -119,6 +119,11 @@
   "languageSwitcher": {
     "label": "Langue"
   },
+  "textsLoad": {
+    "languageFailedTitle": "Impossible de charger la langue {{language}}",
+    "panelFailedTitle": "Le panneau n'a pas pu finir de se charger",
+    "failedDescription": "Certains textes n'ont pas pu être téléchargés. Vérifiez votre connexion, puis réessayez. Si le panneau vient d'être mis à jour, actualisez la page."
+  },
   "authSession": {
     "signOutFailedTitle": "La déconnexion n'a pas atteint le panneau",
     "signOutFailedDescription": "Vous êtes toujours connecté sur ce navigateur. Vérifiez que le panneau est joignable, puis réessayez.",

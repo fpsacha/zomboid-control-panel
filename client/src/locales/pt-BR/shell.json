@@ -119,6 +119,11 @@
   "languageSwitcher": {
     "label": "Idioma"
   },
+  "textsLoad": {
+    "languageFailedTitle": "Não foi possível carregar o idioma {{language}}",
+    "panelFailedTitle": "O painel não conseguiu terminar de carregar",
+    "failedDescription": "Alguns textos não puderam ser baixados. Verifique sua conexão e tente novamente. Se o painel acabou de ser atualizado, recarregue a página."
+  },
   "authSession": {
     "signOutFailedTitle": "O pedido de saída não chegou ao painel",
     "signOutFailedDescription": "Você continua conectado neste navegador. Verifique a conexão com o painel e tente novamente.",

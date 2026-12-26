@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Languages } from 'lucide-react'
 import {
@@ -7,6 +8,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { toast } from '@/components/ui/use-toast'
 import { cn } from '@/lib/utils'
 import { getCurrentLanguage, setLanguage, OFFERED_LANGUAGES } from '@/i18n'
 
@@ -24,6 +26,21 @@ import { getCurrentLanguage, setLanguage, OFFERED_LANGUAGES } from '@/i18n'
 export function LanguageSwitcher({ className, compact = false }: { className?: string; compact?: boolean }) {
   const { t } = useTranslation('shell')
   const current = getCurrentLanguage()
+  // The language being downloaded; the current one stays until it is here.
+  const [loading, setLoading] = useState<string | null>(null)
+
+  const pick = async (code: string) => {
+    setLoading(code)
+    const switched = await setLanguage(code)
+    setLoading((previous) => (previous === code ? null : previous))
+    if (switched) return
+    const language = OFFERED_LANGUAGES.find((l) => l.code === code)?.nativeName ?? code
+    toast({
+      title: t('textsLoad.languageFailedTitle', { language }),
+      description: t('textsLoad.failedDescription'),
+      variant: 'destructive',
+    })
+  }
   const currentLanguage = OFFERED_LANGUAGES.find((l) => l.code === current) ?? OFFERED_LANGUAGES[0]
 
   return (
@@ -37,15 +54,16 @@ export function LanguageSwitcher({ className, compact = false }: { className?: s
           )}
           aria-label={`${t('languageSwitcher.label')}: ${currentLanguage.nativeName}`}
           title={compact ? currentLanguage.nativeName : undefined}
+          aria-busy={loading !== null}
         >
-          <Languages className="h-3.5 w-3.5" aria-hidden="true" />
+          <Languages className={cn('h-3.5 w-3.5', loading !== null && 'animate-pulse')} aria-hidden="true" />
           {!compact && <span>{currentLanguage.nativeName}</span>}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {/* Radio items, so a screen reader says "checked" for the active
             language; lang= so each native name is read in its own voice. */}
-        <DropdownMenuRadioGroup value={current} onValueChange={setLanguage}>
+        <DropdownMenuRadioGroup value={current} onValueChange={(code) => void pick(code)}>
           {OFFERED_LANGUAGES.map((lang) => (
             <DropdownMenuRadioItem key={lang.code} value={lang.code}>
               <span lang={lang.code}>{lang.nativeName}</span>

@@ -32,7 +32,7 @@ import {
 import { useToast } from '@/components/ui/use-toast'
 import { useAuth } from '@/contexts/AuthContext'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { isDemoMode } from '@/lib/demo'
+import { isDemoMode } from '@/lib/demoMode'
 import { useConfirm } from '@/contexts/ConfirmContext'
 import {
   permissionsApi,

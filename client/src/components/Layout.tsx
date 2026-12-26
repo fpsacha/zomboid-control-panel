@@ -1062,7 +1062,7 @@ export default function Layout({ children }: LayoutProps) {
             <div className={cn("brand-icon-frame shrink-0", sidebarCollapsed && "brand-icon-frame--sm")}
                  aria-hidden>
               <img
-                src={`${import.meta.env.BASE_URL}spiffo.png`}
+                src={`${import.meta.env.BASE_URL}spiffo.webp`}
                 alt="Spiffo"
                 loading="lazy"
                 width={sidebarCollapsed ? 24 : 30}

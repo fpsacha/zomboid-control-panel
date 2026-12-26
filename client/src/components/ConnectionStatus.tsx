@@ -3,7 +3,7 @@ import { Wifi, WifiOff, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useConnectionStatus, useSocket } from '@/contexts/SocketContext'
 import { cn } from '@/lib/utils'
-import { isDemoMode } from '@/lib/demo'
+import { isDemoMode } from '@/lib/demoMode'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
