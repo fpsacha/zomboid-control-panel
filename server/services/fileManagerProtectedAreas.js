@@ -16,6 +16,8 @@ import path from "path";
 import { envSecretFiles, getDataPaths, getPanelProgramDir } from "../utils/paths.js";
 import { remoteBridgeTwin } from "../utils/modStoragePath.js";
 import { listLooseBridgeFiles } from "./bridgeDisk.js";
+import { BRIDGE_MOD_ID } from "./bridgeDeliveryContract.js";
+import { checkModCopy } from "./panelBridgeInstaller.js";
 import { getWorkshopRelease } from "./bridgeWorkshopRelease.js";
 import { resolveLaunchMode, managedStartupScriptName } from "./serverManager.js";
 import { PROTECTED_AREA_LEVEL } from "./fileManagerContract.js";
@@ -307,6 +309,11 @@ export function buildProtectionContext({ rootId, rootReal, profiles = [], settin
       { parts: ["Lua", "panelbridge"], area: "bridgeIo" },
       { parts: ["mod_storage", "zcpb", "panelbridge"], area: "bridgeIo" },
     ];
+    // The panel's server-only mod copy; a ZCPB folder someone else put there
+    // stays theirs to change.
+    if (["ok", "outdated"].includes(checkModCopy(profile).state)) {
+      areas.push({ parts: ["mods", BRIDGE_MOD_ID], area: "bridgeManaged" });
+    }
     for (const { parts, area } of areas) {
       const lexical = path.join(dataReal, ...parts);
       if (reaches) addAnchor(lexical, area);

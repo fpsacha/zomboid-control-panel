@@ -17,6 +17,13 @@
  * receive a loose copy (with DoLuaChecksum on, the loose copy alone makes
  * every join fail).
  *
+ * Panel-installed delivery has a second half since Project Zomboid 42.23,
+ * which gives file access only to mods: the same Lua as a mod (id ZCPB) in
+ * <data folder>/mods, written by installModCopy(). It is never listed in
+ * Mods=, so joining players aren't told about it and download nothing; the
+ * loose file finds it and runs it (see the top of PanelBridge.lua). Older
+ * games ignore it.
+ *
  * Every function degrades to a clear `{ success: false, error }` rather than
  * throwing: install failures must never block server activation or launch.
  */
@@ -26,6 +33,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { compareModVersions, getEmbeddedPanelBridgeLua, writeLuaAtomic } from '../utils/embeddedLua.js';
 import { createLogger } from '../utils/logger.js';
+import { BRIDGE_MOD_ID } from './bridgeDeliveryContract.js';
+import { zomboidDataFolderHolds } from './zomboidDataPath.js';
 
 const log = createLogger('PanelBridgeInstaller');
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -280,6 +289,177 @@ export function installBridge(server) {
   } catch (error) {
     log.warn(`PanelBridge install failed: ${error.message}`);
     return { success: false, error: error.message };
+  }
+}
+
+// ---- The server-only mod copy (Project Zomboid 42.23+) ----
+
+// Marks the folder as the panel's: only a folder whose mod.info carries it is
+// ever updated or removed.
+const MOD_COPY_MARKER = 'description=Put here by Zomboid Control Panel for this server only.';
+
+function modCopyInfo(version) {
+  return [
+    'name=Zomboid Control Panel Bridge',
+    `id=${BRIDGE_MOD_ID}`,
+    'author=Zomboid Control Panel',
+    `${MOD_COPY_MARKER} Leave it out of the mod list: players don't need it.`,
+    `modversion=${version}`,
+    '',
+  ].join('\n');
+}
+
+// The Build 42 mod layout, the same as the Workshop item's.
+function modCopyPaths(server) {
+  const dataDir = server && !server.isRemote ? server.zomboidDataPath : null;
+  // SECURITY: only a folder that meets the data-folder rule is written in.
+  if (!dataDir || !zomboidDataFolderHolds(dataDir)) return null;
+  const modsDir = path.join(dataDir, 'mods');
+  const dir = path.join(modsDir, BRIDGE_MOD_ID);
+  return {
+    dataDir,
+    modsDir,
+    dir,
+    infoPath: path.join(dir, '42', 'mod.info'),
+    luaPath: path.join(dir, 'common', 'media', 'lua', 'server', 'PanelBridge.lua'),
+  };
+}
+
+function readOrNull(filePath) {
+  try {
+    // codeql[js/path-injection] filePath is a modCopyPaths() entry: the server profile's own data folder, which zomboidDataFolderHolds() has just accepted, plus the constant mods/ZCPB/42/mod.info or mods/ZCPB/common/media/lua/server/PanelBridge.lua suffix.
+    return fs.readFileSync(filePath, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+// A link anywhere from mods/ZCPB down would send the write somewhere else.
+// The mods folder itself may be one (some hosts keep it on another drive).
+function hasLinkBelowMods(paths) {
+  for (const target of [paths.infoPath, paths.luaPath]) {
+    for (let current = target; current !== paths.modsDir; current = path.dirname(current)) {
+      try {
+        // codeql[js/path-injection] current is a modCopyPaths() entry or one of its parents down from mods/ZCPB (see readOrNull()); only its type is read.
+        if (fs.lstatSync(current).isSymbolicLink()) return true;
+      } catch {
+        // Not there yet.
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * The state of the server-only copy in `server`'s data folder:
+ *   ok           both files are what this panel ships (or a newer copy)
+ *   missing      not there
+ *   outdated     the panel's own copy, from another version
+ *   foreign      a ZCPB folder the panel didn't make; never touched
+ *   unavailable  no usable data folder (or a remote server)
+ * `writtenAt` is when the Lua was last written, in epoch ms.
+ */
+export function checkModCopy(server) {
+  const paths = modCopyPaths(server);
+  if (!paths) return { state: 'unavailable', path: null, version: null, writtenAt: null };
+  const result = (state, version = null, writtenAt = null) => ({ state, path: paths.dir, version, writtenAt });
+  if (!fs.existsSync(paths.dir)) return result('missing');
+  if (hasLinkBelowMods(paths)) return result('foreign');
+  const info = readOrNull(paths.infoPath);
+  const lua = readOrNull(paths.luaPath);
+  if (info === null && lua === null) return result(fs.readdirSync(paths.dir).length === 0 ? 'missing' : 'foreign');
+  // Lua without a mod.info is the panel's own write, cut short: it writes the
+  // Lua first.
+  if (info !== null && !info.includes(MOD_COPY_MARKER)) return result('foreign');
+  const { content } = readBundledSource();
+  const bundledVersion = content ? extractVersion(content) : null;
+  const version = lua ? extractVersion(lua) : null;
+  let writtenAt = null;
+  try { writtenAt = fs.statSync(paths.luaPath).mtimeMs; } catch { /* missing */ }
+  if (info !== null && lua !== null) {
+    const newer = version && bundledVersion && compareModVersions(version, bundledVersion) > 0;
+    if (newer || (lua === content && info === modCopyInfo(bundledVersion))) return result('ok', version, writtenAt);
+  }
+  return result('outdated', version, writtenAt);
+}
+
+// Creates <data folder>/mods and, for a server's first start, the data folder
+// itself, owned like the closest folder that was there: the game may run as
+// another user and writes its own files in both.
+function makeOwnedDir(dir) {
+  if (fs.existsSync(dir)) return;
+  const parent = path.dirname(dir);
+  makeOwnedDir(parent);
+  fs.mkdirSync(dir);
+  if (process.platform === 'win32') return;
+  // Readable by the game's user whatever the panel's umask is.
+  try { fs.chmodSync(dir, 0o755); } catch { /* best-effort */ }
+  let fd;
+  try {
+    const { uid, gid } = fs.statSync(parent);
+    // codeql[js/path-injection] dir is the server profile's own data folder (accepted by zomboidDataFolderHolds()), a parent of it, or its mods folder, created just above; opened without following a link, only to give it its parent's owner.
+    fd = fs.openSync(dir, OWNERSHIP_OPEN_FLAGS | (fs.constants.O_DIRECTORY ?? 0));
+    fs.fchownSync(fd, uid, gid);
+  } catch (error) {
+    log.debug(`Could not match ownership for ${dir}: ${error.message}`);
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { /* ignore */ }
+    }
+  }
+}
+
+/**
+ * Brings the server-only copy up to date. Never throws. A data folder that
+ * isn't there yet is only created right before a start (`createDataFolder`),
+ * when the game is about to do it anyway.
+ */
+export function installModCopy(server, { createDataFolder = false } = {}) {
+  const { state } = checkModCopy(server);
+  if (state === 'ok') return { success: true, updated: false };
+  if (state === 'unavailable' || state === 'foreign') return { success: false, updated: false, state };
+  const paths = modCopyPaths(server);
+  if (!createDataFolder && !fs.existsSync(paths.dataDir)) return { success: false, updated: false, state: 'unavailable' };
+  try {
+    const { content } = readBundledSource();
+    const version = content ? extractVersion(content) : null;
+    if (!version) return { success: false, updated: false, error: 'PanelBridge source not found in panel install.' };
+    makeOwnedDir(paths.modsDir);
+    for (const [target, text] of [[paths.luaPath, content], [paths.infoPath, modCopyInfo(version)]]) {
+      writeLuaAtomic(target, text);
+      matchOwnership(target, paths.dataDir);
+    }
+    if (checkModCopy(server).state !== 'ok') {
+      return { success: false, updated: false, error: 'PanelBridge verification failed after install.' };
+    }
+    log.info(`PanelBridge server-only copy installed at ${paths.dir} (v${version})`);
+    return { success: true, updated: true, path: paths.dir };
+  } catch (error) {
+    log.warn(`Could not write the PanelBridge server-only copy in ${paths.dir}: ${error.message}`);
+    return { success: false, updated: false, error: error.message };
+  }
+}
+
+/**
+ * Takes the panel's own copy out again (Steam Workshop delivery brings its
+ * own). Only the two files the panel wrote, then the folders left empty.
+ */
+export function removeModCopy(server) {
+  const { state } = checkModCopy(server);
+  if (state !== 'ok' && state !== 'outdated') return { removed: false };
+  const paths = modCopyPaths(server);
+  try {
+    for (const target of [paths.infoPath, paths.luaPath]) {
+      // codeql[js/path-injection] target is a modCopyPaths() entry (see readOrNull()) in a folder checkModCopy() has just recognised as the panel's own, with no link below mods/.
+      fs.rmSync(target, { force: true });
+      for (let dir = path.dirname(target); dir !== paths.modsDir; dir = path.dirname(dir)) {
+        try { fs.rmdirSync(dir); } catch { break; }
+      }
+    }
+    return { removed: true, path: paths.dir };
+  } catch (error) {
+    log.warn(`Could not remove the PanelBridge server-only copy in ${paths.dir}: ${error.message}`);
+    return { removed: false, error: error.message };
   }
 }
 

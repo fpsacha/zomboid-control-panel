@@ -24,6 +24,7 @@ const service = await import("../services/fileManagerService.js");
 const { buildProtectionContext, buildRemoteProtectionContext } = await import("../services/fileManagerProtectedAreas.js");
 const { invalidateRootCache } = await import("../services/fileManagerRoots.js");
 const { _resetRunStateCacheForTests, _setRunStateDepsForTests } = await import("../services/fileManagerRunState.js");
+const { installModCopy } = await import("../services/panelBridgeInstaller.js");
 const { _resetWorkshopReleaseCacheForTests } = await import("../services/bridgeWorkshopRelease.js");
 const { getDataPaths, getPanelProgramDir } = await import("../utils/paths.js");
 const { FmError } = await import("../services/fileManagerContract.js");
@@ -138,6 +139,17 @@ describe("areas and levels", () => {
       area: "bridgeIo",
     });
     expect(rules("data", tree.data).classify("Lua/other.lua")).toBeNull();
+  });
+
+  it("the panel's server-only mod copy is read-only, another ZCPB folder isn't", () => {
+    const lua = "mods/ZCPB/common/media/lua/server/PanelBridge.lua";
+    write(path.join(tree.data, "mods", "ZCPB", "42", "mod.info"), "name=Mine\nid=ZCPB\n");
+    expect(rules("data", tree.data).classify(lua)).toBeNull();
+    fs.rmSync(path.join(tree.data, "mods", "ZCPB"), { recursive: true });
+    expect(installModCopy(tree.profile).success).toBe(true);
+    const r = rules("data", tree.data);
+    expect(r.classify(lua)).toEqual({ level: "readOnly", area: "bridgeManaged" });
+    expect(r.classify("mods/Other/mod.info")).toBeNull();
   });
 
   it("the live bridge folder is read-only wherever it is", () => {
