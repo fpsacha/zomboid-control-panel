@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'url';
+import { isContainerized } from './dockerDetect.js';
 import { ErrorCode } from './errorCodes.js';
 import { restrictExistingSecretFiles } from './secretFileAcl.js';
 import { isWindowsNetworkPath, realpathOrNearest, untrustedFolderReason } from './untrustedFolder.js';
@@ -310,6 +311,18 @@ async function updateDataPaths(newPaths, moveFiles, options) {
     ? options.extraBlockedPaths.filter((p) => typeof p === 'string' && p.trim())
     : [];
 
+  // paths.config.json sits in the image's own files: a recreated container
+  // (every update) starts without it, on the volumes' folders, and the panel
+  // comes up empty. Fine when the config file itself was placed elsewhere.
+  if (!process.env.PANEL_PATHS_CONFIG_PATH && isContainerized()) {
+    return {
+      success: false,
+      error:
+        "In a container the panel's data and logs folders come from its volumes, and a change made here is lost when the container is recreated. Map another folder to /app/data or /app/logs instead.",
+      code: ErrorCode.PANEL_PATHS_FIXED_IN_CONTAINER,
+    };
+  }
+
   // Validate paths — block system-critical directories
   const BLOCKED_PREFIXES = process.platform === 'win32'
     ? [
@@ -349,10 +362,8 @@ async function updateDataPaths(newPaths, moveFiles, options) {
     }
     // The blocklist is matched as typed and through links (a junction into
     // C:\Windows is still C:\Windows).
-    const lower = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
     const realDir = realishPath(dir);
-    const resolvedForms = [lower(path.resolve(dir)), lower(realDir)];
-    if (resolvedForms.some((resolved) => BLOCKED_PREFIXES.some((p) => resolved.startsWith(p)))) {
+    if ([dir, realDir].some((form) => BLOCKED_PREFIXES.some((p) => isWithinDir(p, form)))) {
       return { success: false, error: 'Path targets a protected system directory' };
     }
     const overlappingBlocked = extraBlockedPaths.find((blocked) =>

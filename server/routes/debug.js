@@ -48,6 +48,7 @@ import {
   getAllSettings,
   getCircuitBreakerStatus,
   getRoleByName,
+  followMovedDatabase,
 } from "../database/init.js";
 import { sanitizeError, sanitizeErrorParams, SENSITIVE_FIELD_RE } from "../utils/sanitize.js";
 import { ErrorCode } from "../utils/errorCodes.js";
@@ -83,8 +84,14 @@ import {
   resolveGameDirForNativeCheck,
 } from "../utils/nativeLibraryPaths.js";
 import { requirePermission, listRolesWithMemberCounts } from "../services/permissions.js";
-import { getDockerClient } from "../services/managedContainer.js";
-import { resolveProvider } from "../utils/serverStatusModel.js";
+import { getDockerClient, resolveDockerHostSignal } from "../services/managedContainer.js";
+import { isUnmanagedRemoteServer, resolveProvider } from "../utils/serverStatusModel.js";
+import { resolveObservedServerRunning } from "../utils/serverStatus.js";
+import { DEFAULT_GAME_PORT } from "../services/serverPortPlan.js";
+import { splitModIdList } from "../utils/modIni.js";
+import { bridgeFolderName } from "../utils/bridgeFolderName.js";
+import { sftpBridgeBelongsTo } from "../utils/bridgeOwner.js";
+import { modStorageBridgePath } from "../utils/modStoragePath.js";
 import {
   getLifecycleServiceName,
   isManagedLifecycleProvider,
@@ -98,7 +105,7 @@ import { getSteamApiKey } from "../services/steamApiKey.js";
 import { hasActiveSteamOperation } from "../services/activeSteamOperations.js";
 import { modInfoEntries, readModInfoText } from "../utils/modInfoText.js";
 import { redactGameLogSecrets } from "../utils/gameLogSecrets.js";
-import { Transform } from "stream";
+import { Transform, pipeline } from "stream";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -154,7 +161,7 @@ router.get("/ram", requirePermission("diagnostics.manage"), async (req, res) => 
     // Calculate recommended settings
     // Reserve ~4GB for OS/other apps, use 50-75% of remaining for server
     const availableForServer = Math.max(1, totalMemGB - 4);
-    const recommendedMax = Math.min(Math.floor(availableForServer * 0.75), 16); // Cap at 16GB
+    const recommendedMax = Math.max(1, Math.min(Math.floor(availableForServer * 0.75), 16)); // Cap at 16GB
     const recommendedMin = Math.max(1, Math.floor(recommendedMax * 0.5)); // Min is 50% of max
 
     res.json({
@@ -556,6 +563,8 @@ const ENV_PRESENCE_ONLY = [
 function sanitizeForBundle(value, knownSecrets, depth = 0) {
   if (typeof value === "string" && knownSecrets) return redactRawLogText(value, knownSecrets);
   if (value == null || typeof value !== "object") return value;
+  // A Date has no entries of its own and would come out as {}.
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
   // Never pass an uninspected subtree through at the traversal limit.
   if (depth > 8) return "[TRUNCATED]";
   if (Array.isArray(value))
@@ -830,7 +839,7 @@ function resolveReportedUiLanguage(req) {
   return value;
 }
 
-async function buildSystemInfo(activeServer, serverManager, uiLanguage = "not reported") {
+async function buildSystemInfo(activeServer, serverManager, uiLanguage = "not reported", rconService = null) {
   const version = await readPanelVersion();
   const isPkg = typeof process.pkg !== "undefined";
   const paths = getDataPaths();
@@ -846,7 +855,12 @@ async function buildSystemInfo(activeServer, serverManager, uiLanguage = "not re
   // per-request and never stored) -- this live snapshot is the closest
   // available substitute for "what state was the server actually in".
   let serverProcess = { checked: false };
-  if (typeof serverManager?.getServerProcessDetails === "function") {
+  if (!runsOnThisHost(activeServer)) {
+    serverProcess = {
+      checked: true,
+      ...(await getActiveServerState(activeServer, serverManager, rconService)),
+    };
+  } else if (typeof serverManager?.getServerProcessDetails === "function") {
     try {
       const details = await serverManager.getServerProcessDetails();
       serverProcess = {
@@ -1109,9 +1123,11 @@ async function collectSandboxModMetadata(activeServer, ini) {
     }
   };
 
-  if (activeServer?.installPath) {
+  // installPath may name a custom launcher file; the game is in its folder.
+  const installDir = resolveInstallDir({ installPath: activeServer?.installPath });
+  if (installDir) {
     const workshopBase = path.join(
-      activeServer.installPath,
+      installDir,
       "steamapps",
       "workshop",
       "content",
@@ -1144,23 +1160,25 @@ async function collectSandboxModMetadata(activeServer, ini) {
 // .ini out of its config folder, which is used only while it is inside the
 // server's own data folder (utils/serverConfigPath.js) -- the folder Server
 // Files and the services agree on -- and while that data folder meets the
-// data-folder rule (PATHS-1 verifier pass 2).
+// data-folder rule (PATHS-1 verifier pass 2). A record without a config
+// folder of its own uses <data folder>/Server.
 function supportConfigDir(activeServer) {
-  if (!activeServer?.serverConfigPath) return null;
-  return serverConfigDirOf(activeServer).dir;
+  const { dir, refused } = serverConfigDirOf(activeServer);
+  return { configDir: dir, refused };
 }
 
 async function buildSandboxOptionsDiagnostics(activeServer, knownSecrets = []) {
-  if (!activeServer?.zomboidDataPath || !activeServer?.serverConfigPath) {
+  if (!activeServer?.zomboidDataPath) {
     return { available: false, reason: "Active server paths are not configured" };
   }
-  if (!supportConfigDir(activeServer)) {
+  const { configDir } = supportConfigDir(activeServer);
+  if (!configDir) {
     return { available: false, reason: "The server config folder is outside the Zomboid data folder" };
   }
 
   const serverName = activeServer.serverName || activeServer.name || null;
   const ini = serverName
-    ? await parseServerIni(path.join(activeServer.serverConfigPath, `${serverName}.ini`))
+    ? await parseServerIni(path.join(configDir, `${serverName}.ini`))
     : null;
   const logPath = path.join(activeServer.zomboidDataPath, "server-console.txt");
   const logText = await readTailText(logPath);
@@ -1238,13 +1256,13 @@ async function buildSandboxOptionsDiagnostics(activeServer, knownSecrets = []) {
 }
 
 async function buildServerConfigSummary(activeServer) {
-  const configDir = activeServer?.serverConfigPath;
+  const { configDir, refused } = supportConfigDir(activeServer);
   const serverName = activeServer?.serverName || activeServer?.name;
+  if (refused) {
+    return { available: false, reason: "The server config folder is outside the Zomboid data folder" };
+  }
   if (!configDir || !serverName) {
     return { available: false, reason: "Active server configuration is not set" };
-  }
-  if (!supportConfigDir(activeServer)) {
-    return { available: false, reason: "The server config folder is outside the Zomboid data folder" };
   }
 
   const iniPath = path.join(configDir, `${serverName}.ini`);
@@ -1323,7 +1341,7 @@ async function buildServerConfigSummary(activeServer) {
 }
 
 async function buildPzBuildInfo(activeServer) {
-  const installPath = activeServer?.installPath;
+  const installPath = resolveInstallDir({ installPath: activeServer?.installPath });
   if (!installPath) return { available: false, reason: "Install path is not set" };
 
   const manifestPath = path.join(
@@ -1432,6 +1450,15 @@ async function buildZomboidPaths(activeServer) {
       ? path.dirname(activeServer.installPath)
       : activeServer?.installPath || null;
 
+  // The mod writes to Lua/panelbridge/<server>, from Build 42.23 on to its own
+  // mod_storage folder. Both are listed: a leftover folder is a clue too.
+  const bridgeFolder = bridgeFolderName(activeServer?.serverName);
+  const bridgeRoot = root ? path.join(root, "Lua", "panelbridge") : null;
+  const bridgeStorageRoot = bridgeRoot
+    ? path.dirname(modStorageBridgePath(path.join(bridgeRoot, "default")))
+    : null;
+  const bridgeListing = { recurseInto: [bridgeFolder || "default"] };
+
   return {
     configuredPath: configured,
     installPath: activeServer?.installPath || null,
@@ -1448,11 +1475,8 @@ async function buildZomboidPaths(activeServer) {
       logs: root ? await listDir(path.join(root, "Logs")) : null,
       mods: root ? await listDir(path.join(root, "mods")) : null,
       workshop: root ? await listDir(path.join(root, "Workshop")) : null,
-      panelBridge: root
-        ? await listDir(path.join(root, "panelbridge"), {
-            recurseInto: ["default"],
-          })
-        : null,
+      panelBridge: await listDir(bridgeRoot, bridgeListing),
+      panelBridgeModStorage: await listDir(bridgeStorageRoot, bridgeListing),
       install: installDir ? await listDir(installDir) : null,
       installLogs: installDir
         ? await listDir(path.join(installDir, "logs"))
@@ -1540,10 +1564,15 @@ function buildBridgeStatus() {
     const enriched = { ...status };
     // Add mtimes of the IPC files for forensics
     if (status.bridgePath) {
-      const probe = ["commands.json", "results.json", "status.json"];
+      // Build 42 writes the mod's own files as <name>.json.txt.
+      const probe = [
+        path.join(status.bridgePath, "commands.json"),
+        panelBridgeService.resolveModFile("results.json"),
+        panelBridgeService.resolveModFile("status.json"),
+      ];
       enriched.ipcFiles = {};
-      for (const name of probe) {
-        const fp = path.join(status.bridgePath, name);
+      for (const fp of probe) {
+        const name = path.basename(fp);
         try {
           if (fs.existsSync(fp)) {
             const s = fs.statSync(fp);
@@ -1596,19 +1625,31 @@ async function buildLeaderboardDiagnostics() {
   }
 }
 
-async function buildSftpDiagnostics() {
+async function buildSftpDiagnostics(activeServer) {
   try {
     const settings = await getAllSettings();
+    // Another server's SFTP bridge is not used here, so nothing fell back.
+    const forActiveServer = sftpBridgeBelongsTo(settings, activeServer, await getServers());
     const status = panelBridgeService?.getStatus?.() || {};
+    const configured = Boolean(settings?.panelBridgeSftpEnabled);
+    // Not part of getStatus(): kept on the service after a failed attempt.
+    const lastSftpTransport = panelBridgeService?.lastSftpStatus || null;
     return sanitizeForBundle({
-      configured: Boolean(settings?.panelBridgeSftpEnabled),
+      configured,
+      forActiveServer,
       host: settings?.panelBridgeSftpHost || null,
       port: settings?.panelBridgeSftpPort || null,
       username: settings?.panelBridgeSftpUsername || null,
       remotePath: settings?.panelBridgeSftpBridgePath || null,
+      // The mod_storage twin of remotePath once the game writes there (42.23).
+      remotePathInUse: panelBridgeService?.sftpTransport?.remoteRoot || null,
       activeTransport: status.transport || null,
-      lastSftpTransport: status.lastSftpTransport || null,
-      fellBackToLocal: status.transport?.type !== "sftp" && Boolean(status.lastSftpTransport),
+      lastSftpTransport,
+      fellBackToLocal:
+        configured &&
+        forActiveServer &&
+        status.transport?.type !== "sftp" &&
+        Boolean(lastSftpTransport),
     });
   } catch (e) {
     return { _error: e.message };
@@ -1997,10 +2038,11 @@ async function buildBundleDiagnostics(activeServer, req, knownSecrets = []) {
   };
 
   const serverManager = req?.app?.get?.("serverManager") || null;
+  const rconService = req?.app?.get?.("rconService") || null;
   const uiLanguage = resolveReportedUiLanguage(req);
 
   const results = await Promise.all([
-    wrap("system-info.json", () => buildSystemInfo(activeServer, serverManager, uiLanguage)),
+    wrap("system-info.json", () => buildSystemInfo(activeServer, serverManager, uiLanguage, rconService)),
     wrap("panel-config.json", () => buildPanelConfig(activeServer)),
     wrap("zomboid-paths.json", () => buildZomboidPaths(activeServer)),
     wrap("recent-events.json", () => buildRecentEvents()),
@@ -2008,7 +2050,7 @@ async function buildBundleDiagnostics(activeServer, req, knownSecrets = []) {
     wrap("db-stats.json", () => buildDbStats()),
     wrap("bridge-status.json", async () => buildBridgeStatus()),
     wrap("leaderboard-diagnostics.json", () => buildLeaderboardDiagnostics()),
-    wrap("sftp-diagnostics.json", () => buildSftpDiagnostics()),
+    wrap("sftp-diagnostics.json", () => buildSftpDiagnostics(activeServer)),
     wrap("process.json", () => buildProcessSnapshot()),
     wrap("network-interfaces.json", () => buildNetworkInterfaces()),
     wrap("server-config-summary.json", () => buildServerConfigSummary(activeServer)),
@@ -2237,6 +2279,15 @@ router.get("/logs/files", requirePermission("diagnostics.manage"), async (req, r
   }
 });
 
+// pipeline(), not pipe(): it closes the file when the client leaves early.
+function sendLogFile(handle, res) {
+  pipeline(handle.createReadStream(), res, (err) => {
+    if (err && err.code !== "ERR_STREAM_PREMATURE_CLOSE") {
+      log.error(`Log file read error: ${err.message}`);
+    }
+  });
+}
+
 // Download combined log file
 router.get("/logs/download", requirePermission("diagnostics.manage"), async (req, res) => {
   try {
@@ -2250,14 +2301,7 @@ router.get("/logs/download", requirePermission("diagnostics.manage"), async (req
     res.setHeader("Content-Type", "text/plain");
     res.setHeader("Content-Disposition", "attachment; filename=combined.log");
 
-    const readStream = fs.createReadStream(logsPath);
-    readStream.on("error", (err) => {
-      log.error(`Log file read error: ${err.message}`);
-      if (!res.headersSent)
-        res.status(500).json({ error: "Failed to read log file" });
-      else res.destroy();
-    });
-    readStream.pipe(res);
+    sendLogFile(await fs.promises.open(logsPath, "r"), res);
   } catch (error) {
     log.error(`Failed to download logs: ${error.message}`);
     res.status(500).json({ error: sanitizeError(error.message) });
@@ -2269,6 +2313,16 @@ router.get("/logs/download-zip", requirePermission("diagnostics.manage"), async 
   try {
     log.info("GET /logs/download-zip");
 
+    // A client that leaves early closes only the response: stop the archive
+    // and close every log still waiting for its turn.
+    const entryStreams = [];
+    let archive = null;
+    res.on("close", () => {
+      if (res.writableFinished) return;
+      archive?.abort();
+      for (const stream of entryStreams) stream.destroy();
+    });
+
     const { entries, activeServer, sources, collectionReports } =
       await getSupportBundleEntries();
     if (entries.length === 0) {
@@ -2276,6 +2330,7 @@ router.get("/logs/download-zip", requirePermission("diagnostics.manage"), async 
     }
 
     const knownSecrets = await collectBundleKnownSecrets().catch(() => []);
+    if (res.destroyed) return;
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
     const archiveName = `pz-support-bundle-${timestamp}.zip`;
@@ -2286,7 +2341,7 @@ router.get("/logs/download-zip", requirePermission("diagnostics.manage"), async 
       `attachment; filename="${archiveName}"`,
     );
 
-    const archive = new ZipArchive({
+    archive = new ZipArchive({
       zlib: { level: 6 },
     });
 
@@ -2350,11 +2405,16 @@ router.get("/logs/download-zip", requirePermission("diagnostics.manage"), async 
         log.warn(`Support bundle: left out ${entry.archivePath}, changed since the scan`);
         continue;
       }
+      if (res.destroyed) {
+        await handle.close();
+        return;
+      }
       // pipe() does not forward 'error' from source to destination -- the
       // raw read stream needs its own handler or a rotated/deleted/unreadable
       // log file crashes the whole process instead of failing this request
       // (same convention as backupService.js's restore-extraction path).
       const entryStream = handle.createReadStream();
+      entryStreams.push(entryStream);
       entryStream.on("error", handleArchiveFailure);
       archive.append(entryStream.pipe(createRedactingLogStream(knownSecrets)).pipe(createTrimmingLogStream()), {
         name: entry.archivePath,
@@ -2364,6 +2424,7 @@ router.get("/logs/download-zip", requirePermission("diagnostics.manage"), async 
     // ── Diagnostic JSON files (best-effort; collectors never throw) ──
     try {
       const diagnostics = await buildBundleDiagnostics(activeServer, req, knownSecrets);
+      if (res.destroyed) return;
       for (const f of diagnostics) {
         archive.append(f.content, { name: f.name });
       }
@@ -2415,14 +2476,7 @@ router.get("/logs/download/:filename", requirePermission("diagnostics.manage"), 
       `attachment; filename="${safeFilename}"`,
     );
 
-    const readStream = handle.createReadStream();
-    readStream.on("error", (err) => {
-      log.error(`Log file read error: ${err.message}`);
-      if (!res.headersSent)
-        res.status(500).json({ error: "Failed to read log file" });
-      else res.destroy();
-    });
-    readStream.pipe(res);
+    sendLogFile(handle, res);
   } catch (error) {
     log.error(`Failed to download log file: ${error.message}`);
     res.status(500).json({ error: sanitizeError(error.message) });
@@ -2491,6 +2545,8 @@ router.post("/paths", requirePermission("diagnostics.manage"), async (req, res) 
     );
 
     if (result.success) {
+      // What changes before the restart must reach the copy too.
+      if (result.filesMoved?.data) await followMovedDatabase();
       log.info(
         `Data paths updated - Data: ${result.paths.dataDir}, Logs: ${result.paths.logsDir}`,
       );
@@ -2508,6 +2564,7 @@ router.post("/paths", requirePermission("diagnostics.manage"), async (req, res) 
       const code = [
         ErrorCode.FOLDER_NETWORK_SHARE_REFUSED,
         ErrorCode.PANEL_DATA_FOLDER_REFUSED,
+        ErrorCode.PANEL_PATHS_FIXED_IN_CONTAINER,
       ].includes(result.code)
         ? result.code
         : undefined;
@@ -2525,7 +2582,11 @@ router.get("/health", requirePermission("diagnostics.manage"), async (req, res) 
     const rconService = req.app.get("rconService");
     const serverManager = req.app.get("serverManager");
     const modChecker = req.app.get("modChecker");
-    const serverState = await getServerProcessState(serverManager);
+    const serverState = await getActiveServerState(
+      await getActiveServer().catch(() => null),
+      serverManager,
+      rconService,
+    );
 
     res.json({
       status: "ok",
@@ -2848,7 +2909,8 @@ async function parseServerIni(iniPath) {
       .filter(Boolean);
   return {
     raw: out,
-    Mods: splitSemi(out.Mods),
+    // The game drops every backslash: Mods=\ModA is ModA.
+    Mods: splitModIdList(out.Mods),
     WorkshopItems: splitSemi(out.WorkshopItems),
     Map: splitSemi(out.Map),
     RCONPort: parseInt(out.RCONPort, 10) || null,
@@ -2939,7 +3001,9 @@ async function scanWorkshopMods(installPath) {
     "content",
     "108600",
   );
-  const ids = await safeReaddir(root);
+  // Not safeReaddir(): its own timeout would read as an empty folder just
+  // before the caller's says the scan did not finish.
+  const ids = await fs.promises.readdir(root).catch(() => null);
   if (!ids) return out;
   await Promise.all(
     ids.map(async (id) => {
@@ -2973,7 +3037,8 @@ async function scanLocalMods(zPath) {
   if (!zPath) return { mods, maps };
   for (const dir of ["mods", "Mods"]) {
     const root = path.join(zPath, dir);
-    const names = await safeReaddir(root);
+    // Bounded by the caller, as in scanWorkshopMods().
+    const names = await fs.promises.readdir(root).catch(() => null);
     if (!names) continue;
     await Promise.all(
       names.map(async (name) => {
@@ -3210,6 +3275,38 @@ export function raceWithFallback(promise, ms, fallback) {
 // currently treats a bare `false`, a materially bigger and separate job
 // than these two self-contained, single-consumer checks.
 export const CHECK_TIMED_OUT = Symbol("debug-check-timed-out");
+
+// Whether the panel's own process scan can see this server at all: not one in
+// another container, nor one on another host.
+function runsOnThisHost(server) {
+  return (
+    !["docker-local", "docker-managed"].includes(resolveProvider(server)) &&
+    !isUnmanagedRemoteServer(server)
+  );
+}
+
+// getServerProcessState() for the active server, wherever it runs. The scan
+// answers a confident "stopped" for a server it can't see, so a container's
+// own state is asked instead, and a remote server is known to run only while
+// RCON is connected (running: null otherwise, never false).
+export async function getActiveServerState(
+  activeServer,
+  serverManager,
+  rconService,
+  timeoutMs = FS_TIMEOUT_MS,
+) {
+  if (runsOnThisHost(activeServer)) return getServerProcessState(serverManager, timeoutMs);
+
+  let scanFailed = false;
+  if (!isUnmanagedRemoteServer(activeServer)) {
+    const signal = await raceWithFallback(resolveDockerHostSignal(activeServer), timeoutMs, null);
+    if (signal && !signal.scanFailed) {
+      return { running: Boolean(signal.running), scanFailed: false };
+    }
+    scanFailed = true;
+  }
+  return { running: rconService?.isConnected?.() ? true : null, scanFailed };
+}
 
 export async function getServerProcessState(
   serverManager,
@@ -3541,9 +3638,13 @@ router.get("/diagnostics", requirePermission("diagnostics.manage"), async (req, 
 
     // Process detection may probe the OS process list and can hang on a
     // misbehaving system — keep it bounded and preserve an unknown result.
-    const serverStatePromise = getServerProcessState(
-      serverManager,
+    const activeServerPromise = raceWithFallback(
+      getActiveServer().catch(() => null),
       FS_TIMEOUT_MS,
+      null,
+    );
+    const serverStatePromise = activeServerPromise.then((server) =>
+      getActiveServerState(server, serverManager, rconService),
     );
 
     const [
@@ -3554,11 +3655,7 @@ router.get("/diagnostics", requirePermission("diagnostics.manage"), async (req, 
       serverState,
       dbStats,
     ] = await Promise.all([
-      raceWithFallback(
-        getActiveServer().catch(() => null),
-        FS_TIMEOUT_MS,
-        null,
-      ),
+      activeServerPromise,
       raceWithFallback(
         getAllSettings().catch(() => ({})),
         FS_TIMEOUT_MS,
@@ -3665,10 +3762,10 @@ router.get("/diagnostics", requirePermission("diagnostics.manage"), async (req, 
         );
       } else if (serverRunning === null) {
         checks.push(
-          diagSkip(
+          diagWarn(
             "rcon.connected",
-            "RCON",
-            "Server process state is unknown — RCON status cannot be inferred from it.",
+            "RCON disconnected",
+            "RCON is not connected. The server may be offline, or the RCON address, port or password may be wrong.",
             { category: "services" },
           ),
         );
@@ -3856,16 +3953,26 @@ router.get("/diagnostics", requirePermission("diagnostics.manage"), async (req, 
           ),
         );
 
-        const installPath = activeServer.installPath || activeServer.serverPath;
+        // A remote server's folders are on its own host: judged only when they
+        // exist here too (a mounted or shared folder), otherwise left out.
+        const pathOnThisHost = async (p) =>
+          activeServer.isRemote && !(await safePathExists(p)) ? null : p;
+        const installPath = await pathOnThisHost(
+          activeServer.installPath || activeServer.serverPath,
+        );
+        // installPath may name a custom launcher file; the game is in its folder.
+        const installDir = resolveInstallDir({ installPath });
         if (!installPath) {
-          checks.push(
-            diagFail(
-              "server.installPath",
-              "Install path missing",
-              "Active server has no installPath configured.",
-              { category: "server", hint: "Servers → Edit → Install Path" },
-            ),
-          );
+          if (!activeServer.isRemote) {
+            checks.push(
+              diagFail(
+                "server.installPath",
+                "Install path missing",
+                "Active server has no installPath configured.",
+                { category: "server", hint: "Servers → Edit → Install Path" },
+              ),
+            );
+          }
         } else if (await safePathExists(installPath)) {
           checks.push(
             diagOk(
@@ -3917,19 +4024,21 @@ router.get("/diagnostics", requirePermission("diagnostics.manage"), async (req, 
           }
         }
 
-        const zPath = activeServer.zomboidDataPath;
+        const zPath = await pathOnThisHost(activeServer.zomboidDataPath);
         if (!zPath) {
-          checks.push(
-            diagWarn(
-              "server.zomboidData",
-              "Zomboid data path not set",
-              "Set the Zomboid user data folder so saves and config can be located.",
-              {
-                category: "server",
-                hint: "Servers → Edit → Zomboid Data Path",
-              },
-            ),
-          );
+          if (!activeServer.isRemote) {
+            checks.push(
+              diagWarn(
+                "server.zomboidData",
+                "Zomboid data path not set",
+                "Set the Zomboid user data folder so saves and config can be located.",
+                {
+                  category: "server",
+                  hint: "Servers → Edit → Zomboid Data Path",
+                },
+              ),
+            );
+          }
         } else if (await safePathExists(zPath)) {
           checks.push(
             diagOk(
@@ -3982,7 +4091,7 @@ router.get("/diagnostics", requirePermission("diagnostics.manage"), async (req, 
             : ["jre64/bin/java", "jre/bin/java"];
           let foundJre = null;
           for (const rel of jreCandidates) {
-            const p = path.join(installPath, ...rel.split("/"));
+            const p = path.join(installDir, ...rel.split("/"));
             if (await safePathExists(p)) {
               foundJre = rel;
               break;
@@ -4377,21 +4486,33 @@ router.get("/diagnostics", requirePermission("diagnostics.manage"), async (req, 
             )
           : null;
 
-        if (ini && installPath) {
+        const [wsScan, localScan] =
+          ini && installDir
+            ? await Promise.all([
+                raceWithFallback(scanWorkshopMods(installDir), FS_TIMEOUT_MS, CHECK_TIMED_OUT),
+                raceWithFallback(scanLocalMods(zPath), FS_TIMEOUT_MS, CHECK_TIMED_OUT),
+              ])
+            : [null, null];
+        if (wsScan === CHECK_TIMED_OUT || localScan === CHECK_TIMED_OUT) {
+          // Not an empty mod folder: judging Mods= on it would call every mod
+          // missing and offer the fix that rewrites the ini.
+          checks.push(
+            diagWarn(
+              "server.error",
+              "Server checks errored",
+              "Some active-server checks could not run: the mod folder scan did not finish within the time limit",
+              {
+                category: "server",
+                params: {
+                  reason: "the mod folder scan did not finish within the time limit",
+                },
+              },
+            ),
+          );
+        } else if (ini && installDir) {
           // Resolve every Mods= entry to either a Workshop mod folder or a
           // local mod folder. Anything unresolved means "this mod will not
           // load" — silent and one of the most painful PZ-server gotchas.
-          const [wsScan, localScan] = await Promise.all([
-            raceWithFallback(
-              scanWorkshopMods(installPath),
-              FS_TIMEOUT_MS,
-              new Map(),
-            ),
-            raceWithFallback(scanLocalMods(zPath), FS_TIMEOUT_MS, {
-              mods: new Set(),
-              maps: new Set(),
-            }),
-          ]);
           const wsModNames = new Set();
           const wsMapNames = new Set();
           for (const v of wsScan.values()) {
@@ -4452,7 +4573,7 @@ router.get("/diagnostics", requirePermission("diagnostics.manage"), async (req, 
             // triageUnresolvedMods's own comment above for what each cause
             // does and doesn't claim to know.
             const normalizedInstallPathForOp = path
-              .normalize(installPath)
+              .normalize(installDir)
               .toLowerCase();
             const steamOperationActive = hasActiveSteamOperation(
               normalizedInstallPathForOp,
@@ -4734,12 +4855,16 @@ router.get("/diagnostics", requirePermission("diagnostics.manage"), async (req, 
           ) {
             drift.push("RCON password differs from server.ini");
           }
-          const panelGamePort = parseInt(
-            activeServer.gamePort || activeServer.port,
-            10,
-          );
-          if (
+          const panelGamePort = parseInt(activeServer.serverPort, 10);
+          // Not comparable when the panel's start script passes the port as
+          // -port (the game then ignores DefaultPort), nor for a container,
+          // whose published port may differ from the one inside.
+          const comparesGamePort =
             Number.isFinite(panelGamePort) &&
+            !["docker-local", "docker-managed"].includes(resolveProvider(activeServer)) &&
+            (panelGamePort === DEFAULT_GAME_PORT || !launchesPanelStartScript(activeServer));
+          if (
+            comparesGamePort &&
             ini.DefaultPort &&
             panelGamePort !== ini.DefaultPort
           ) {
@@ -4765,7 +4890,9 @@ router.get("/diagnostics", requirePermission("diagnostics.manage"), async (req, 
               diagOk(
                 "server.configDrift",
                 "Panel config matches server.ini",
-                "RCON port, password, and game port agree with server.ini.",
+                comparesGamePort
+                  ? "RCON port, password, and game port agree with server.ini."
+                  : "RCON port and password agree with server.ini.",
                 { category: "server" },
               ),
             );
@@ -4831,8 +4958,8 @@ router.get("/diagnostics", requirePermission("diagnostics.manage"), async (req, 
         // Actually run the bundled JRE to make sure it's not a truncated
         // SteamCMD install. The existing `server.jre` check only verifies
         // the binary file is present.
-        if (installPath) {
-          const javaBin = await findBundledJavaToProbe(installPath);
+        if (installDir) {
+          const javaBin = await findBundledJavaToProbe(installDir);
           if (javaBin) {
             const probe = await raceWithFallback(probeJre(javaBin), 5000, {
               ok: false,
@@ -4993,7 +5120,7 @@ router.get("/diagnostics", requirePermission("diagnostics.manage"), async (req, 
                 "bridge.heartbeat",
                 "Mod heartbeat",
                 "Server process state is unknown — heartbeat status cannot be inferred from it.",
-                { category: "bridge" },
+                { category: "bridge", variant: "unknown" },
               ),
             );
           } else if (serverRunning === false) {
@@ -5662,7 +5789,7 @@ router.get("/diagnostics", requirePermission("diagnostics.manage"), async (req, 
 
       {
         const outdated = (trackedMods || []).filter(
-          (m) => m.updateAvailable,
+          (m) => m.update_available,
         ).length;
         if (outdated > 0) {
           checks.push(
@@ -6511,7 +6638,12 @@ router.get("/worldmap", requirePermission("diagnostics.manage"), async (req, res
           },
         ),
       );
-    } else if (statusAge !== null && statusAge > 15_000) {
+    } else if (
+      statusAge !== null &&
+      statusAge > 15_000 &&
+      // An empty server stops ticking Lua, so its heartbeat is always old.
+      bridgeStatus.modStatus?.playerCount !== 0
+    ) {
       const ageSeconds = Math.round(statusAge / 1000);
       checks.push(
         diagWarn(
@@ -6561,6 +6693,16 @@ router.get("/worldmap", requirePermission("diagnostics.manage"), async (req, res
       // We don't know which game mode, so just enumerate candidates.
       const savesRoot = path.join(activeServer.zomboidDataPath, "Saves");
       if (await safePathExists(savesRoot)) {
+        // The server's own world; another one on disk only stands in for it.
+        for (const name of [activeServer.serverName, activeServer.savename]) {
+          if (!name || savePath) continue;
+          const own = path.join(savesRoot, "Multiplayer", name);
+          if ((await safeStat(own))?.isDirectory()) {
+            savePath = own;
+            saveName = name;
+            savesDir = path.dirname(own);
+          }
+        }
         try {
           const modes = (await safeReaddir(savesRoot)) || [];
           for (const mode of modes) {
@@ -6857,13 +6999,23 @@ router.post("/clear-stale-locks", requirePermission("diagnostics.manage"), async
         error: "Can't verify whether the server is actually stopped — the process-detection scan itself failed, not the server. Check the panel's log for the error. If this keeps happening, something on this host (antivirus, a full disk, or a missing system tool) may be blocking detection.",
       });
     }
-    if (details.scanFailed) {
+    // The scan can't see a game in another container or on another host, so
+    // once it says "stopped", ask what else the panel knows (as chunks.js does).
+    const rconService = req.app.get("rconService");
+    const observed =
+      details.scanFailed || details.running
+        ? details.running
+        : await resolveObservedServerRunning(
+            { getServerProcessDetails: async () => details },
+            rconService,
+          ).catch(() => null);
+    if (details.scanFailed || observed === null) {
       return res.status(503).json({
         success: false,
         error: "Can't verify whether the server is actually stopped — the process-detection scan itself failed, not the server. Check the panel's log for the error. If this keeps happening, something on this host (antivirus, a full disk, or a missing system tool) may be blocking detection.",
       });
     }
-    if (details.running) {
+    if (observed || rconService?.connected) {
       return res.status(409).json({
         success: false,
         error:
@@ -7002,11 +7154,14 @@ router.post("/clear-stale-locks", requirePermission("diagnostics.manage"), async
 router.get("/problems", requirePermission("diagnostics.manage"), async (req, res) => {
   try {
     const serverManager = req.app.get("serverManager");
+    const activeServerPromise = getActiveServer().catch(() => null);
     const [activeServer, paths, knownSecrets, processState] = await Promise.all([
-      getActiveServer().catch(() => null),
+      activeServerPromise,
       getActiveServerPaths().catch(() => null),
       collectBundleKnownSecrets().catch(() => []),
-      getServerProcessState(serverManager).catch(() => ({ running: null })),
+      activeServerPromise
+        .then((server) => getActiveServerState(server, serverManager, req.app.get("rconService")))
+        .catch(() => ({ running: null })),
     ]);
     let iniPath = null;
     if (paths?.serverConfigPath && paths?.serverName) {

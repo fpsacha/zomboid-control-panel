@@ -60,6 +60,7 @@ import {
 import {
   MAX_SAFETY_BACKUPS,
   attributeBackupFilename,
+  backupCreatedAt,
   backupSortKey,
   isBackupArchiveName,
   isSafetyBackupName,
@@ -1155,6 +1156,7 @@ export class BackupService {
       log.warn(`Failed to count files: ${err.message}`);
       totalFiles = 1000; // Fallback estimate
     }
+    totalFiles++; // panel-server-snapshot.json, always added
 
     // SECURITY (2026-10-20, access-control audit): whether the panel
     // database goes in is the stored setting's decision alone, never the
@@ -1235,7 +1237,8 @@ export class BackupService {
 
       // Track progress during archiving
       archive.on("entry", (entry) => {
-        if (failed) return;
+        // Folders are entries too, but totalFiles counts files only.
+        if (failed || entry.name.endsWith("/")) return;
         filesProcessed++;
         const percent = Math.min(
           15 + Math.round((filesProcessed / totalFiles) * 75),
@@ -1695,7 +1698,7 @@ export class BackupService {
                   name: f,
                   path: filePath,
                   size: stats.size,
-                  created: stats.birthtime.toISOString(),
+                  created: backupCreatedAt(f, stats).toISOString(),
                   sortKey: backupSortKey(f, stats),
                 };
               } catch (e) {

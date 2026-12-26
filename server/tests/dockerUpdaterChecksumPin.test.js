@@ -26,7 +26,7 @@ let tmpRoot;
 
 // curl "downloads" ARCHIVE to its --output path; every other command just
 // succeeds. Records what ran.
-function stubSpawn() {
+function stubSpawn({ onCommand = () => {}, failing = [] } = {}) {
   const calls = [];
   childProcess.spawn = (command, args) => {
     calls.push([command, ...args]);
@@ -35,7 +35,9 @@ function stubSpawn() {
     child.stderr = new EventEmitter();
     setImmediate(() => {
       if (command === "curl") fs.writeFileSync(args[args.indexOf("--output") + 1], ARCHIVE);
-      child.emit("close", 0);
+      if (args[0] === "inspect") child.stdout.emit("data", "healthy\n");
+      onCommand(command, args);
+      child.emit("close", failing.includes(command) ? 1 : 0);
     });
     return child;
   };
@@ -105,5 +107,52 @@ describe("Docker updater UPDATE_SHA256 pin", () => {
 
     expect(calls.map(([command]) => command)).toContain("tar");
     expect(warnings).toHaveBeenCalledWith(expect.stringContaining("NOT checksum-verified"));
+  });
+});
+
+// The updater runs as root. A source folder it left root-owned could not be
+// replaced by the next bootstrap.sh run of the user who installed the panel.
+describe("Docker updater: who owns the source folder it puts in place", () => {
+  function unpackRelease(command, args) {
+    if (command !== "tar") return;
+    const dockerDir = path.join(args[args.indexOf("-C") + 1], "zomboid-control-panel-1.4.4", "docker", "all-in-one");
+    fs.mkdirSync(dockerDir, { recursive: true });
+    fs.writeFileSync(path.join(dockerDir, "Dockerfile"), "FROM scratch");
+  }
+
+  async function runUpdate(options) {
+    const swappedWhenOwned = [];
+    const calls = stubSpawn({
+      onCommand(command, args) {
+        unpackRelease(command, args);
+        if (command === "chown") swappedWhenOwned.push(fs.existsSync(path.join(tmpRoot, "source.rollback")));
+      },
+      ...options,
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const updater = loadUpdater({});
+    fs.mkdirSync(path.join(tmpRoot, "source"));
+    const swapped = () => fs.existsSync(path.join(tmpRoot, "source", "docker", "all-in-one", "Dockerfile"));
+    await updater.update("1.4.4");
+    return { calls, swappedWhenOwned, swapped, warnings };
+  }
+
+  it("gives the new source the owner of the build folder before it is swapped in", async () => {
+    const { calls, swappedWhenOwned, swapped } = await runUpdate();
+
+    const { uid, gid } = fs.statSync(tmpRoot);
+    const chown = calls.find(([command]) => command === "chown");
+    expect(chown?.slice(0, 3)).toEqual(["chown", "-R", `${uid}:${gid}`]);
+    expect(path.basename(chown[3])).toBe("zomboid-control-panel-1.4.4");
+    expect(swappedWhenOwned).toEqual([false]);
+    expect(swapped()).toBe(true);
+  });
+
+  it("updates anyway, with a warning, where the owner can't be changed", async () => {
+    const { swapped, warnings } = await runUpdate({ failing: ["chown"] });
+
+    expect(warnings).toHaveBeenCalledWith(expect.stringContaining("could not give the new source the owner"));
+    expect(swapped()).toBe(true);
   });
 });

@@ -19,7 +19,7 @@ const ROLE_NAMES = new Map([
 // (never a link or FIFO, one of the process-wide load slots) and these must
 // be plain tables: a view over an endless recursive CTE would hang sql.js,
 // and with it the whole panel.
-const QUERIED_TABLES = ["role", "whitelist", "allowedsteamid"];
+const QUERIED_TABLES = ["role", "whitelist", "allowedsteamid", "capabilities"];
 
 // Open the server database and run fn on it, inside a load slot.
 async function withServerDatabase(dbPath, fn) {

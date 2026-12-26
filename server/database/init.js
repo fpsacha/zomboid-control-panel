@@ -76,7 +76,9 @@ export function rehydratePanelBridgeSftpPassword(data, log) {
  * clone rather than mutating its input.
  */
 export function redactPanelBridgeSftpPasswordForWrite(data) {
-  if (!data.settings?.panelBridgeSftpPassword) return data;
+  // An emptied password ("") goes on to writeUiSecretFile(), which removes the
+  // file; kept, it would come back at the next start.
+  if (data.settings?.panelBridgeSftpPassword === undefined) return data;
   writeUiSecretFile("panelBridgeSftpPassword", data.settings.panelBridgeSftpPassword);
   const { panelBridgeSftpPassword: _panelBridgeSftpPassword, ...restSettings } =
     data.settings;
@@ -186,6 +188,9 @@ const defaultData = {
   users: [],
   roles: [],
   settings: {},
+  // The scanned item and vehicle lists (routes/panelBridge.js), null until a scan.
+  itemCatalog: null,
+  vehicleCatalog: null,
   _schemaVersion: 1,
 };
 
@@ -432,7 +437,12 @@ function scheduleWrite() {
  * Safe to call multiple times — deduplicates concurrent flushes.
  */
 export async function flushWrites() {
-  if (!_dirty || !db) return;
+  if (!db) return;
+  if (!_dirty) {
+    // A caller about to exit must not cut off a write that is under way.
+    await _writePromise;
+    return;
+  }
   _dirty = false;
 
   // If a write is already in progress, chain after it
@@ -493,6 +503,11 @@ export async function flushWrites() {
       // file: the rename keeps its ACL, so db.json never has its folder's.
       if (secretFileAclsEnabled()) await restrictSecretFile(tmpPath);
       fs.renameSync(tmpPath, dbPath);
+      // After this folder's own write: a failure here never costs the panel its
+      // current database, and is retried like any other failed write.
+      if (movedDbPath && movedDbPath === getDataPaths().dbPath) {
+        await writeMovedDatabase(movedDbPath, data);
+      }
       _writeRetries = 0; // Reset on success
       _lastWriteError = null;
       _circuitFailCount = 0;
@@ -550,6 +565,34 @@ export async function flushWrites() {
 
   await _writePromise;
   _writePromise = null;
+}
+
+// The db.json in the folder the data was moved to, until the restart that
+// opens it (see followMovedDatabase()).
+let movedDbPath = null;
+
+/**
+ * Called once Debug has copied the data folder to its new place. This process
+ * keeps its database in the folder it started with, and the next one opens the
+ * copy: without this, everything changed in between was missing after the
+ * restart. Every write from here on lands in both.
+ */
+export async function followMovedDatabase() {
+  const target = getDataPaths().dbPath;
+  movedDbPath = target === dbPath ? null : target;
+  await commitNow();
+}
+
+async function writeMovedDatabase(target, data) {
+  const tmp = `${target}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+  try {
+    fs.writeFileSync(tmp, data, { encoding: "utf-8", mode: 0o600 });
+    if (secretFileAclsEnabled()) await restrictSecretFile(tmp);
+    fs.renameSync(tmp, target);
+  } catch (err) {
+    fs.rmSync(tmp, { force: true });
+    throw err;
+  }
 }
 
 /**
@@ -2496,6 +2539,18 @@ export async function updateServer(id, updates) {
     db.data.servers[index].maxMemory,
     8,
   );
+  // The flat settings still mirror the active server for what reads them.
+  const edited = db.data.servers[index];
+  if (edited.isActive) {
+    const { zomboidDataPath, serverConfigPath } = db.data.settings;
+    syncServerToSettings(db, edited);
+    // A local server without folders of its own runs on these two: renaming
+    // it must not take them away.
+    if (!edited.isRemote) {
+      if (!edited.zomboidDataPath) db.data.settings.zomboidDataPath = zomboidDataPath;
+      if (!edited.serverConfigPath) db.data.settings.serverConfigPath = serverConfigPath;
+    }
+  }
   scheduleWrite();
   return normalizeServerMemory(db.data.servers[index]);
 }
@@ -2516,6 +2571,7 @@ export async function deleteServer(id) {
 
   if (wasActive && db.data.servers.length > 0) {
     db.data.servers[0].isActive = true;
+    syncServerToSettings(db, db.data.servers[0]);
   }
 
   // The password file is keyed by server id and outlives the record

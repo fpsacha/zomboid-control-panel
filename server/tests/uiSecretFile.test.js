@@ -46,6 +46,22 @@ describe("readUiSecretFile / writeUiSecretFile", () => {
     expect(readUiSecretFile("discordBotToken")).toBeNull();
   });
 
+  // Every database write passes the RCON and SFTP passwords through here, and
+  // on Windows each real write also runs icacls, which froze the panel.
+  it("leaves a file that already holds the value alone, and writes a new value", () => {
+    writeUiSecretFile("rconPassword", "same-value");
+    const write = vi.spyOn(fs, "writeFileSync");
+    try {
+      writeUiSecretFile("rconPassword", "same-value");
+      expect(write).not.toHaveBeenCalled();
+      writeUiSecretFile("rconPassword", "new-value");
+      expect(write).toHaveBeenCalledTimes(1);
+    } finally {
+      write.mockRestore();
+    }
+    expect(readUiSecretFile("rconPassword")).toBe("new-value");
+  });
+
   it("does NOT crash on an unreadable file (a directory at the path) — proportionate, not fail-loud like jwt.secret", () => {
     const filePath = path.join(tmpDir, "discordBotToken.secret");
     fs.mkdirSync(filePath);

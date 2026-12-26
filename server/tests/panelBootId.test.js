@@ -52,12 +52,14 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
   originalPkg = process.pkg;
   process.pkg = undefined;
+  process.env.pm_id = "0"; // run from source, something must start it again
   vi.spyOn(process, "exit").mockImplementation(() => {});
 });
 
 afterEach(() => {
   vi.useRealTimers();
   process.pkg = originalPkg;
+  delete process.env.pm_id;
   vi.restoreAllMocks();
 });
 

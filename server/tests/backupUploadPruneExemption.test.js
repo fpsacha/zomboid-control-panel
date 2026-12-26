@@ -127,14 +127,10 @@ describe("backup pruning: uploaded archives are exempt from automatic prune, not
     writeBackup(backupsPath, "uploaded-important.zip");
     writeBackup(backupsPath, "world_backup_1.zip");
 
-    // listBackups() reads birthtime, which Node cannot rewrite portably on
-    // every supported filesystem. Supply old metadata while keeping the
-    // actual deleteBackup() path and files real.
-    const oldCreated = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
-    service.listBackups = async () => [
-      { name: "uploaded-important.zip", created: oldCreated },
-      { name: "world_backup_1.zip", created: oldCreated },
-    ];
+    // Names without a timestamp are dated by their mtime.
+    const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    fs.utimesSync(path.join(backupsPath, "uploaded-important.zip"), old, old);
+    fs.utimesSync(path.join(backupsPath, "world_backup_1.zip"), old, old);
     const result = await service.deleteBackupsOlderThan(1);
 
     expect(result.deleted).toBe(2);

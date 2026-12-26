@@ -19,7 +19,7 @@ import {
 } from '../database/init.js';
 import { createLogger } from '../utils/logger.js';
 import { bridgeFolderName } from '../utils/bridgeFolderName.js';
-import { liveBridgePath, modStorageBridgePath } from '../utils/modStoragePath.js';
+import { bridgeTwin, liveBridgePath, modStorageBridgePath } from '../utils/modStoragePath.js';
 import { bridgeArgsRefusal, bridgeArgsRefusalMessage, boundedSoundArgs } from '../utils/bridgeCommandArgs.js';
 import {
   BRIDGE_FILE_TOO_LARGE,
@@ -29,7 +29,7 @@ import {
   writeModFileNoFollow,
   isUnreadableBridgeFile,
 } from '../utils/bridgeModFile.js';
-import { PanelBridgeSftpTransport } from './panelBridgeSftp.js';
+import { PanelBridgeSftpTransport, readLastCommandSeq } from './panelBridgeSftp.js';
 
 // Kept exported from here for existing importers.
 export { BRIDGE_FILE_TOO_LARGE, readModFileCapped };
@@ -83,6 +83,14 @@ const SUSPEND_GAP_THRESHOLD_MS = 10_000;
 // panel's. It used to be twice the timeout, which let a command stuck behind
 // a long handler run 15-30 s after the caller had given up.
 const COMMAND_EXPIRY_SKEW_MS = 5_000;
+
+// The mod answers these two only after scanning the squares around every
+// player, a few seconds each: four players online already take the default 15 s.
+const SLOW_ACTION_TIMEOUT_MS = 120_000;
+const SLOW_ACTIONS = new Set(['restoreUtilities', 'shutOffUtilities']);
+
+// How long to leave a bridge folder alone that the panel could not write to.
+const FOLLOW_RETRY_MS = 60_000;
 
 // Fails toward KEEPING the file on any ambiguity (stat failure means "can't
 // prove this is safe to delete"), matching pidLiveness.js's isPidAlive()
@@ -173,6 +181,7 @@ class PanelBridge extends EventEmitter {
     this.outboxStuckState = { seq: null, since: 0, nextCheckAt: 0 };
     this.inboxResyncNextCheckAt = 0;
     this.lastQueueCleanupAt = 0;
+    this.followRetryAt = 0;
     this.modStatus = null;
     this.previousPlayers = new Set(); // Track previous player list for connect/disconnect detection
     // The server whose players this bridge session tracks: the active server
@@ -232,7 +241,14 @@ class PanelBridge extends EventEmitter {
     const nextPath = liveBridgePath(
       isDirectPath ? bridgeFolderPath : path.join(bridgeFolderPath, 'panelbridge'),
     );
-    if (this.bridgePath !== nextPath) this.connectionGeneration++;
+    if (this.bridgePath !== nextPath) {
+      this.connectionGeneration++;
+      // Another server's folder has its own numbering. The two folders of one
+      // server (modStoragePath.js) share it.
+      if (!this.bridgePath || bridgeTwin(nextPath) !== path.resolve(this.bridgePath)) {
+        this.queueState = { initialized: false, nextCommandSeq: 1, lastConsumedResultSeq: 0, nextResultSeq: 1 };
+      }
+    }
     this.bridgePath = nextPath;
 
     // Don't create the directory here — the PZ Lua mod creates it on startup.
@@ -724,6 +740,7 @@ class PanelBridge extends EventEmitter {
     this.lastStatusFileCheck = 0;
     this.queueState.initialized = false;
     this.ensureQueueProtocol();
+    this.clearLegacyCommands();
 
     // Pin the server these players belong to now. A server switch activates
     // the new server BEFORE it stops this bridge, and stop() then closes
@@ -962,7 +979,7 @@ class PanelBridge extends EventEmitter {
     const timeout = setTimeout(() => {
       this.pendingCommands.delete(id);
       rejectCommand(new Error(`Command timeout: ${action} (no response from mod)`));
-    }, this.config.commandTimeoutMs);
+    }, this.commandTimeoutFor(action));
     this.pendingCommands.set(id, {
       resolve: resolveCommand,
       reject: rejectCommand,
@@ -998,6 +1015,33 @@ class PanelBridge extends EventEmitter {
     return commandPromise;
   }
 
+  commandTimeoutFor(action) {
+    return SLOW_ACTIONS.has(action)
+      ? Math.max(this.config.commandTimeoutMs, SLOW_ACTION_TIMEOUT_MS)
+      : this.config.commandTimeoutMs;
+  }
+
+  /**
+   * Empty commands.json at bridge start. The mod can't clear it, so a command
+   * left in it runs again on every game server start; nobody waits for one
+   * from before this start any more. Both places: on 42.23 the mod reads the
+   * old one when its own has no such file.
+   */
+  clearLegacyCommands() {
+    for (const folder of [this.bridgePath, bridgeTwin(this.bridgePath)]) {
+      if (!folder) continue;
+      const commandsFile = path.join(folder, 'commands.json');
+      try {
+        // codeql[js/path-injection] folder is the already-validated bridge folder or its twin, built from constants and its own last segment.
+        if (!fs.existsSync(commandsFile) || fs.statSync(commandsFile).size === 0) continue;
+        // codeql[js/path-injection] as above.
+        writeModFileNoFollow(commandsFile, '');
+      } catch (error) {
+        log.warn(`Could not empty ${commandsFile}: ${error.message}`);
+      }
+    }
+  }
+
   /**
    * Append a command to the commands file (serialized via _writeQueue)
    */
@@ -1010,7 +1054,7 @@ class PanelBridge extends EventEmitter {
         const content = readModFileCapped(commandsFile);
         if (content.trim()) {
           commands = JSON.parse(content);
-          if (!commands.commands) commands.commands = [];
+          if (!Array.isArray(commands.commands)) commands.commands = [];
         }
       }
     } catch (e) {
@@ -1018,11 +1062,16 @@ class PanelBridge extends EventEmitter {
       commands = { commands: [] };
     }
 
+    // The mod reads this file over and over and can't clear it: keep only the
+    // commands someone still waits for, and let it refuse them afterwards.
+    const now = Date.now();
+    commands.commands = commands.commands.filter((command) => command?.expiresAt > now);
     commands.commands.push({
       id,
       action,
       args,
-      timestamp: Date.now()
+      timestamp: now,
+      expiresAt: now + this.commandTimeoutFor(action) + COMMAND_EXPIRY_SKEW_MS
     });
 
     const tempFile = commandsFile + '.tmp';
@@ -1063,7 +1112,7 @@ class PanelBridge extends EventEmitter {
       action,
       args,
       createdAt,
-      expiresAt: createdAt + this.config.commandTimeoutMs + COMMAND_EXPIRY_SKEW_MS
+      expiresAt: createdAt + this.commandTimeoutFor(action) + COMMAND_EXPIRY_SKEW_MS
     };
 
     const tempFile = `${commandFile}.tmp`;
@@ -1517,6 +1566,10 @@ class PanelBridge extends EventEmitter {
       }
     }
 
+    // Over SFTP the cursor is never downloaded; the mod's queue state is, and
+    // names the last command it has taken too.
+    if (lastProcessedSeq === 0) lastProcessedSeq = readLastCommandSeq(this.bridgePath);
+
     if (lastProcessedSeq <= this.queue.retainRecentFiles) {
       return;
     }
@@ -1675,11 +1728,25 @@ class PanelBridge extends EventEmitter {
   followModStorage() {
     if (!this.isRunning || this.sftpTransport || !this.bridgePath) return false;
     const livePath = liveBridgePath(this.bridgePath);
-    if (livePath === this.bridgePath) return false;
-    log.info(`PanelBridge now writes to ${livePath}`);
-    this.stop();
-    this.configure(livePath, true);
-    this.start();
+    if (livePath === this.bridgePath || Date.now() < this.followRetryAt) return false;
+    try {
+      // The game made this folder, perhaps as another user. This runs in a
+      // timer, where the error start() would throw ends the panel.
+      for (const dir of [this.queue.inboxDir, this.queue.outboxDir]) {
+        // codeql[js/path-injection] livePath is the already-validated bridge folder or its mod-storage twin (liveBridgePath()), dir a constant.
+        fs.mkdirSync(path.join(livePath, dir), { recursive: true });
+        // codeql[js/path-injection] as above.
+        fs.accessSync(path.join(livePath, dir), fs.constants.W_OK);
+      }
+      log.info(`PanelBridge now writes to ${livePath}`);
+      this.stop();
+      this.configure(livePath, true);
+      this.start();
+    } catch (error) {
+      this.followRetryAt = Date.now() + FOLLOW_RETRY_MS;
+      log.warn(`PanelBridge now writes to ${livePath}, but the panel can't use that folder: ${error.message}`);
+      return !this.isRunning;
+    }
     return true;
   }
 
@@ -1731,6 +1798,7 @@ class PanelBridge extends EventEmitter {
         if (this.modStatus.age !== age) {
           this.modStatus.age = age;
           this.modStatus.alive = age < staleThreshold;
+          if (!this.modStatus.alive) this.closeSessionsOfDeadMod();
           if (!this.modStatus.alive && this.modStatus._wasAlive) {
             this.modStatus._wasAlive = false;
             this.emit('modStatus', this.modStatus);
@@ -1795,6 +1863,7 @@ class PanelBridge extends EventEmitter {
         this.playersBaselined = true;
         this.trackPlayerActivity(status.players, { silent: baseline });
       }
+      if (!status.alive) this.closeSessionsOfDeadMod();
       if (status.alive) {
         this.trackPlayerDeaths(status);
       }
@@ -1976,6 +2045,20 @@ class PanelBridge extends EventEmitter {
   }
 
   /**
+   * The mod stopped writing or its server exited: nobody is online any more.
+   * A session left open would count the downtime as playtime. Repeated calls
+   * do nothing once the list is empty.
+   */
+  closeSessionsOfDeadMod() {
+    if (this.previousPlayers.size === 0) return;
+    // The host was asleep: checkHeartbeat() has to take that time out of the
+    // open sessions first, and the mod may write again before the next check.
+    if (this.lastHeartbeatAt
+      && Date.now() - this.lastHeartbeatAt - this.config.heartbeatIntervalMs >= SUSPEND_GAP_THRESHOLD_MS) return;
+    this.trackPlayerActivity([]);
+  }
+
+  /**
    * Detect a host suspend/pause (laptop sleep, VM pause) by watching for the
    * wall-clock gap between heartbeat ticks. See SUSPEND_GAP_THRESHOLD_MS's
    * own comment for why this can't just reuse checkModStatus()'s existing
@@ -2108,6 +2191,7 @@ class PanelBridge extends EventEmitter {
       log.debug(`Could not pin the exited server's status file: ${e.message}`);
     }
 
+    this.closeSessionsOfDeadMod();
     if (this.modStatus?.alive) {
       this.modStatus.alive = false;
       this.modStatus._wasAlive = false;

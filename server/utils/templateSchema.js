@@ -59,6 +59,11 @@ export const DEFAULT_INI_EXCLUSIONS = [
   "Map",
   "DoLuaChecksum",
   "DiscordToken",
+  // One world's own IDs and map seed: another server that takes them can
+  // make its players start with new characters.
+  "ResetID",
+  "ServerPlayerID",
+  "Seed",
 ];
 
 export const TEMPLATE_SECRET_KEY_RE = SENSITIVE_FIELD_RE;

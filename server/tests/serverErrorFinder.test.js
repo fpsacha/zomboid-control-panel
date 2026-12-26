@@ -273,6 +273,18 @@ describe("unknown errors and crashes", () => {
     expect(byKind(scan(lines, { server: { ...SERVER, running: null } }), "startupCrash")).toHaveLength(0);
   });
 
+  it("does not call it a startup crash when the middle of the log was not read", () => {
+    const result = findServerErrors({
+      logs: [
+        { text: `LOG  : General      ${at(0)}> versionNumber=42.21.0 demo=false\n` },
+        { text: `cut\nERROR: General      ${at(1)}> GameServer.main> Exception thrown\n\tjava.lang.IllegalStateException: broken at A.b(A.java:1).\n`, partialStart: true, gapBefore: true },
+      ],
+      server: { ...SERVER, running: false },
+    });
+    expect(byKind(result, "startupCrash")).toHaveLength(0);
+    expect(byKind(result, "javaException")).toHaveLength(1);
+  });
+
   it("reads the panel's own errors and RCON authentication failures from its log", () => {
     const result = scan([], {
       panelLog: [

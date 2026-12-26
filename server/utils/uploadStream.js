@@ -79,16 +79,25 @@ export function streamUploadToFile(req, tmpPath, maxBytes) {
       else resolve(value);
     };
 
-    // Stops mid-stream: unpipes and destroys both sides so neither keeps
-    // buffering or writing once a violation is found, then settles once.
+    // Lets the rest of the body run off unread. Destroying the request instead
+    // closed the connection before the route could answer, and the browser
+    // showed a network error rather than the reason. Browsers read the answer
+    // only once they have sent the whole body.
+    const discardBody = () => {
+      req.unpipe(writeStream);
+      // Later: pipe()'s own handler still gets the chunk being refused, and
+      // pauses the request because the closed file takes no more.
+      setImmediate(() => req.resume());
+    };
+
+    // Stops writing once a violation is found, then settles once.
     const abort = (code, message) => {
       if (aborted || settled) return;
       aborted = true;
       shouldCleanupTmp = true;
-      req.unpipe(writeStream);
       writeStream.destroy();
-      req.destroy();
       settle(Object.assign(new Error(message), { code }));
+      discardBody();
     };
 
     const onData = (chunk) => {
@@ -130,6 +139,7 @@ export function streamUploadToFile(req, tmpPath, maxBytes) {
       // needed here, just mark the tmp file for cleanup once it does.
       shouldCleanupTmp = true;
       settle(err);
+      discardBody();
     };
     const onFinish = () => {
       // The stream ended before ever accumulating 4 bytes to check --

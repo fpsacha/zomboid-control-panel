@@ -107,3 +107,24 @@ describe("classifyRconResponse: the documented residual (2 LOW-confidence string
     expect(rcon.classifyRconResponse(response)).toBeNull();
   });
 });
+
+// TeleportToCommand (2026-12 sweep): both answers used to read as a success.
+describe("classifyRconResponse: teleportto", () => {
+  const rcon = new RconService();
+
+  it.each([
+    ["no player to move over RCON", "Error"],
+    ["the named player is not connected", "Can't find player Bob"],
+  ])("rejects: %s", (_label, response) => {
+    expect(rcon.classifyRconResponse(response)).not.toBeNull();
+  });
+
+  it("keeps a real teleport of a player named like the refusal a success", () => {
+    expect(
+      rcon.classifyRconResponse(
+        "Can't find player x teleported to 1,2,0 please wait two seconds to show the map around you.",
+      ),
+    ).toBeNull();
+    expect(rcon.classifyRconResponse("Error teleported to 1,2,0 please wait two seconds to show the map around you.")).toBeNull();
+  });
+});

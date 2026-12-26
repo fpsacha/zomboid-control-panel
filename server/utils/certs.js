@@ -12,11 +12,13 @@ import path from 'path';
 import { createLogger } from '../utils/logger.js';
 import { getDataPaths } from '../utils/paths.js';
 import { listNonInternalIPv4Interfaces } from '../utils/networkInterfaces.js';
+import { restrictSecretFileSync } from '../utils/secretFileAcl.js';
 
 const log = createLogger('HTTPS');
 
 const { dataDir } = getDataPaths();
 const CERT_DIR = path.join(dataDir, 'certs');
+const RENEW_BEFORE_MS = 30 * 24 * 60 * 60 * 1000;
 const KEY_FILE = path.join(CERT_DIR, 'server.key');
 const CERT_FILE = path.join(CERT_DIR, 'server.cert');
 
@@ -124,13 +126,15 @@ function buildSubjectAltNameExtension() {
 // warning is worse than the stale-SAN gap this fixes.
 function certCoversCurrentAddresses(subjectAltName) {
   if (!subjectAltName) return false;
+  // Whole entries: "IP Address:10.0.0.1" is also the start of "...10.0.0.12".
+  const entries = new Set(subjectAltName.split(', '));
   return getCurrentSanTargets().every(({ kind, value }) => {
-    if (kind === 'dns') return subjectAltName.includes(`DNS:${value}`);
+    if (kind === 'dns') return entries.has(`DNS:${value}`);
     // node:crypto renders '::1' in its expanded form, not the compressed
     // literal -- this codebase's only IPv6 SAN entry, so hardcoded rather
     // than writing a general IPv6 canonicalizer for a single fixed value.
     const rendered = value === '::1' ? '0:0:0:0:0:0:0:1' : value;
-    return subjectAltName.includes(`IP Address:${rendered}`);
+    return entries.has(`IP Address:${rendered}`);
   });
 }
 
@@ -386,21 +390,24 @@ export function loadOrCreateCerts(customKeyPath, customCertPath) {
     // (does not cover) so a corrupt file also self-heals instead of
     // wedging HTTPS forever.
     let coversCurrentAddresses = false;
+    // Renewed a month ahead: it is only looked at when the panel starts.
+    let expiring = false;
     try {
-      coversCurrentAddresses = certCoversCurrentAddresses(
-        new crypto.X509Certificate(existingCert).subjectAltName,
-      );
+      const parsed = new crypto.X509Certificate(existingCert);
+      coversCurrentAddresses = certCoversCurrentAddresses(parsed.subjectAltName);
+      expiring = Date.parse(parsed.validTo) - Date.now() < RENEW_BEFORE_MS;
     } catch (error) {
       log.warn(`Existing self-signed certificate could not be parsed (${error.message}) — regenerating`);
     }
-    if (coversCurrentAddresses) {
+    if (coversCurrentAddresses && !expiring) {
       log.info('Using existing self-signed certificate');
       return {
         key: fs.readFileSync(KEY_FILE),
         cert: existingCert,
       };
     }
-    log.warn('Existing self-signed certificate is missing SubjectAltName coverage for a currently-present network address (e.g. a VPN mesh connected after the cert was generated) — regenerating');
+    if (expiring) log.warn('Existing self-signed certificate has expired or expires within 30 days — regenerating');
+    else log.warn('Existing self-signed certificate is missing SubjectAltName coverage for a currently-present network address (e.g. a VPN mesh connected after the cert was generated) — regenerating');
   }
 
   // Generate new self-signed cert
@@ -428,6 +435,7 @@ export function loadOrCreateCerts(customKeyPath, customCertPath) {
     } catch {
       /* best-effort: Windows / network shares */
     }
+    restrictSecretFileSync(KEY_FILE); // the Windows equivalent
     fs.writeFileSync(CERT_FILE, cert, { mode: 0o644 });
 
     log.info(`Self-signed certificate generated at ${CERT_DIR}`);

@@ -694,7 +694,9 @@ function snapshot(ids, { rateLimited = false } = {}) {
       const older = Math.min(...times);
       if (oldest === null || older < oldest) oldest = older;
     }
-    if (needsDetails(entry, now) || needsRequires(entry, now)) stale = true;
+    // Old data only: an item Steam never answered for (removed, private) is
+    // what known/total says, and must not call the others' data out of date.
+    if (entry && [entry.detailsAt, entry.requiresAt].some((t) => t !== null && isPartStale(t, now))) stale = true;
   }
   const status = {
     source: known === 0 ? "none" : sourceFor(ids),

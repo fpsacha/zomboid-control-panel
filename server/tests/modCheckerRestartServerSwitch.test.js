@@ -132,3 +132,67 @@ describe("a mod-update restart waiting for players is the found server's, not th
     expect(checker.scheduler.performRestart).toHaveBeenCalledTimes(1);
   });
 });
+
+// Turning auto-restart off, or stopping the checker (a switch to a server
+// without a Workshop .acf), left the waiting restart behind: the first still
+// restarted the server once it emptied, the second kept "a restart is already
+// pending" until the panel itself was restarted.
+describe("a waiting mod-update restart ends with auto-restart or the checker", () => {
+  it("auto-restart turned off: no restart, players told, the update stays eligible", async () => {
+    const { checker, rconService } = makeChecker();
+    await checker.handleModUpdate([MOD]);
+    checker.processedUpdates.set(MOD.workshopId, 1234);
+    checker.processedUpdates.set("other", 1);
+    rconService.serverMessage.mockClear();
+
+    await checker.setUpdateCallback(null);
+    expect(checker.pendingRestart).toBe(false);
+    expect([...checker.processedUpdates.keys()]).toEqual(["other"]);
+    expect(rconService.serverMessage).toHaveBeenCalledTimes(1);
+    expect(checker.io.emit).toHaveBeenCalledWith("mods:restart_cancelled", {});
+
+    rconService.playerCount = 0;
+    await ticks[0]();
+    expect(checker.scheduler.performRestart).not.toHaveBeenCalled();
+    // The scheduler's countdown may be one an admin asked for.
+    expect(checker.scheduler.cancelRestart).not.toHaveBeenCalled();
+  });
+
+  it("auto-restart turned off while the player count is still being read", async () => {
+    const { checker, rconService } = makeChecker();
+    let answer;
+    rconService.getPlayers.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const handling = checker.handleModUpdate([MOD]);
+    await vi.waitFor(() => expect(rconService.getPlayers).toHaveBeenCalled());
+    await checker.setUpdateCallback(null);
+    answer({ success: true, players: [] });
+    expect(await handling).toMatchObject({ skipped: true, reason: "cancelled" });
+    expect(checker.scheduler.performRestart).not.toHaveBeenCalled();
+  });
+
+  it("leaves a restart already under way alone", async () => {
+    const { checker, rconService } = makeChecker();
+    rconService.playerCount = 0;
+    let finish;
+    checker.scheduler.performRestart.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const handling = checker.handleModUpdate([MOD]);
+    await vi.waitFor(() => expect(checker.scheduler.performRestart).toHaveBeenCalled());
+    await checker.setUpdateCallback(null);
+    checker.stop();
+    expect(checker.pendingRestart).toBe(true);
+    expect(checker.io.emit).not.toHaveBeenCalledWith("mods:restart_cancelled", expect.anything());
+    finish({ success: true });
+    expect(await handling).toMatchObject({ success: true, reason: "restart_complete" });
+    expect(checker.pendingRestart).toBe(false);
+  });
+
+  it("checker stopped: a later update can arm a restart again", async () => {
+    const { checker } = makeChecker();
+    await checker.handleModUpdate([MOD]);
+    checker.processedUpdates.set(MOD.workshopId, 1234);
+    checker.stop();
+    expect(checker.pendingRestart).toBe(false);
+    expect(checker.processedUpdates.size).toBe(0);
+    expect(await checker.handleModUpdate([MOD])).toMatchObject({ pending: true });
+  });
+});

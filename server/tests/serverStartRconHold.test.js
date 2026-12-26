@@ -105,6 +105,23 @@ describe("POST /start -- the wait for RCON holds the started server only", () =>
     stop.release();
   });
 
+  // A boot crash used to leave Start and Stop refused for the full 5 minutes.
+  it("frees the server once the scan confirms it exited, not on a failed scan", async () => {
+    const app = makeApp({ open: false });
+    await getHandler("/start", "post")({ app }, createResponse());
+    await vi.advanceTimersByTimeAsync(20000);
+    const scan = app._values.serverManager.getServerProcessDetails;
+
+    scan.mockResolvedValue({ running: false, scanFailed: true });
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(getLifecycleState().servers).toHaveLength(1);
+
+    scan.mockResolvedValue({ running: false, scanFailed: false });
+    await vi.advanceTimersByTimeAsync(40000);
+    expect(getLifecycleState()).toEqual({ lock: null, servers: [] });
+    expect(app._values.rconService.serverStarting).toBe(false);
+  });
+
   it("holds every server until the process is up: the launch itself stays panel-wide", async () => {
     const rcon = { open: false };
     const app = makeApp(rcon);

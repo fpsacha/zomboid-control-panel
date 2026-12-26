@@ -223,6 +223,60 @@ export function findMapFoldersFromWorkshop(workshopId, serverPath) {
   return mapFolders;
 }
 
+// The folder names under `dir`: [] when it does not exist, null when it could
+// not be read.
+function subfolderNames(dir) {
+  try {
+    // codeql[js/path-injection] dir is built from the active server's own install and data folder (getActiveServerPaths) and folder names read below them.
+    return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() || e.isSymbolicLink()).map((e) => e.name);
+  } catch (e) {
+    return e.code === "ENOENT" || e.code === "ENOTDIR" ? [] : null;
+  }
+}
+
+/**
+ * Whether a Map= entry can be called stale, for the "repair map entries"
+ * route, which removes what this does not know. Next to the listed Workshop
+ * items' maps (findMapFoldersFromWorkshop) the server also loads the game's
+ * own maps, those of the mods in <Zomboid>/mods and of the items staged in
+ * <Zomboid>/Workshop. Returns { folders, complete }: those map folders in
+ * lower case, and complete false when anything could not be looked at (a listed
+ * item not downloaded, a folder that cannot be read, no data folder): then an
+ * unknown entry may still be a good one and has to stay.
+ */
+export function findOtherMapFolders({ listedWorkshopIds = [], serverPath, zomboidDataPath }) {
+  const folders = new Set();
+  let complete = Boolean(zomboidDataPath) && fs.existsSync(zomboidDataPath);
+  const list = (dir) => {
+    const names = subfolderNames(dir);
+    if (names === null) complete = false;
+    return names || [];
+  };
+  const addMaps = (mediaParent) => {
+    for (const name of list(path.join(mediaParent, "media", "maps"))) folders.add(name.toLowerCase());
+  };
+  const addModsFolder = (modsFolder) => {
+    for (const mod of list(modsFolder)) {
+      const modDir = path.join(modsFolder, mod);
+      addMaps(modDir);
+      // Build 42: common/ and the version folders.
+      for (const sub of list(modDir)) addMaps(path.join(modDir, sub));
+    }
+  };
+
+  addMaps(serverPath);
+  if (zomboidDataPath) {
+    addModsFolder(path.join(zomboidDataPath, "mods"));
+    const staged = path.join(zomboidDataPath, "Workshop");
+    for (const item of list(staged)) addModsFolder(path.join(staged, item, "Contents", "mods"));
+  }
+  for (const workshopId of listedWorkshopIds) {
+    const itemPath = getWorkshopPaths(workshopId, serverPath).find((p) => fs.existsSync(p));
+    if (!itemPath || subfolderNames(itemPath) === null) complete = false;
+  }
+  return { folders, complete };
+}
+
 // The mod (from getModDetailsFromWorkshop) that lives in the mod folder
 // `folderName`. The folder getModDetailsFromWorkshop recorded is the exact
 // answer; matching the folder name against a mod's id or display name is the

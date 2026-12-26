@@ -271,6 +271,61 @@ describe("AUTHN-5 / A2: the manual reset token has to be unguessable", () => {
     }
   });
 
+  it("a refused new password leaves the token file untouched and usable", async () => {
+    const token = strongToken();
+    writeToken(token);
+    const before = fs.statSync(tokenPath());
+    const rename = vi.spyOn(fs, "renameSync");
+    try {
+      const refused = await request("POST", "/api/auth/reset-password", { token, newPassword: "password123" });
+      expect(refused.status).toBe(400);
+      expect(refused.body.code).toBe("PASSWORD_TOO_COMMON");
+      expect(rename.mock.calls.filter(([from]) => from === tokenPath())).toEqual([]);
+    } finally {
+      rename.mockRestore();
+    }
+    expect(fs.statSync(tokenPath()).mtimeMs).toBe(before.mtimeMs);
+    expect((await reset(token)).status).toBe(200);
+  });
+
+  it("says nothing about a common password to a caller whose token is wrong", async () => {
+    writeToken(strongToken());
+    const res = await request("POST", "/api/auth/reset-password", { token: strongToken(), newPassword: "password123" });
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe("RESET_TOKEN_INVALID");
+  });
+
+  // Linux refuses a hard link to a root-owned token (`docker exec` wrote it);
+  // exFAT has none at all.
+  it("restores the token as a copy, with its date, where it can't be hard-linked back", async () => {
+    const token = strongToken();
+    writeToken(token);
+    const written = new Date(Date.now() - 5 * 60 * 60 * 1000);
+    fs.utimesSync(tokenPath(), written, written);
+    const link = vi.spyOn(fs, "linkSync").mockImplementation(() => {
+      throw Object.assign(new Error("operation not permitted"), { code: "EPERM" });
+    });
+    const fail = vi.spyOn(authService, "resetPassword").mockRejectedValueOnce(new Error("reset failed"));
+    try {
+      expect((await resetAsLocalCaller(token)).status).toBe(400);
+      expect(fs.readFileSync(tokenPath(), "utf8").trim()).toBe(token);
+      expect(Math.abs(fs.statSync(tokenPath()).mtimeMs - written.getTime())).toBeLessThan(2000);
+      expect(fs.readdirSync(path.dirname(tokenPath())).filter((name) => name.startsWith(".panel-reset-"))).toEqual([]);
+
+      // Never over a token the host put there meanwhile.
+      const next = strongToken();
+      fail.mockImplementationOnce(async () => {
+        writeToken(next);
+        throw new Error("reset failed");
+      });
+      expect((await resetAsLocalCaller(token)).status).toBe(400);
+      expect(fs.readFileSync(tokenPath(), "utf8").trim()).toBe(next);
+    } finally {
+      fail.mockRestore();
+      link.mockRestore();
+    }
+  });
+
   it("preserves a replacement token provided by the host during reset", async () => {
     const token = strongToken();
     const next = strongToken();

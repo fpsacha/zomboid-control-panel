@@ -52,7 +52,7 @@ import {
   normalizeMemoryGb,
   normalizeMinMemoryGb,
 } from "../utils/memory.js";
-import { GAME_PORT_MAX, applyUpnpToIni } from "./server.js";
+import { GAME_PORT_MAX, applyUpnpToIni, moveUdpPortInIni } from "./server.js";
 import { hostMemoryLimitBytes, readProcessesMemory } from "../utils/processMemory.js";
 import {
   resolveOtherServer,
@@ -79,6 +79,7 @@ import { canSeeHostPaths, hideHostPaths } from "../utils/hostPathView.js";
 import { canSeeRconTarget, withoutRconTarget } from "../utils/rconTargetView.js";
 import { serverConfigDirOf, serverConfigPathIsConfined, serverFolderProblem } from "../utils/serverConfigPath.js";
 import { checkZomboidDataPath } from "../services/zomboidDataPath.js";
+import { resolveInstallDir } from "../services/panelBridgeInstaller.js";
 import { adminPasswordStartScriptRefusal } from "../services/startScriptValues.js";
 import { parseExtraJvmArgs } from "../utils/extraJvmArgs.js";
 import {
@@ -441,13 +442,16 @@ function scanForPzPaths(rootPath, maxDepth = 3) {
               f.endsWith(".bat") &&
               f !== "StartServer64_nosteam.bat") ||
             (f.startsWith("StartServer_") && f.endsWith(".sh")) ||
-            (f.startsWith("start-server-") && f.endsWith(".sh")),
+            // "_" is how the panel names its own Linux scripts
+            // (managedStartupScriptName()); -nosteam is the game's.
+            (/^start-server[-_].+\.sh$/.test(f) &&
+              f !== "start-server-nosteam.sh"),
         );
         for (const script of customScripts) {
           // Extract server name from script file name (e.g., StartServer_DoomerZ.bat -> DoomerZ)
           let serverName = script
             .replace(/^StartServer(64)?_/, "")
-            .replace(/^start-server-/, "")
+            .replace(/^start-server[-_]/, "")
             .replace(/\.(bat|sh)$/, "");
           results.customBatFiles.push({
             path: path.join(currentPath, script),
@@ -613,12 +617,13 @@ router.post("/auto-scan", requirePermission("servers.discover"), async (req, res
             throw new Error("RCONPort or DefaultPort is invalid");
           }
 
-          // Try to find a matching custom bat file for this server
-          const matchingBat = results.customBatFiles.find(
-            (bat) =>
-              serverName.toLowerCase().includes(bat.serverName.toLowerCase()) ||
-              bat.serverName.toLowerCase().includes(serverName.toLowerCase()),
-          );
+          // Whole names only: the match becomes the launcher that Start runs,
+          // and "DoomerZ" is part of "DoomerZ2", a different server.
+          const matchingBat =
+            results.customBatFiles.find((bat) => bat.serverName === serverName) ||
+            results.customBatFiles.find(
+              (bat) => bat.serverName.toLowerCase() === serverName.toLowerCase(),
+            );
 
           detectedConfigs.push({
             dataPath,
@@ -1248,6 +1253,33 @@ router.get("/:id", async (req, res) => {
     });
   } catch (error) {
     log.error(`Failed to get server: ${error.message}`);
+    res.status(500).json({ error: sanitizeError(error.message) });
+  }
+});
+
+// The Steam branch this server's install is on, from its appmanifest, or null
+// when it can't be read. The Update / Verify dialog needs it for every
+// server: the update check knows the active one only, and the stored
+// `branch` is never updated after the profile is created.
+router.get("/:id/installed-branch", requirePermission("server.install"), async (req, res) => {
+  try {
+    const serverId = parseServerId(req.params.id);
+    if (serverId === null) {
+      return res.status(400).json({ error: "Invalid server ID" });
+    }
+    const server = await getServer(serverId);
+    if (!server) {
+      return res.status(404).json({ error: "Server not found" });
+    }
+    const installDir = server.isRemote ? null : resolveInstallDir(server);
+    const installed = installDir
+      ? await req.app.get("updateChecker")?.getInstalledBuildInfo(installDir)
+      : null;
+    // No build number means a manifest SteamCMD never finished: its branch
+    // would be a guess.
+    res.json({ branch: installed?.buildId ? installed.branch : null });
+  } catch (error) {
+    log.error(`Failed to read the installed branch: ${error.message}`);
     res.status(500).json({ error: sanitizeError(error.message) });
   }
 });
@@ -2142,9 +2174,18 @@ router.put("/:id", requirePermission("servers.manage"), async (req, res) => {
         (storedBeforeUpdate.useUpnp !== false) !== updates.useUpnp;
     }
 
+    const portBefore = updates.serverPort === undefined ? null : ((await getServer(serverId))?.serverPort ?? 16261);
     const server = await updateServer(serverId, updates);
     if (!server) {
       return res.status(404).json({ error: "Server not found" });
+    }
+    if (portBefore !== null && Number(portBefore) !== server.serverPort && !server.isRemote && server.serverName) {
+      const { dir } = serverConfigDirOf(server);
+      try {
+        if (dir) await moveUdpPortInIni(dir, server.serverName, Number(portBefore), server.serverPort);
+      } catch (error) {
+        log.warn(`Could not move UDPPort with the game port of ${server.name}: ${error.message}`);
+      }
     }
 
     log.info(`Updated server: ${server.name} (ID: ${server.id})`);
@@ -2507,6 +2548,9 @@ async function reloadServicesForNewActiveServer(req, server) {
   } catch (pollErr) {
     log.warn(`Failed to reset player-polling baseline for new server: ${pollErr.message}`);
   }
+
+  // The stored game-update result is the previous server's.
+  req.app.get("updateChecker")?.onActiveServerChanged?.();
 
   resetStatusWatchdogBaseline(req);
 }

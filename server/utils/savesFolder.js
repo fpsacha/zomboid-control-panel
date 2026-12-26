@@ -23,12 +23,19 @@ export function saveFolderBelongsToName(folder, serverName) {
   return key !== "" && key === saveFolderKey(folder);
 }
 
+// What a restore can leave next to the worlds: its staging folder, or the
+// world it moved aside (<world>.replaced-<ms>) when it could not put it back.
+// Neither is a server's world: a later restore went into the moved-aside one
+// and reported success while the server started an empty world.
+const RESTORE_LEFTOVERS = [/^\.restore-staging-[0-9a-f-]+$/, /^.+\.replaced-\d+$/];
+
 export function listWorldFolders(baseSavesPath) {
   try {
     return fs
       .readdirSync(baseSavesPath, { withFileTypes: true })
       .filter((d) => d.isDirectory())
-      .map((d) => d.name);
+      .map((d) => d.name)
+      .filter((name) => !RESTORE_LEFTOVERS.some((leftover) => leftover.test(name)));
   } catch {
     return [];
   }

@@ -14,6 +14,7 @@
 // the host filesystem exactly.
 import path from "path";
 import { envSecretFiles, getDataPaths, getPanelProgramDir } from "../utils/paths.js";
+import { remoteBridgeTwin } from "../utils/modStoragePath.js";
 import { listLooseBridgeFiles } from "./bridgeDisk.js";
 import { getWorkshopRelease } from "./bridgeWorkshopRelease.js";
 import { resolveLaunchMode, managedStartupScriptName } from "./serverManager.js";
@@ -216,9 +217,11 @@ export function buildProtectionContext({ rootId, rootReal, profiles = [], settin
   // <data>/backups is added below, wherever this root reaches it).
   if (rootId === "data") pushAnchor("backups", "panelBackups");
 
-  // Bridge I/O folders: Lua/panelbridge at the top of any root (deeper ones
-  // match the segment rule), plus the live bridge folder wherever it is.
+  // Bridge I/O folders: Lua/panelbridge, or the mod's own storage from
+  // Project Zomboid 42.23, at the top of any root (deeper ones match the
+  // segment rule), plus the live bridge folder wherever it is.
   pushAnchor("Lua/panelbridge", "bridgeIo");
+  pushAnchor("mod_storage/zcpb/panelbridge", "bridgeIo");
   const liveBridge = tryRealpath(bridgePath);
   if (liveBridge) addAnchor(liveBridge, "bridgeIo");
 
@@ -302,6 +305,7 @@ export function buildProtectionContext({ rootId, rootReal, profiles = [], settin
     const areas = [
       { parts: ["backups"], area: "panelBackups" },
       { parts: ["Lua", "panelbridge"], area: "bridgeIo" },
+      { parts: ["mod_storage", "zcpb", "panelbridge"], area: "bridgeIo" },
     ];
     for (const { parts, area } of areas) {
       const lexical = path.join(dataReal, ...parts);
@@ -350,7 +354,10 @@ function makeRules({ anchors, secretInodes, worldAreas, rootSealed }) {
       const segments = lower.split("/");
       for (let i = 0; i < segments.length; i++) {
         if (CREDENTIAL_DIRS.has(segments[i])) result = stricter(result, protection("credentials"));
-        if (i + 1 < segments.length && segments[i] === "lua" && segments[i + 1] === "panelbridge") {
+        if (
+          segments[i] === "panelbridge" &&
+          (segments[i - 1] === "lua" || (segments[i - 1] === "zcpb" && segments[i - 2] === "mod_storage"))
+        ) {
           result = stricter(result, protection("bridgeIo"));
         }
       }
@@ -446,8 +453,17 @@ export function buildRemoteProtectionContext({ rootId, rootReal, rootPath = null
   };
   let rootSealed = null;
   pushAnchor("Lua/panelbridge", "bridgeIo");
+  pushAnchor("mod_storage/zcpb/panelbridge", "bridgeIo");
   const bridgeSetting = settings.panelBridgeSftpBridgePath;
-  const bridgeRels = new Set([posixRel(bridgeReal), posixRel(bridgeSetting), posixRel(bridgeSetting, rootPath)]);
+  // The transport follows the bridge to its 42.23 folder (or back).
+  const twin = typeof bridgeSetting === "string" ? remoteBridgeTwin(bridgeSetting) : null;
+  const bridgeRels = new Set([
+    posixRel(bridgeReal),
+    posixRel(bridgeSetting),
+    posixRel(bridgeSetting, rootPath),
+    posixRel(twin),
+    posixRel(twin, rootPath),
+  ]);
   for (const bridgeRel of bridgeRels) {
     if (bridgeRel === "") rootSealed = protection("bridgeIo");
     else if (bridgeRel) pushAnchor(bridgeRel, "bridgeIo");

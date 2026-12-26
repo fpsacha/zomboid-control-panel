@@ -351,6 +351,46 @@ describe(".ini secrets", () => {
       "PVP=false\r\nRCONPassword=hunter2secret\r\nPassword=\r\n",
     );
   });
+
+  it("a masked download can't become a new file with the bullets as its passwords", async () => {
+    const dl = await call("GET", `${P}/download?root=data&path=${encodeURIComponent(ini)}`);
+    const upload = (raw, dir = "Server/moved") =>
+      call("POST", `${P}/upload`, {
+        raw,
+        headers: {
+          "content-type": "application/octet-stream",
+          "x-file-root": "data",
+          "x-file-dir": encodeURIComponent(dir),
+          "x-file-name": "other.ini",
+          "x-file-mkdirs": "1",
+        },
+      });
+    const refused = await upload(dl.buffer);
+    expect(refused.status).toBe(400);
+    expect(refused.body).toMatchObject({ code: "RAW_INI_SECRET_UNRESOLVABLE", params: { key: "RCONPassword" } });
+    expect(fs.existsSync(path.join(tree.config, "moved"))).toBe(false);
+
+    const content = dl.buffer.toString("utf8");
+    const save = (text) =>
+      call("PUT", `${P}/text`, { body: { root: "data", path: "Server/new.ini", content: text, etag: null, eol: "lf", bom: false, confirm: [] } });
+    const created = await save(content);
+    expect(created.status).toBe(400);
+    expect(created.body.code).toBe("RAW_INI_SECRET_UNRESOLVABLE");
+    expect(fs.existsSync(path.join(tree.config, "new.ini"))).toBe(false);
+
+    // With real values both work.
+    const real = "PVP=true\nRCONPassword=fresh-one\nPassword=\n";
+    expect((await upload(real)).status).toBe(201);
+    expect(fs.readFileSync(path.join(tree.config, "moved", "other.ini"), "utf8")).toBe(real);
+    expect((await save(real)).status).toBe(201);
+  });
+
+  it("the default name of a duplicated .ini backup keeps it masked", async () => {
+    write(path.join(tree.config, "servertest.ini.bak"), "RCONPassword=hunter2secret\n");
+    const copy = await call("POST", `${P}/copy`, { body: { root: "data", path: "Server/servertest.ini.bak", destDir: "Server", confirm: [] } });
+    expect(copy.status).toBe(201);
+    expect(copy.body.entry.name).toBe("servertest (copy).ini.bak");
+  });
 });
 
 describe("earlier versions and Trash restores", () => {

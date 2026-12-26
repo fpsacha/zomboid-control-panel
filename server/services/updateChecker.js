@@ -9,6 +9,7 @@ import { resolveManagedContainer } from "./managedContainer.js";
 import { sanitizeError } from "../utils/sanitize.js";
 import {
   hasActiveSteamOperation,
+  getStartBlockingSteamOperation,
   getActiveSteamOperations,
   clearActiveSteamOperation,
   recordActiveSteamOperationPid,
@@ -18,6 +19,8 @@ import {
 } from "./activeSteamOperations.js";
 import { acquireLifecycleLock } from "./lifecycleCoordinator.js";
 import { waitForProcessExit } from "../utils/processScanRetry.js";
+import { buildLinuxSteamCmdEnv } from "../utils/steamCmdEnv.js";
+import { ErrorCode } from "../utils/errorCodes.js";
 
 // GH #302: back-off between automatic attempts at a build that failed.
 const AUTO_UPDATE_RETRY_BASE_MS = 60 * 60 * 1000;
@@ -41,10 +44,13 @@ async function getSteamLoginArgs() {
  * Service to check for PZ server updates via Steam
  */
 export class UpdateChecker {
-  constructor(io, { rconService, serverManager } = {}) {
+  // `gameFolderRefusal(server)`: routes/server.js's check for another running
+  // server that uses the same game folder (null when there is none).
+  constructor(io, { rconService, serverManager, gameFolderRefusal = null } = {}) {
     this.io = io;
     this.rconService = rconService;
     this.serverManager = serverManager;
+    this.gameFolderRefusal = gameFolderRefusal;
     this.checkInterval = null;
     this.lastCheck = null;
     // wrapper-bypass/sibling-instrumentation class sweep, 2026-09-08:
@@ -63,8 +69,12 @@ export class UpdateChecker {
     this.updateAvailable = null;
     this.gameVersion = null;
     this.isChecking = false;
+    // Goes up when another server becomes active (onActiveServerChanged()).
+    this.activeServerEpoch = 0;
     this.autoUpdateTimer = null;
     this.autoUpdateRunning = false;
+    // The server the pending countdown is for: { serverId, installPath }.
+    this.autoUpdateTarget = null;
 
     // Default check interval: 30 minutes
     this.intervalMs = 30 * 60 * 1000;
@@ -112,6 +122,18 @@ export class UpdateChecker {
       this.autoUpdateTimer = null;
     }
     log.info("stopped");
+  }
+
+  /**
+   * Another server became active: the stored result is about the previous
+   * one. Dropped, and read again for the new server if the checker runs.
+   */
+  onActiveServerChanged() {
+    this.activeServerEpoch += 1;
+    this.updateAvailable = null;
+    this.lastCheck = null;
+    this.lastError = null;
+    if (this.checkInterval) void this.checkForUpdates(true);
   }
 
   /**
@@ -326,21 +348,12 @@ export class UpdateChecker {
           "+quit",
         ];
 
-        // On Linux, set LD_LIBRARY_PATH for SteamCMD's 32-bit libraries
+        // On Linux: SteamCMD's 32-bit libraries and a HOME it can write to
         const spawnOpts = { cwd: steamcmdPath };
         if (process.platform !== "win32") {
-          const ldPaths = [
-            path.join(steamcmdPath, "linux32"),
-            path.join(steamcmdPath, "linux64"),
-            steamcmdPath,
-            "/usr/lib64",
-            process.env.LD_LIBRARY_PATH || "",
-          ]
-            .filter(Boolean)
-            .join(":");
-          spawnOpts.env = { ...process.env, LD_LIBRARY_PATH: ldPaths };
+          spawnOpts.env = buildLinuxSteamCmdEnv(steamcmdPath);
           log.debug(
-            `SteamCMD spawn: exe=${steamcmdExe}, LD_LIBRARY_PATH=${ldPaths}`,
+            `SteamCMD spawn: exe=${steamcmdExe}, LD_LIBRARY_PATH=${spawnOpts.env.LD_LIBRARY_PATH}`,
           );
         }
 
@@ -452,11 +465,15 @@ export class UpdateChecker {
 
     this.isChecking = true;
     this.checkStartTime = Date.now();
+    const epoch = this.activeServerEpoch;
 
     try {
       // Get paths from settings
       const steamcmdPath = await getSetting("steamcmdPath");
-      const serverPath = await getSetting("serverPath");
+      // The active server's own folder, the one runAutoUpdate() updates. The
+      // legacy setting is only for an install no profile was made for yet.
+      const activeServer = await getActiveServer();
+      const serverPath = activeServer?.installPath || (await getSetting("serverPath"));
 
       if (!steamcmdPath || !serverPath) {
         log.debug("UpdateChecker: steamcmdPath or serverPath not configured");
@@ -485,6 +502,8 @@ export class UpdateChecker {
         installed.branch,
         serverPath,
       );
+      // The result is for a server that is no longer the active one.
+      if (epoch !== this.activeServerEpoch) return null;
       if (!latest || !latest.buildId) {
         log.debug("UpdateChecker: Could not get latest build info from Steam");
         this.lastError = "Could not get the latest build info from Steam (steamcmd query failed)";
@@ -554,7 +573,7 @@ export class UpdateChecker {
         // a NEWER build shipped, indistinguishable from "auto-update is
         // silently broken" to an operator watching it happen once and never
         // again.
-        await this.scheduleAutoUpdate(updateInfo);
+        await this.scheduleAutoUpdate(updateInfo, activeServer);
       } else {
         log.debug(
           `Server is up to date (build ${installed.buildId}, ${installed.branch} branch)`,
@@ -578,10 +597,44 @@ export class UpdateChecker {
       return null;
     } finally {
       this.isChecking = false;
+      // The switch's own check was skipped while this one ran.
+      if (epoch !== this.activeServerEpoch && this.checkInterval) void this.checkForUpdates(true);
     }
   }
 
-  async scheduleAutoUpdate(updateInfo) {
+  // Called off without touching the server: open pages drop their "will
+  // restart in N minutes" notice.
+  _cancelAutoUpdate(serverId, reason, message) {
+    this.autoUpdateRunning = false;
+    this.autoUpdateTarget = null;
+    log.info(`Automatic update called off: ${message}`);
+    this.io.emit("server:autoUpdateCancelled", { serverId: serverId ?? null, reason });
+    return { success: false, message };
+  }
+
+  // Another running server on the same game folder, as { reason, message,
+  // params }, or null. A state that can't be read is its own reason.
+  async _sharedFolderRefusal(server) {
+    if (!this.gameFolderRefusal) return null;
+    const refusal = await this.gameFolderRefusal(server);
+    if (!refusal) return null;
+    const shared = refusal.body?.code === ErrorCode.INSTALL_FOLDER_SHARED_SERVER_RUNNING;
+    return {
+      reason: shared ? ErrorCode.INSTALL_FOLDER_SHARED_SERVER_RUNNING : "INITIAL_SCAN_FAILED",
+      message: refusal.body?.error || "Could not verify that the servers using this game folder are stopped",
+      params: shared ? refusal.body.params : null,
+    };
+  }
+
+  // `server`: the one `updateInfo` was read for.
+  async scheduleAutoUpdate(updateInfo, server = null) {
+    // A countdown left from the server that was active before: that update is
+    // not this server's.
+    if (this.autoUpdateTimer && this.autoUpdateTarget && server && String(server.id) !== String(this.autoUpdateTarget.serverId)) {
+      clearTimeout(this.autoUpdateTimer);
+      this.autoUpdateTimer = null;
+      this._cancelAutoUpdate(this.autoUpdateTarget.serverId, "server-changed", "another server was made active during the countdown");
+    }
     if (this.autoUpdateRunning || this.autoUpdateTimer || !this.rconService || !this.serverManager) return;
 
     const enabled = await getSetting("serverAutoUpdate");
@@ -608,6 +661,26 @@ export class UpdateChecker {
       log.warn("Auto-update skipped: the active server is remote or has no local install path");
       return;
     }
+    if (server && String(server.id) !== String(activeServer.id)) {
+      log.info("Auto-update skipped: another server was made active during the check");
+      return;
+    }
+    // Before players are warned about a restart that would then be refused.
+    const refusal = await this._sharedFolderRefusal(activeServer);
+    if (refusal?.reason === ErrorCode.INSTALL_FOLDER_SHARED_SERVER_RUNNING) {
+      log.warn(`Automatic update not scheduled: ${refusal.message}`);
+      await this._recordAutoUpdateResult({
+        status: "failed",
+        at: new Date().toISOString(),
+        reason: refusal.reason,
+        targetBuildId: updateInfo?.latest?.buildId ?? null,
+        params: refusal.params,
+        phase: "not-started",
+        serverUp: null,
+      });
+      this.io.emit("server:autoUpdateComplete", { success: false, error: sanitizeError(refusal.message) });
+      return;
+    }
 
     this.autoUpdateRunning = true;
     const message = warningMinutes > 0
@@ -622,9 +695,11 @@ export class UpdateChecker {
       log.warn(`Could not announce automatic update: ${error.message}`);
     }
     this.io.emit("server:autoUpdateScheduled", { warningMinutes, updateInfo });
+    const target = { serverId: activeServer.id, installPath: activeServer.installPath };
+    this.autoUpdateTarget = target;
     this.autoUpdateTimer = setTimeout(() => {
       this.autoUpdateTimer = null;
-      this.runAutoUpdate(updateInfo).catch((error) => log.error(`Automatic update failed: ${error.message}`));
+      this.runAutoUpdate(updateInfo, target).catch((error) => log.error(`Automatic update failed: ${error.message}`));
     }, warningMinutes * 60 * 1000);
   }
 
@@ -645,7 +720,9 @@ export class UpdateChecker {
     return Date.now() < retryAt ? retryAt : null;
   }
 
-  async runAutoUpdate(updateInfo) {
+  // `target`: the server the countdown was started for. The active server can
+  // have changed since, and `updateInfo` says nothing about the new one.
+  async runAutoUpdate(updateInfo, target = null) {
     // normalize-lifecycle-lock-server-identifier, 2026-09-08: fetched before
     // the lock (a pure DB read) rather than reading
     // this.serverManager?.serverName -- a display name, and possibly a
@@ -658,16 +735,20 @@ export class UpdateChecker {
     // let slip past a check-then-set guard the way performRestart's
     // restartInProgress could.
     const activeServer = await getActiveServer();
+    if (
+      target &&
+      (String(target.serverId) !== String(activeServer?.id) || target.installPath !== activeServer?.installPath)
+    ) {
+      return this._cancelAutoUpdate(target.serverId, "server-changed", "the active server or its install folder changed during the countdown");
+    }
     const lifecycleLock = acquireLifecycleLock("automatic-update", activeServer?.id ?? null);
     if (!lifecycleLock) {
-      this.autoUpdateRunning = false;
-      log.warn("Automatic update skipped because another lifecycle operation is in progress");
-      return { success: false, message: "Another server lifecycle operation is in progress" };
+      return this._cancelAutoUpdate(activeServer?.id, "busy", "Another server lifecycle operation is in progress");
     }
 
     let shouldRestart = false;
-    // Set right before the SteamCMD spawn below claims activeSteamOperations
-    // for this path; the outer finally() releases it defensively too (a
+    // Set when this run claims activeSteamOperations for this path, before the
+    // server is stopped; the outer finally() releases it defensively too (a
     // no-op if the inner try/finally around the spawn already did) so a
     // thrown error can never leave a permanent claim, per the same
     // requirement as every other guarded spawn site.
@@ -700,8 +781,7 @@ export class UpdateChecker {
     try {
       const enabled = await getSetting("serverAutoUpdate");
       if (enabled !== true && enabled !== "true") {
-        log.info("Automatic server update cancelled because the setting was disabled");
-        return;
+        return this._cancelAutoUpdate(activeServer?.id, "disabled", "automatic updates were turned off");
       }
       const steamcmdPath = await getSetting("steamcmdPath");
       // Refuse a container-managed server outright. Its image owns the game
@@ -719,6 +799,65 @@ export class UpdateChecker {
       if (untrustedFolderReason(steamcmdPath)) {
         fail("STEAMCMD_NOT_FOUND", "SteamCMD is not run from a Steam Workshop download folder or a network share", { path: sanitizeError(steamcmdPath) });
       }
+
+      // Everything that can refuse the update is asked before players are
+      // kicked and the server is stopped for it.
+      const steamcmdExe = process.platform === "win32"
+        ? path.join(steamcmdPath, "steamcmd.exe")
+        : fs.existsSync(path.join(steamcmdPath, "steamcmd.sh"))
+          ? path.join(steamcmdPath, "steamcmd.sh")
+          : path.join(steamcmdPath, "steamcmd");
+      if (!fs.existsSync(steamcmdExe)) fail("STEAMCMD_NOT_FOUND", `SteamCMD not found at ${steamcmdExe}`, { path: sanitizeError(steamcmdExe) });
+
+      // Updated by hand, or moved to another branch, during the countdown:
+      // the next check decides again from what is installed now.
+      const branchName = (branch) => (!branch || branch === "stable" ? "public" : branch);
+      const installedNow = await this.getInstalledBuildInfo(activeServer.installPath);
+      if (
+        installedNow?.buildId &&
+        updateInfo.installed.buildId &&
+        (String(installedNow.buildId) !== String(updateInfo.installed.buildId) ||
+          branchName(installedNow.branch) !== branchName(updateInfo.installed.branch))
+      ) {
+        return this._cancelAutoUpdate(activeServer.id, "install-changed", "the installed build or branch changed during the countdown");
+      }
+
+      const sharedRefusal = await this._sharedFolderRefusal(activeServer);
+      if (sharedRefusal) fail(sharedRefusal.reason, sharedRefusal.message, sharedRefusal.params);
+
+      // One SteamCMD at a time per install folder (activeSteamOperations.js,
+      // hunt-wave6, 2026-08-29), claimed now and held through the stop: asked
+      // only after it, a mod download or a version check had the players
+      // kicked for an update that then gave up. Those two are short, so they
+      // are waited out; an install or update refuses at once. The refusal is
+      // recorded and emitted like every other one here, never a silent skip.
+      // No await between the last check and the claim: a gap there is how two
+      // SteamCMD processes end up on one install path. Kept apart from
+      // normalizedInstallPath, which both finally blocks release, so a
+      // refusal can't clear the other operation's claim.
+      const candidateInstallPath = path.normalize(activeServer.installPath).toLowerCase();
+      for (
+        let attempt = 0;
+        attempt < 60 &&
+        hasActiveSteamOperation(candidateInstallPath) &&
+        !getStartBlockingSteamOperation(candidateInstallPath);
+        attempt++
+      ) {
+        await this.sleep(5000);
+      }
+      if (hasActiveSteamOperation(candidateInstallPath)) {
+        fail(
+          "STEAM_OPERATION_IN_PROGRESS",
+          "A Steam install or update is already in progress for this server's install directory, so this automatic update was abandoned rather than race it. Retry manually from Server > Update once the other Steam operation finishes.",
+          { path: sanitizeError(candidateInstallPath) },
+        );
+      }
+      getActiveSteamOperations().set(candidateInstallPath, {
+        type: "auto-update",
+        startTime: Date.now(),
+        lastOutputAt: Date.now(),
+      });
+      normalizedInstallPath = candidateInstallPath;
 
       // checkServerRunning() collapses a failed detection scan into `false`
       // -- indistinguishable from a confirmed-stopped server. This path is
@@ -799,12 +938,6 @@ export class UpdateChecker {
       }
 
       phase = "updating";
-      const steamcmdExe = process.platform === "win32"
-        ? path.join(steamcmdPath, "steamcmd.exe")
-        : fs.existsSync(path.join(steamcmdPath, "steamcmd.sh"))
-          ? path.join(steamcmdPath, "steamcmd.sh")
-          : path.join(steamcmdPath, "steamcmd");
-      if (!fs.existsSync(steamcmdExe)) fail("STEAMCMD_NOT_FOUND", `SteamCMD not found at ${steamcmdExe}`, { path: sanitizeError(steamcmdExe) });
       // The branch that's mounted, named even when it's public: with no
       // -beta, SteamCMD follows the branch the appmanifest last asked for
       // (UserConfig), which can differ from the mounted one, and an
@@ -813,55 +946,19 @@ export class UpdateChecker {
       const branch = ["-beta", !mountedBranch || mountedBranch === "stable" ? "public" : mountedBranch];
       const loginArgs = await getSteamLoginArgs();
 
-      // Guard against racing a manual POST /install or POST /steam-update
-      // (routes/server.js) writing into the SAME install directory -- this
-      // unattended job is the other remaining SteamCMD call site that ran
-      // without going through activeSteamOperations.js at all (hunt-wave6,
-      // 2026-08-29, the direct continuation of the startServer() guard in
-      // serverManager.js). No await between the check and the claim below,
-      // same discipline as routes/server.js's own check (see its comment
-      // on steamUpdateConcurrency.test.js) -- a gap there is exactly how
-      // two SteamCMD processes end up racing the same install path.
-      //
-      // This is the unattended case the card cares about most: a manual
-      // operation refusing is fine (a human sees the message and retries),
-      // but this one must not silently skip. It doesn't invent a new
-      // "deferred" mechanism -- it reuses this function's OWN existing
-      // fail()/_recordAutoUpdateResult() pattern, the exact same one every
-      // other pre-flight refusal in this function already uses (RCON not
-      // connected, world save failed, SteamCMD missing, ...), so this
-      // refusal is visible the same way theirs already are: persisted via
-      // getStatus().lastAutoUpdateResult for any page to read cold, and
-      // emitted live via server:autoUpdateComplete.
-      // A candidate, not yet assigned to the outer normalizedInstallPath --
-      // that variable is what BOTH finally blocks release, so it must only
-      // become non-null once we have actually claimed the path ourselves.
-      // Assigning it before the check (and before fail() can throw) would
-      // make a blocked refusal here clear the OTHER operation's claim out
-      // from under it in the outer finally below, exactly backwards from
-      // what "release in a finally-equivalent" is supposed to guarantee.
-      const candidateInstallPath = path.normalize(activeServer.installPath).toLowerCase();
-      if (hasActiveSteamOperation(candidateInstallPath)) {
-        fail(
-          "STEAM_OPERATION_IN_PROGRESS",
-          "A Steam install or update is already in progress for this server's install directory, so this automatic update was abandoned rather than race it. Retry manually from Server > Update once the other Steam operation finishes.",
-          { path: sanitizeError(candidateInstallPath) },
-        );
-      }
-      getActiveSteamOperations().set(candidateInstallPath, {
-        type: "auto-update",
-        startTime: Date.now(),
-        lastOutputAt: Date.now(),
-      });
-      normalizedInstallPath = candidateInstallPath;
-
       let code;
       let killedByWatchdog = false;
       // SteamCMD's own last "Error!" line (e.g. "state is 0x6 after update
       // job"), shown with a failed exit code (GH #302).
       let steamcmdErrorLine = null;
       try {
-        const child = spawn(steamcmdExe, ["+force_install_dir", activeServer.installPath, ...loginArgs, "+app_info_update", "1", "+app_update", "380870", ...branch, "validate", "+quit"], { cwd: steamcmdPath });
+        const spawnOpts = { cwd: steamcmdPath };
+        // Like the manual update. With a Steam account set, only the panel
+        // user's own HOME holds that account's cached login.
+        if (process.platform !== "win32" && loginArgs[1] === "anonymous") {
+          spawnOpts.env = buildLinuxSteamCmdEnv(steamcmdPath);
+        }
+        const child = spawn(steamcmdExe, ["+force_install_dir", activeServer.installPath, ...loginArgs, "+app_info_update", "1", "+app_update", "380870", ...branch, "validate", "+quit"], spawnOpts);
         // Listeners attached synchronously, in the same tick as spawn --
         // 'error'/'close' can fire on any subsequent macrotask, so an
         // await between spawn() and .once() here (e.g. persisting the pid
@@ -896,6 +993,7 @@ export class UpdateChecker {
         child.stderr.on("data", bumpLastOutput);
         const operation = getActiveSteamOperations().get(candidateInstallPath);
         if (operation) {
+          operation.startTime = operation.lastOutputAt = Date.now();
           operation.watchdog = setInterval(() => {
             const activeOperation = getActiveSteamOperations().get(candidateInstallPath);
             if (!activeOperation || !isSteamOperationIdle(activeOperation)) return;
@@ -998,6 +1096,7 @@ export class UpdateChecker {
       throw error;
     } finally {
       this.autoUpdateRunning = false;
+      this.autoUpdateTarget = null;
       // Defensive, idempotent second release (the inner try/finally around
       // the SteamCMD spawn above already releases this in the normal
       // case) -- clearActiveSteamOperation() is a safe no-op if it's
@@ -1060,14 +1159,20 @@ export class UpdateChecker {
     await setSetting("lastAutoUpdateResult", this.lastAutoUpdateResult);
   }
 
-  // The finally block's own restart attempt resolves AFTER the failure
+  // The finally block's own restart attempt resolves AFTER the
   // result above was already recorded (its outcome isn't known until now),
   // so it patches serverUp in place rather than re-deriving the whole
   // record.
   async _patchAutoUpdateResultServerUp(serverUp) {
-    if (!this.lastAutoUpdateResult || this.lastAutoUpdateResult.status !== "failed") return;
+    if (!this.lastAutoUpdateResult) return;
     this.lastAutoUpdateResult = { ...this.lastAutoUpdateResult, serverUp };
     await setSetting("lastAutoUpdateResult", this.lastAutoUpdateResult);
+    // Again, so an open page reads the result with the server's real state: an
+    // update that installed but left the server down is no plain success.
+    this.io.emit("server:autoUpdateComplete", {
+      success: this.lastAutoUpdateResult.status === "success",
+      serverUp,
+    });
   }
 
   // Shared, server-side acknowledgement (see the dismiss route's own

@@ -447,7 +447,7 @@ async function getChromiumMasterKey(localStatePath) {
   return key;
 }
 
-function decryptChromiumValue(encrypted, key) {
+export function decryptChromiumValue(encrypted, key, hostKey) {
   if (!encrypted || encrypted.length === 0) return { ok: false, reason: 'empty' };
   const prefix = encrypted.slice(0, 3).toString('ascii');
   if (prefix === 'v20') {
@@ -463,7 +463,14 @@ function decryptChromiumValue(encrypted, key) {
     const tag = encrypted.slice(tagStart);
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, nonce);
     decipher.setAuthTag(tag);
-    const plain = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    let plain = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    // Newer Chromium versions put SHA-256(host_key) in front of the value.
+    const hostHash = crypto.createHash('sha256').update(String(hostKey ?? '')).digest();
+    if (plain.subarray(0, hostHash.length).equals(hostHash)) plain = plain.subarray(hostHash.length);
+    // Any other leading bytes would be saved, and fail, as part of the cookie.
+    if (plain.some((byte) => byte < 0x20 || byte > 0x7e)) {
+      return { ok: false, reason: 'the decrypted value is not readable text' };
+    }
     return { ok: true, value: plain.toString('utf-8') };
   } catch (err) {
     return { ok: false, reason: err.message };
@@ -538,7 +545,7 @@ export async function extractSteamCookies(browserId) {
     const enc = row.encrypted_value;
     if (!enc || enc.length === 0) continue;
     const buf = Buffer.isBuffer(enc) ? enc : Buffer.from(enc);
-    const dec = decryptChromiumValue(buf, key);
+    const dec = decryptChromiumValue(buf, key, row.host_key);
     if (dec.ok) {
       decoded.push({ ...normalized, value: dec.value });
     } else {

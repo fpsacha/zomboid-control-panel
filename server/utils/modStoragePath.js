@@ -31,13 +31,18 @@ export function modStorageBridgePath(bridgePath) {
   return swap(bridgePath, LEGACY, MOD_STORAGE);
 }
 
+/** The other of the two places this server's bridge can be, or null. */
+export function bridgeTwin(bridgePath) {
+  return modStorageBridgePath(bridgePath) || swap(bridgePath, MOD_STORAGE, LEGACY);
+}
+
 /**
  * When this server's bridge last wrote its status file, in this folder or its
  * twin; -1 when neither has one. A leftover folder from an old setup keeps
  * its status file, so the newest one, not the first found, is in use.
  */
 export function bridgeStatusTime(bridgePath) {
-  const other = modStorageBridgePath(bridgePath) || swap(bridgePath, MOD_STORAGE, LEGACY);
+  const other = bridgeTwin(bridgePath);
   return Math.max(statusTime(bridgePath), other ? statusTime(other) : -1);
 }
 
@@ -62,7 +67,7 @@ export function remoteBridgeTwin(remotePath) {
  * when neither has one, or it is not a bridge folder of either shape.
  */
 export function liveBridgePath(bridgePath) {
-  const other = modStorageBridgePath(bridgePath) || swap(bridgePath, MOD_STORAGE, LEGACY);
+  const other = bridgeTwin(bridgePath);
   if (!other) return bridgePath;
   return statusTime(other) > statusTime(bridgePath) ? other : bridgePath;
 }

@@ -314,10 +314,11 @@ const LIMITER_ONLY_RE = /^\s*,\s*\w+Limiter\s*\)\s*;/;
 // A route whose path is a constant, not a literal, is invisible to the
 // regex above. The known ones are FILES_TEXT_SAVE_ROUTE's two hooks (they
 // mark and parse the Server Files text save, then pass it on to the files
-// router, which is blanket-gated): a new one fails the test below until it
-// is looked at and listed.
+// router, which is blanket-gated) and CHUNK_DELETE_ROUTE's two, the same for
+// a chunk deletion (routes/chunks.js gates it): a new one fails the test below
+// until it is looked at and listed.
 const APP_ROUTE_CONST_PATH_RE = /(?<![\w.$])app\.(get|post|put|patch|delete)\(\s*([A-Za-z_$][\w$]*)\s*,/g;
-const KNOWN_CONST_PATH_APP_ROUTES = new Set(["FILES_TEXT_SAVE_ROUTE"]);
+const KNOWN_CONST_PATH_APP_ROUTES = new Set(["FILES_TEXT_SAVE_ROUTE", "CHUNK_DELETE_ROUTE"]);
 
 function extractAppRoutes(source) {
   const routes = [];

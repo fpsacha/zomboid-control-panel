@@ -164,6 +164,80 @@ describe('uploadQueueStateNode', () => {
   });
 });
 
+// The mod can't delete files, so commands piled up on the host and every sync
+// asked about each one again.
+describe('commands the mod already took', () => {
+  const command = (seq) => `cmd-${String(seq).padStart(10, '0')}.json`;
+  const inbox = `${valid.bridgePath}/inbox`;
+
+  function makeTransport({ taken, local = [], remote = [] }) {
+    const transport = new PanelBridgeSftpTransport();
+    transport.running = true;
+    transport.config = validateSftpBridgeConfig(valid);
+    transport.cachePath = makeTempCache();
+    transport.ensureRemoteDirectories = vi.fn(async () => {});
+    if (taken !== undefined) {
+      fs.writeFileSync(path.join(transport.cachePath, 'queue-state-lua.json.txt'), JSON.stringify({ lastCommandSeq: taken }));
+    }
+    for (const seq of local) fs.writeFileSync(path.join(transport.cachePath, 'inbox', command(seq)), '{}');
+    transport.client = {
+      exists: vi.fn(async () => false),
+      fastPut: vi.fn(async () => {}),
+      rename: vi.fn(async () => {}),
+      list: vi.fn(async () => remote.map((seq) => ({ type: '-', name: command(seq) }))),
+      delete: vi.fn(async () => {}),
+    };
+    return transport;
+  }
+
+  it('are not looked up or uploaded again', async () => {
+    const transport = makeTransport({ taken: 5, local: [4, 5, 6] });
+    await transport.uploadInbox();
+    expect(transport.client.exists.mock.calls).toEqual([[`${inbox}/${command(6)}`]]);
+    expect(transport.client.rename.mock.calls[0][1]).toBe(`${inbox}/${command(6)}`);
+  });
+
+  it('are all uploaded while the mod has confirmed nothing', async () => {
+    const transport = makeTransport({ local: [1, 2] });
+    await transport.uploadInbox();
+    expect(transport.client.rename).toHaveBeenCalledTimes(2);
+  });
+
+  it('are deleted from the host, but for the last 200 and anything not confirmed', async () => {
+    const transport = makeTransport({ taken: 202, remote: [1, 2, 3, 202, 203] });
+    await transport.pruneRemoteInbox();
+    expect(transport.client.delete.mock.calls).toEqual([[`${inbox}/${command(1)}`], [`${inbox}/${command(2)}`]]);
+    // Listed at most once a minute.
+    await transport.pruneRemoteInbox();
+    expect(transport.client.list).toHaveBeenCalledTimes(1);
+  });
+
+  it('are deleted a few per sync', async () => {
+    const transport = makeTransport({ taken: 1000, remote: Array.from({ length: 25 }, (_, i) => i + 1) });
+    await transport.pruneRemoteInbox();
+    expect(transport.client.delete).toHaveBeenCalledTimes(10);
+    await transport.pruneRemoteInbox();
+    await transport.pruneRemoteInbox();
+    expect(transport.client.delete).toHaveBeenCalledTimes(25);
+  });
+
+  it('a refused delete does not fail the sync', async () => {
+    const transport = makeTransport({ taken: 1000, remote: [1, 2] });
+    transport.client.delete = vi.fn(async () => { throw new Error('Permission denied'); });
+    await expect(transport.pruneRemoteInbox()).resolves.toBeUndefined();
+  });
+
+  it('are only deleted when the mod\'s state file was on the host in this very sync', async () => {
+    const transport = makeTransport({ taken: 1000, remote: [1] });
+    transport.syncOutbox = vi.fn(async () => {});
+    await transport.syncNow(); // exists() finds nothing: the cached copy is old
+    expect(transport.client.list).not.toHaveBeenCalled();
+    transport.syncModFile = vi.fn(async (name) => `${name}.txt`);
+    await transport.syncNow();
+    expect(transport.client.delete).toHaveBeenCalledWith(`${inbox}/${command(1)}`);
+  });
+});
+
 describe('syncNow: queue-state upload ordering', () => {
   it('does not attempt to upload the queue-state file when nothing has been persisted locally yet', async () => {
     const put = vi.fn(async () => {});

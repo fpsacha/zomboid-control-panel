@@ -63,13 +63,23 @@ export function writeUiSecretFile(name, value) {
     }
     return;
   }
-  fs.writeFileSync(filePath, value, { encoding: "utf8", mode: 0o600 });
+  // Every database write comes through here (rconPassword, the SFTP password),
+  // and restricting the file runs icacls, which blocks the whole panel for up
+  // to seconds: only when the value changed. A file an older version left is
+  // restricted at startup (restrictExistingSecretFiles()).
+  let unchanged = false;
+  try {
+    unchanged = fs.readFileSync(filePath, "utf8") === value;
+  } catch {
+    /* doesn't exist yet or unreadable: write it */
+  }
+  if (!unchanged) fs.writeFileSync(filePath, value, { encoding: "utf8", mode: 0o600 });
   try {
     fs.chmodSync(filePath, 0o600);
   } catch {
     /* best-effort: Windows / network shares */
   }
-  restrictSecretFileSync(filePath); // the Windows equivalent (utils/secretFileAcl.js)
+  if (!unchanged) restrictSecretFileSync(filePath); // the Windows equivalent (utils/secretFileAcl.js)
 }
 
 /**

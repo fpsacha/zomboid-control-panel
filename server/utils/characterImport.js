@@ -127,6 +127,12 @@ export function characterImportArgs({ username, data, options }) {
           const value = importNumber(entry[field]);
           if (value !== undefined) item[field] = value;
         }
+        // An export (only those carry both flags) lists one object per entry;
+        // bridges up to 1.7.81 wrote the script's stack size as its count, so
+        // 20 nails came back as 100. The flags stop here, so undo it here.
+        if (item.count !== undefined && typeof entry.isFavorite === "boolean" && typeof entry.isEquipped === "boolean") {
+          item.count = 1;
+        }
         if (Array.isArray(entry.contents) && depth < IMPORT_CONTENTS_MAX_DEPTH) {
           item.contents = copyItems(entry.contents, depth + 1);
         }

@@ -1102,10 +1102,9 @@ export class ModChecker extends EventEmitter {
       clearTimeout(this.initialCheckTimeout);
       this.initialCheckTimeout = null;
     }
-    if (this.playerCheckInterval) {
-      clearInterval(this.playerCheckInterval);
-      this.playerCheckInterval = null;
-    }
+    // Without its waiting loop a restart waiting for players would stay
+    // pending for good, and block every later one.
+    this._dropWaitingRestart();
   }
 
   async setUpdateCallback(callback) {
@@ -1114,6 +1113,14 @@ export class ModChecker extends EventEmitter {
     log.info(
       `Mod auto-restart ${this.autoRestartEnabled ? "enabled" : "disabled"}`,
     );
+    if (!this.autoRestartEnabled) {
+      const dropped = this._dropWaitingRestart();
+      // RCON follows the active server: say it only to the players who were
+      // told a restart was coming.
+      if (dropped && !(await this._activeServerChangedSince(dropped))) {
+        await this._tellPlayersRestartCancelled(dropped);
+      }
+    }
     // Persist to database
     await setSetting("modAutoRestartEnabled", this.autoRestartEnabled);
   }
@@ -1164,6 +1171,7 @@ export class ModChecker extends EventEmitter {
     // Set flag immediately to prevent concurrent calls from slipping through
     const token = this._armPendingRestart();
     const context = this._pendingRestartContext;
+    context.updatedMods = updatedMods;
 
     this.lastUpdateDetected = new Date();
 
@@ -1307,6 +1315,9 @@ export class ModChecker extends EventEmitter {
       runAtDetection: null,
       announced: false,
       cancelledByServerStart: false,
+      updatedMods: [],
+      // Set once triggerModRestart() goes ahead: it no longer waits.
+      restarting: false,
     };
     return this._pendingRestartToken;
   }
@@ -1450,6 +1461,40 @@ export class ModChecker extends EventEmitter {
     }
   }
 
+  // Ends a mod-update restart that still waits for players to leave, never
+  // one already under way (its countdown and relaunch belong to the
+  // scheduler, and so does any restart an admin asked for by hand). Its
+  // updates stay eligible for the next check. Returns the dropped restart's
+  // context, or null when none was waiting.
+  _dropWaitingRestart() {
+    this._stopPlayerMonitoring();
+    const context = this._pendingRestartContext;
+    if (!this.pendingRestart || !context || context.restarting || this._modRestartInFlight) return null;
+    this._clearPendingRestart();
+    for (const m of context.updatedMods) this.processedUpdates.delete(m.workshopId);
+    log.info("Mod-update restart that was waiting for players cancelled");
+    if (this.io) this.io.emit("mods:restart_cancelled", {});
+    return context;
+  }
+
+  // Players who were told a restart is coming hear that it is not.
+  async _tellPlayersRestartCancelled(context) {
+    const rconService = this.scheduler?.rconService;
+    if (!context.announced || !rconService?.connected) return;
+    try {
+      const sent = await rconService.serverMessage(
+        getRestartWarningNotice(this.scheduler?.restartWarning, "cancelled"),
+      );
+      if (!sent?.success) {
+        log.debug(
+          `Restart-cancelled broadcast failed: ${sent?.error || "unknown error"}`,
+        );
+      }
+    } catch (error) {
+      log.debug(`Restart-cancelled broadcast failed: ${error.message}`);
+    }
+  }
+
   async _cancelPendingRestartAfterServerStart(context) {
     context.cancelledByServerStart = true;
     this._stopPlayerMonitoring();
@@ -1465,21 +1510,7 @@ export class ModChecker extends EventEmitter {
     // The waiting announcement went to players; a server they're on again
     // hears that no restart is coming. A launch the panel just made has no
     // RCON yet (nobody to tell), so this is for a start noticed later.
-    const rconService = this.scheduler?.rconService;
-    if (context.announced && rconService?.connected) {
-      try {
-        const sent = await rconService.serverMessage(
-          getRestartWarningNotice(this.scheduler?.restartWarning, "cancelled"),
-        );
-        if (!sent?.success) {
-          log.debug(
-            `Restart-cancelled broadcast failed: ${sent?.error || "unknown error"}`,
-          );
-        }
-      } catch (error) {
-        log.debug(`Restart-cancelled broadcast failed: ${error.message}`);
-      }
-    }
+    await this._tellPlayersRestartCancelled(context);
 
     if (this.io) {
       this.io.emit("mods:restart_cancelled", { reason: "server_restarted" });
@@ -1512,6 +1543,7 @@ export class ModChecker extends EventEmitter {
     }
     this._stopPlayerMonitoring();
     const context = this._pendingRestartContext;
+    context.updatedMods = updatedMods;
     this._snapshotServerRun(context);
 
     // performance.now(), not Date.now(): this is purely an in-process
@@ -1658,6 +1690,7 @@ export class ModChecker extends EventEmitter {
       return { success: false, skipped: true, reason: "server_switched" };
     }
     if (cancelledMeanwhile()) return this._cancelledMeanwhileResult(context);
+    if (context) context.restarting = true;
 
     // RCON readiness gate — verify RCON is connected before attempting restart
     const rconService = this.scheduler?.rconService;
@@ -1781,7 +1814,9 @@ export class ModChecker extends EventEmitter {
             );
           }
         } catch (bridgeErr) {
-          log.warn(
+          // Expected on a dedicated server (utils/bridgeChat.js): only a
+          // problem when RCON did not get the warning out either.
+          log[rconBroadcastOk ? "debug" : "warn"](
             `PanelBridge sendToServerChat failed: ${bridgeErr?.message || bridgeErr}`,
           );
         }

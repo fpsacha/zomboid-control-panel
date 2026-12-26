@@ -22,6 +22,7 @@ import { posix } from "path";
 import { Readable } from "stream";
 import { ErrorCode } from "../utils/errorCodes.js";
 import { createLogger } from "../utils/logger.js";
+import { truncateUtf8 } from "../utils/truncateUtf8.js";
 import {
   FM_LIMITS,
   FmError,
@@ -232,20 +233,6 @@ function statEtag(size, mtimeMs) {
 
 function sha256Hex(buffer) {
   return crypto.createHash("sha256").update(buffer).digest("hex");
-}
-
-// Cut a UTF-8 string to at most maxBytes without splitting a character.
-function truncateUtf8(text, maxBytes) {
-  if (Buffer.byteLength(text) <= maxBytes) return text;
-  let out = "";
-  let bytes = 0;
-  for (const ch of text) {
-    const size = Buffer.byteLength(ch);
-    if (bytes + size > maxBytes) break;
-    out += ch;
-    bytes += size;
-  }
-  return out;
 }
 
 function tempName(name, suffix) {

@@ -13,7 +13,8 @@ const setSetting = vi.fn();
 vi.mock("../database/init.js", () => ({
   getAllSettings,
   setSetting,
-  getSetting: vi.fn(async () => null),
+  getSetting: vi.fn(async (key) => (await getAllSettings())[key]),
+  getActiveServer: vi.fn(async () => ({ id: 7 })),
   getRoleByName: mockGetRoleByName,
 }));
 
@@ -84,6 +85,15 @@ describe("app-settings keeps the saved SFTP password with the saved target", () 
     expect(refused(res)).toBe(false);
     expect(setSetting).toHaveBeenCalledWith("panelBridgeSftpHost", "new-host.example");
     expect(setSetting).toHaveBeenCalledWith("panelBridgeSftpPassword", "typed");
+  });
+
+  // utils/bridgeOwner.js: the bridge is used for no other server.
+  it("saves which server a changed SFTP target is for, and leaves that alone otherwise", async () => {
+    await put({ ...STORED, panelBridgeSftpHost: "new-host.example", panelBridgeSftpPassword: "typed" });
+    expect(setSetting).toHaveBeenCalledWith("panelBridgeSftpServerId", 7);
+    setSetting.mockReset();
+    await put({ ...STORED, panelBridgeSftpPassword: MASK, darkMode: true });
+    expect(setSetting).not.toHaveBeenCalledWith("panelBridgeSftpServerId", expect.anything());
   });
 
   it("accepts a new host when the password is cleared, and clearing the host", async () => {

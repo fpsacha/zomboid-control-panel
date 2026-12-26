@@ -45,6 +45,7 @@ import path from "path";
 import { getDataPaths } from "./paths.js";
 import { readUiSecretFile, writeUiSecretFile } from "./uiSecretFile.js";
 import { restrictSecretFileSync } from "./secretFileAcl.js";
+import { javaTrimEnd } from "./iniGameView.js";
 
 function secretsDir() {
   return path.join(getDataPaths().dataDir, "server-secrets");
@@ -71,7 +72,9 @@ function readServerSecret(serverId, log) {
   const filePath = serverSecretPath(serverId);
   if (!fs.existsSync(filePath)) return null;
   try {
-    const value = fs.readFileSync(filePath, "utf8").trim();
+    // Only the end is trimmed, as the game does with its .ini line: a leading
+    // space is part of the password (utils/rconPassword.js).
+    const value = javaTrimEnd(fs.readFileSync(filePath, "utf8"));
     return value || null;
   } catch (err) {
     log?.warn?.(

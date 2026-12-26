@@ -87,15 +87,18 @@ import {
 } from "../utils/modGroups.js";
 import { computeGroupSuggestions, isSuggestionKey } from "../utils/modGroupSuggestions.js";
 import { cleanRuleModId } from "../utils/modOrderRules.js";
+import { VANILLA_MAP_FOLDERS } from "../utils/modHealth.js";
 import { MOD_NOTE_LIMITS, cleanModNoteText, isNoteWorkshopId } from "../utils/modNotes.js";
 import {
   getWorkshopPaths,
   getModDetailsFromWorkshop,
   findMapFoldersFromWorkshop,
+  findOtherMapFolders,
   findAllModIdsFromWorkshop,
   findModIdFromWorkshop,
   findModForFolder,
   isModIdVerifiedOnDisk,
+  isWritableMapFolderName,
   sanitizeModIdListWithDiskBypass,
   shippedByListedItems,
 } from "../services/workshopModInfo.js";
@@ -240,6 +243,19 @@ export async function writeIniWithBackup(iniPath, content) {
     /* first write */
   }
   return writeIniWithBackupRaw(iniPath, await protectBridgeIniEntries(iniPath, before, content));
+}
+
+// Workshop items a route just put (back) into WorkshopItems= leave the ignore
+// list: an ignored item is neither listed as installed nor checked for updates,
+// so a mod a preset or a health fix brought back stayed invisible. Best effort:
+// the ini is already written, so a failure here must not fail the request.
+export async function unignoreAddedWorkshopItems(workshopIds) {
+  if (workshopIds.length === 0) return;
+  try {
+    await removeIgnoredMods(workshopIds);
+  } catch (error) {
+    log.warn(`Could not take ${workshopIds.length} added mod(s) off the ignore list: ${error.message}`);
+  }
 }
 
 // Security: INI sanitization imported from shared util
@@ -762,8 +778,6 @@ router.delete("/ignored", async (req, res) => {
 // Ignored mod-conflict pairs (false positives on the variant detector)
 // ============================================
 
-const MOD_ID_RE = /^[A-Za-z0-9_.\-+ ()]{1,128}$/;
-
 router.get("/ignored-pairs", async (req, res) => {
   try {
     const pairs = await getIgnoredModPairs();
@@ -776,13 +790,10 @@ router.get("/ignored-pairs", async (req, res) => {
 
 router.post("/ignored-pairs", async (req, res) => {
   try {
-    const { modIdA, modIdB, reason } = req.body || {};
-    if (
-      typeof modIdA !== "string" ||
-      typeof modIdB !== "string" ||
-      !MOD_ID_RE.test(modIdA) ||
-      !MOD_ID_RE.test(modIdB)
-    ) {
+    const { reason } = req.body || {};
+    const modIdA = cleanRuleModId(req.body?.modIdA);
+    const modIdB = cleanRuleModId(req.body?.modIdB);
+    if (!modIdA || !modIdB) {
       return res.status(400).json({
         error: "modIdA and modIdB are required and must be valid mod IDs",
         code: ErrorCode.MODS_IGNORED_PAIR_INVALID_IDS,
@@ -810,13 +821,9 @@ router.post("/ignored-pairs", async (req, res) => {
 
 router.delete("/ignored-pairs", async (req, res) => {
   try {
-    const { modIdA, modIdB } = req.body || {};
-    if (
-      typeof modIdA !== "string" ||
-      typeof modIdB !== "string" ||
-      !MOD_ID_RE.test(modIdA) ||
-      !MOD_ID_RE.test(modIdB)
-    ) {
+    const modIdA = cleanRuleModId(req.body?.modIdA);
+    const modIdB = cleanRuleModId(req.body?.modIdB);
+    if (!modIdA || !modIdB) {
       return res.status(400).json({
         error: "modIdA and modIdB are required",
         code: ErrorCode.MODS_IGNORED_PAIR_IDS_REQUIRED,
@@ -2902,6 +2909,7 @@ router.post("/add-to-ini", async (req, res) => {
         backupWarning,
       };
     });
+    await unignoreAddedWorkshopItems([String(workshopId)]);
 
     if (result.alreadyExists) {
       return res.json({
@@ -2970,18 +2978,25 @@ export function extractWorkshopModId(description, title) {
     /IDs\s*[:=]\s*([^\n\r\[\]<>]+)/i,
   ];
 
+  // A Workshop link ("...filedetails/?id=2313387159") reads as "id=" too, but
+  // its number is a Workshop id, never written to Mods=: look at the next one.
+  const isWorkshopNumber = (value) => looksLikeWorkshopId(value.split(/[^A-Za-z0-9_-]/)[0]);
   const text = String(description || "");
   for (const pattern of patterns) {
-    const match = typeof pattern === "function" ? pattern(text) : text.match(pattern);
-    if (!match) continue;
-    const candidate = match[1].trim();
-    if (/^[A-Za-z0-9_-]+$/.test(candidate) && candidate.length > 0) {
-      return candidate;
+    const matches =
+      typeof pattern === "function"
+        ? [pattern(text)].filter(Boolean)
+        : text.matchAll(new RegExp(pattern.source, "gi"));
+    for (const match of matches) {
+      const candidate = match[1].trim();
+      if (isWorkshopNumber(candidate)) continue;
+      if (/^[A-Za-z0-9_-]+$/.test(candidate)) return candidate;
+      break;
     }
   }
 
   const potentialId = String(title || "").trim();
-  return /^[A-Za-z0-9_-]{4,29}$/.test(potentialId) ? potentialId : null;
+  return /^[A-Za-z0-9_-]{4,29}$/.test(potentialId) && !isWorkshopNumber(potentialId) ? potentialId : null;
 }
 
 // Helper function to fetch mod ID from Steam Workshop page description
@@ -3690,7 +3705,7 @@ router.post("/batch-remove", async (req, res) => {
 // Repair Map= entries - validates each entry has actual map data on disk and removes invalid ones
 router.post("/repair-map-entries", async (req, res) => {
   try {
-    const { serverConfigPath, serverName, serverPath, configRefusal } = await getActiveServerPaths();
+    const { serverConfigPath, serverName, serverPath, configRefusal, zomboidDataPath } = await getActiveServerPaths();
 
     if (!serverConfigPath || !serverPath || !serverName) {
       return res.status(400).json(
@@ -3744,11 +3759,19 @@ router.post("/repair-map-entries", async (req, res) => {
       }
       validMapFolders.add("Muldraugh, KY");
 
+      // The game's own maps and those of local or staged mods are good
+      // entries too. When something could not be looked at (a listed item
+      // that is not downloaded yet, an unreadable mods folder) nothing is
+      // removed: the unknown entry may be its map.
+      const known = findOtherMapFolders({ listedWorkshopIds: workshopIds, serverPath, zomboidDataPath });
+      for (const folder of [...validMapFolders, ...VANILLA_MAP_FOLDERS]) known.folders.add(folder.toLowerCase());
+
       const validEntries = [];
       const removedEntries = [];
       for (const entry of currentMaps) {
         if (
-          validMapFolders.has(entry) ||
+          !known.complete ||
+          known.folders.has(entry.toLowerCase()) ||
           entry.includes("Muldraugh") ||
           entry.includes("West Point") ||
           entry.includes("Riverside") ||
@@ -3765,7 +3788,7 @@ router.post("/repair-map-entries", async (req, res) => {
       const addedEntries = [];
       for (const folder of validMapFolders) {
         if (folder === "Muldraugh, KY") continue;
-        if (!validEntries.includes(folder)) {
+        if (!validEntries.some((e) => e.toLowerCase() === folder.toLowerCase())) {
           const mulIdx = validEntries.findIndex((e) => e.includes("Muldraugh"));
           if (mulIdx >= 0) {
             validEntries.splice(mulIdx, 0, folder);
@@ -3787,6 +3810,8 @@ router.post("/repair-map-entries", async (req, res) => {
         // ini-write site.
         if (mapMatch) {
           content = content.replace(/^[ \t]*Map[ \t]*=.*/m, () => `Map=${newMapLine}`);
+        } else {
+          content = content.trimEnd() + `\nMap=${newMapLine}\n`;
         }
         backupWarning = backupWarningFor(
           await writeIniWithBackup(iniPath, content),
@@ -3945,9 +3970,9 @@ router.post("/add-missing-dep", async (req, res) => {
         code: ErrorCode.MODS_ADD_MISSING_DEP_WORKSHOP_ID_REQUIRED,
       });
     }
-    // Sanitize modId — only allow safe characters
-    const modIdStr = modId ? String(modId) : null;
-    if (modIdStr && !/^[\w.\-]{1,200}$/.test(modIdStr)) {
+    // Anything Mods= can hold as one entry (mod ids have spaces, brackets, ...)
+    const modIdStr = modId ? cleanRuleModId(String(modId)) : null;
+    if (modId && !modIdStr) {
       return res.status(400).json({
         error: "Invalid mod ID format",
         code: ErrorCode.MODS_INVALID_MOD_ID_FORMAT,
@@ -4085,6 +4110,7 @@ router.post("/add-missing-dep", async (req, res) => {
       );
       return { wsAdded, modIdAdded, backupWarning };
     });
+    await unignoreAddedWorkshopItems([wsIdStr]);
 
     log.info(
       `Added missing dep: workshop ${wsIdStr}, modId ${resolvedModId || "(unknown)"}`,
@@ -4275,6 +4301,7 @@ router.post("/add-all-resolved-deps", async (req, res) => {
       );
       return { wsAdded, modIdsAdded, allMapFolders, backupWarning, itemResults };
     });
+    await unignoreAddedWorkshopItems(resolvedDeps.map((dep) => dep.wsId));
 
     const unresolvedCount = lockResult.itemResults.filter((r) => r.modId === null).length;
     log.info(
@@ -5357,6 +5384,7 @@ router.post("/presets/:id/apply", async (req, res) => {
     const presetModIds = writablePresetIds(preset.mods, cleanRuleModId);
 
     let backupWarning = null;
+    let addedItems = [];
     await withIniLock(iniPath, async () => {
       let content = readTextFile(iniPath);
 
@@ -5368,7 +5396,7 @@ router.post("/presets/:id/apply", async (req, res) => {
       const itemsAfter = presetWorkshopIds;
       const isItemId = (id) => /^\d{1,15}$/.test(id);
       const removedItems = itemsBefore.filter((id) => isItemId(id) && !itemsAfter.includes(id));
-      const addedItems = itemsAfter.filter((id) => isItemId(id) && !itemsBefore.includes(id));
+      addedItems = itemsAfter.filter((id) => isItemId(id) && !itemsBefore.includes(id));
       const mapMatch = content.match(/^[ \t]*Map[ \t]*=[ \t]*(.*)$/m);
       const mapsBefore = mapMatch ? splitIniList(mapMatch[1]) : null;
       if (serverPath && mapsBefore) {
@@ -5420,6 +5448,8 @@ router.post("/presets/:id/apply", async (req, res) => {
         await writeIniWithBackup(iniPath, content),
       );
     });
+
+    await unignoreAddedWorkshopItems(addedItems);
 
     log.info(
       `Applied mod preset "${preset.name}": ${presetWorkshopIds.length} workshop items, ${presetModIds.length} mod IDs`,
@@ -5944,6 +5974,7 @@ router.post("/groups/:id/enable", async (req, res) => {
       }
       backupWarning = backupWarningFor(await writeIniWithBackup(iniPath, content));
     });
+    await unignoreAddedWorkshopItems(result.workshopItemsAdded);
 
     if (result.enabled.length > 0) {
       log.info(
@@ -6261,6 +6292,37 @@ function releaseWorkshopDownloadDir(dir) {
   }
 }
 
+// Labels that end a mod id written before them on the same line.
+const NEXT_ID_LABEL = "(?:mod|workshop)\\s*id\\s*[:=]|map\\s*folder\\s*[:=]";
+const MOD_ID_LINE_RE = new RegExp(`mod\\s*id\\s*[:=]\\s*([^\\r\\n<]{1,300}?)(?=[\\r\\n<]|$|${NEXT_ID_LABEL})`, "gi");
+const ID_LINE_RE = /^[ \t]*id[ \t]*=[ \t]*([^\r\n<]{1,300})$/gim;
+const INLINE_ID_RE = /\bid\s*=\s*([A-Za-z0-9_-]+)(?![^\s<.,;)&"'])/gi;
+const STARTS_WITH_LABEL_RE = new RegExp(`^(?:${NEXT_ID_LABEL})`, "i");
+
+// The mod ids a Workshop description names, to offer in the add dialog. An id
+// may hold spaces and brackets ("Authentic Z - Current", "Arsenal(26)GunFighter
+// [MAIN MOD 2.0]"), so it runs to the end of its line: cut at the first such
+// character, the dialog offered an id no mod has.
+export function modIdsFromDescription(description) {
+  const text = String(description || "")
+    .replace(/\[\/?(?:b|i|u|s|strike|color|url)(?:=[^\]\r\n]*)?\]/gi, "")
+    .replace(/\[\/?(?:h[1-6]|hr|list|olist|\*|code|quote|table|tr|td|th|spoiler|noparse|img|previewyoutube)(?:=[^\]\r\n]*)?\]/gi, "\n");
+  const ids = [];
+  for (const pattern of [MOD_ID_LINE_RE, ID_LINE_RE, INLINE_ID_RE]) {
+    for (const match of text.matchAll(pattern)) {
+      if (STARTS_WITH_LABEL_RE.test(match[1])) continue; // an empty "Mod ID:" line
+      const id = cleanRuleModId(match[1]);
+      // A number is a Workshop id (a link's "?id=...").
+      if (!id || /^\d{1,15}$/.test(id)) continue;
+      if (ids.includes(id)) continue;
+      // The inline pattern stops at a space: skip the start of an id read whole.
+      if (pattern === INLINE_ID_RE && ids.some((known) => known.startsWith(`${id} `))) continue;
+      ids.push(id);
+    }
+  }
+  return ids;
+}
+
 router.post("/discover-mod-ids", async (req, res) => {
   try {
     const { workshopId, workshopUrl } = req.body;
@@ -6404,26 +6466,9 @@ router.post("/discover-mod-ids", async (req, res) => {
 
     // 3. Parse mod IDs from description (if not found locally)
     if (modInfo && modInfo.result === 1 && discoveredModIds.length === 0) {
-      const description = modInfo.description || "";
-
-      // Try various patterns to find mod IDs
-      const patterns = [
-        // Pattern: "Mod ID: SomeName" or "ModID: SomeName" (can appear multiple times)
-        /Mod\s*ID\s*[:=]\s*([A-Za-z0-9_-]+)/gi,
-        // Pattern: "id=SomeName"
-        /\bid\s*=\s*([A-Za-z0-9_-]+)/gi,
-      ];
-
-      for (const pattern of patterns) {
-        let match;
-        while ((match = pattern.exec(description)) !== null) {
-          const modId = match[1].trim();
-          // Skip numeric-only values (likely workshop IDs)
-          if (!/^\d{1,15}$/.test(modId) && !discoveredModIds.includes(modId)) {
-            discoveredModIds.push(modId);
-            sources.push({ modId, source: "steam-description" });
-          }
-        }
+      for (const modId of modIdsFromDescription(modInfo.description)) {
+        discoveredModIds.push(modId);
+        sources.push({ modId, source: "steam-description" });
       }
     }
 
@@ -6472,8 +6517,10 @@ router.post("/discover-mod-ids", async (req, res) => {
 // Add mod with specific mod IDs selected (for multi-ID mods)
 router.post("/add-mod-advanced", async (req, res) => {
   try {
-    const { workshopId, selectedModIds, includeAllModIds } = req.body;
+    const { workshopId, selectedModIds, includeAllModIds, mapFolders } = req.body;
     // workshopId: the Steam Workshop ID
+    // mapFolders: the map folders /discover-mod-ids found, for an item that is
+    // not in the server's own Workshop folder yet
     // selectedModIds: array of mod IDs to add (user-selected)
     // includeAllModIds: boolean - if true, add all discovered mod IDs
 
@@ -6569,6 +6616,13 @@ router.post("/add-mod-advanced", async (req, res) => {
         String(workshopId),
         serverPath,
       );
+    }
+    // Not downloaded by the server yet: /discover-mod-ids read them from a
+    // SteamCMD download it has removed again, so the dialog sends them along.
+    if (modMapFolders.length === 0 && Array.isArray(mapFolders)) {
+      modMapFolders = mapFolders
+        .filter((folder) => isWritableMapFolderName(folder) && folder.length <= 200)
+        .slice(0, 100);
     }
 
     // Atomically read-modify-write inside the lock
@@ -6742,6 +6796,7 @@ router.post("/add-to-ini-bulk", async (req, res) => {
         workshopId,
         explicitModIds: selected,
         discover: item.includeAllModIds ? "all" : selected.length > 0 ? "none" : "first",
+        givenMapFolders: Array.isArray(item.mapFolders) ? item.mapFolders : [],
       });
     }
 
@@ -6758,9 +6813,15 @@ router.post("/add-to-ini-bulk", async (req, res) => {
           serverPath,
           allowSteam: performance.now() < steamDeadline,
         });
-        const mapFolders = serverPath
+        let mapFolders = serverPath
           ? findMapFoldersFromWorkshop(entry.workshopId, serverPath)
           : [];
+        // As in /add-mod-advanced: not downloaded yet, so what was typed.
+        if (mapFolders.length === 0) {
+          mapFolders = entry.givenMapFolders
+            .filter((folder) => isWritableMapFolderName(folder) && folder.length <= 200)
+            .slice(0, 100);
+        }
         return { ...entry, resolution, mapFolders };
       },
     );
@@ -6959,6 +7020,33 @@ function safeRealpath(p) {
 
 function isInsideRoot(target, root) {
   return target === root || target.startsWith(root + path.sep);
+}
+
+// The file `relPath` names below `root`, whatever the case of its names on
+// disk (null when there is none): the conflict scan reports paths in lower case,
+// as the game compares them, and on Linux "lua/client/foo.lua" does not open
+// "lua/client/Foo.lua".
+export function findPathIgnoringCase(root, relPath) {
+  const segments = relPath.split("/").filter((segment) => segment && segment !== ".");
+  const descend = (dir, index) => {
+    if (index === segments.length) return dir;
+    const wanted = segments[index];
+    let names;
+    try {
+      // codeql[js/path-injection] dir is a mod's media folder or a folder read below it: request input only picks among the names found there.
+      names = fs.readdirSync(dir).filter((name) => name.toLowerCase() === wanted.toLowerCase());
+    } catch {
+      return null;
+    }
+    // The exact spelling first, should both exist.
+    names.sort((a, b) => Number(b === wanted) - Number(a === wanted));
+    for (const name of names) {
+      const found = descend(path.join(dir, name), index + 1);
+      if (found) return found;
+    }
+    return null;
+  };
+  return segments.length > 0 ? descend(root, 0) : null;
 }
 
 // How many directory entries to process between yields to the event loop.
@@ -9077,13 +9165,10 @@ router.get("/conflicts/diff", async (req, res) => {
       });
     }
 
-    // Sanitize mod IDs — only allow safe characters (alphanumeric, hyphens, underscores, dots, spaces)
-    const modAStr = String(modA);
-    const modBStr = String(modB);
-    if (
-      !/^[\w .\-]{1,200}$/.test(modAStr) ||
-      !/^[\w .\-]{1,200}$/.test(modBStr)
-    ) {
+    // Only compared with the ids found on disk, never used in a path.
+    const modAStr = cleanRuleModId(modA);
+    const modBStr = cleanRuleModId(modB);
+    if (!modAStr || !modBStr) {
       return res
         .status(400)
         .json({
@@ -9151,17 +9236,10 @@ router.get("/conflicts/diff", async (req, res) => {
         const mediaCandidates = gameMediaDirs(modDirPath).dirs;
 
         for (const mediaDir of mediaCandidates) {
-          const candidate = path.join(mediaDir, normalizedFile);
-          const resolved = path.resolve(candidate);
-          const mediaBase = path.resolve(mediaDir);
-          if (
-            !resolved.startsWith(mediaBase + path.sep) &&
-            resolved !== mediaBase
-          )
-            continue;
           if (modId !== modAStr && modId !== modBStr) continue;
-          if (!fs.existsSync(candidate)) continue;
-          // The lexical check above stays inside media/ only on paper: a
+          const candidate = findPathIgnoringCase(mediaDir, normalizedFile);
+          if (!candidate) continue;
+          // Only names found below media/ were followed, but a
           // symlink or junction on the way can lead anywhere. Same rule as
           // the scan's walkDir(): the real file must be inside the real
           // media folder, and a regular file.
@@ -9535,6 +9613,9 @@ router.post("/enable-disk-mod", async (req, res) => {
     const modIdsToAdd = serverPath
       ? findAllModIdsFromWorkshop(wsId, serverPath)
       : [];
+    const mapFoldersToAdd = serverPath
+      ? findMapFoldersFromWorkshop(wsId, serverPath)
+      : [];
 
     let backupWarning = null;
     await withIniLock(iniPath, async () => {
@@ -9568,6 +9649,8 @@ router.post("/enable-disk-mod", async (req, res) => {
       content = modsMatch
         ? content.replace(/^[ \t]*Mods[ \t]*=.*/m, () => modsLine)
         : content.trimEnd() + `\n${modsLine}\n`;
+      // Turning the mod off took its maps out of Map=.
+      content = addMapFoldersToIni(content, mapFoldersToAdd).content;
 
       backupWarning = backupWarningFor(
         await writeIniWithBackup(iniPath, content),
@@ -10149,6 +10232,7 @@ router.post("/resolve-orphan-workshop", async (req, res) => {
     // Classify each orphan.
     const wsToDrop = new Set();
     const modIdsToAdd = new Set();
+    const mapFoldersToAdd = new Set();
     const breakdown = [];
     for (const wsId of cleaned) {
       const ignored = ignoredSet.has(wsId);
@@ -10173,6 +10257,7 @@ router.post("/resolve-orphan-workshop", async (req, res) => {
         action = "dropped-no-mod-info";
       } else {
         for (const m of ids) modIdsToAdd.add(m);
+        for (const f of findMapFoldersFromWorkshop(wsId, serverPath)) mapFoldersToAdd.add(f);
         action = "enabled";
       }
       breakdown.push({ workshopId: wsId, action, modIds: ids });
@@ -10217,6 +10302,7 @@ router.post("/resolve-orphan-workshop", async (req, res) => {
           ? content.replace(/^[ \t]*Mods[ \t]*=.*/m, () => newLine)
           : content.trimEnd() + `\n${newLine}\n`;
       }
+      content = addMapFoldersToIni(content, [...mapFoldersToAdd]).content;
 
       backupWarning = backupWarningFor(
         await writeIniWithBackup(iniPath, content),

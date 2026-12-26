@@ -124,6 +124,32 @@ describe("PUT /servers/:id -- editing useUpnp actually changes the server's own 
     expect(body.warnings?.some((w) => /next time this server starts/i.test(w))).toBe(true);
   });
 
+  it.each([
+    ["moves the UDPPort that followed the old port", 16262, 16301],
+    ["leaves a UDPPort set by hand", 17000, 17000],
+  ])("PUT with a new game port %s", async (_what, before, after) => {
+    fs.writeFileSync(iniPath, `DefaultPort=16261\nUDPPort=${before}\nUPnP=true\n`);
+    const server = await createServer({
+      name: "PortEditTest",
+      serverName: "UpnpEditTest",
+      installPath: tmpRoot,
+      zomboidDataPath: path.dirname(serverConfigPath),
+      serverConfigPath,
+      rconPort: 27016,
+      rconPassword: "x",
+      serverPort: 16261,
+    });
+    createdServerId = server.id;
+    const { default: router } = await import("../routes/servers.js");
+    const res = createResponse();
+    await getRouteHandler(router, "/:id", "put")(
+      { params: { id: String(server.id) }, body: { serverPort: 16300 }, app: { get: () => undefined } },
+      res,
+    );
+    expect(res.getStatusCode()).toBe(200);
+    expect(fs.readFileSync(iniPath, "utf-8")).toBe(`DefaultPort=16261\nUDPPort=${after}\nUPnP=true\n`);
+  });
+
   it("does NOT touch DefaultPort/UDPPort as a side effect of only changing useUpnp", async () => {
     fs.writeFileSync(
       iniPath,

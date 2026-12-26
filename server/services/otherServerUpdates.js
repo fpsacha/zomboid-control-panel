@@ -303,9 +303,12 @@ export class OtherServerUpdates {
     if (!settings.autoRestart) return;
     for (const server of watched) {
       const id = String(server.id);
-      const outdated = this.results.get(id)?.mods?.outdated || [];
+      const mods = this.results.get(id)?.mods;
+      const outdated = mods?.outdated || [];
       if (outdated.length === 0) {
-        this.restartedFor.delete(id);
+        // A check that failed lists nothing either, and says nothing about
+        // the updates this server was already restarted for.
+        if (!mods?.error) this.restartedFor.delete(id);
         continue;
       }
       const key = outdated

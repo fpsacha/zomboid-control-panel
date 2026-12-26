@@ -185,6 +185,20 @@ describe("POST /add-to-ini-bulk", () => {
     expect(fx.iniValue("Mods")).toBe("Alpha;Core;Extra");
   });
 
+  it("adds the map folders that were typed for an item that is not downloaded, and only names Map= can hold", async () => {
+    const res = await runRoute("/add-to-ini-bulk", "post", {
+      body: {
+        mods: [
+          { workshopId: "3000000002", selectedModIds: ["Raven"], mapFolders: ["Raven Creek", "Bad;Name", 7] },
+          { workshopId: "3000000003", selectedModIds: ["Other"], mapFolders: "not a list" },
+        ],
+      },
+    });
+    expect(res.getStatusCode()).toBe(200);
+    expect(res.getBody().mapFoldersAdded).toEqual(["Raven Creek"]);
+    expect(fx.iniValue("Map").split(";")).toEqual(["Raven Creek", "Muldraugh, KY"]);
+  });
+
   it("writes nothing, and takes no backup, when nothing changes", async () => {
     fx.writeMod("1000000000", "Old", "name=Old\nid=Alpha\n");
     const res = await runRoute("/add-to-ini-bulk", "post", {

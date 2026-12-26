@@ -902,6 +902,10 @@ export async function saveText(ctx, body, user, audit) {
     expectedHash = hashEtag(live.buffer);
     const liveText = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(live.buffer);
     text = reconcileIniText(text, liveText.replace(/^\uFEFF/, ""));
+  } else if (secret) {
+    // A new file has no live secrets to put back: refuse masked text here
+    // instead of saving the bullets as the passwords.
+    text = reconcileIniText(text, "");
   }
   const bytes = encodeForSave(text, { eol, bom: body.bom });
 
@@ -1059,7 +1063,12 @@ export async function moveEntries(ctx, body, user, audit) {
   return { moved, failed };
 }
 
+// A copy of an .ini ("servertest.ini.bak") keeps ".ini" as its own part, or
+// the name would no longer be masked and the copy refused. The client's
+// splitExtension() (filesUi.ts) does the same.
 function defaultCopyName(name) {
+  const ini = name.toLowerCase().lastIndexOf(".ini.");
+  if (ini > 0) return `${name.slice(0, ini)} (copy)${name.slice(ini)}`;
   const ext = path.extname(name);
   const base = ext && ext !== name ? name.slice(0, -ext.length) : name;
   return `${base} (copy)${ext && ext !== name ? ext : ""}`;
@@ -1638,6 +1647,30 @@ export async function receiveUpload(ctx, req, user, audit) {
   await assertFreeSpace(policy, declared);
   const release = acquireTransferSlot(userIdOf(user));
   try {
+    let source = req;
+    let size = declared;
+    // A masked .ini downloaded earlier and uploaded back over the live file
+    // gets its secrets put back, like a save from the editor. As a new file
+    // there is nothing to put back: it is refused (before any folder is
+    // made), so the bullets don't become the server's passwords.
+    if (isSecretBearingName(name) && declared <= FM_LIMITS.TEXT_EDIT_MAX_BYTES) {
+      const buffer = await readBodyLimited(req, declared);
+      const text = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(buffer);
+      if (hasMaskedSecretLines(text)) {
+        if (!check.willReplace) reconcileIniText(text, "");
+        const live = await policy.backend.readBytes(check.target, { maxBytes: FM_LIMITS.TEXT_EDIT_MAX_BYTES });
+        const liveText = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(live.buffer).replace(/^\uFEFF/, "");
+        const crlf = /\r\n/.test(text) && !/(^|[^\r])\n/.test(text);
+        const bom = text.startsWith("\uFEFF");
+        let merged = reconcileIniText(text.replace(/^\uFEFF/, ""), liveText);
+        if (crlf) merged = merged.replace(/\n/g, "\r\n");
+        const body = Buffer.from(`${bom ? "\uFEFF" : ""}${merged}`, "utf8");
+        source = Readable.from([body]);
+        size = body.length;
+      } else {
+        source = Readable.from([buffer]);
+      }
+    }
     // Missing folders, one level at a time; each one was checked above. A
     // folder upload sends two files at a time, so another upload of the
     // same batch may have just made the level: that's fine as long as it is
@@ -1655,27 +1688,6 @@ export async function receiveUpload(ctx, req, user, audit) {
       }
       ({ r: dir } = await resolveIn(ctx, rootId, joinRel(dir.rel, level), "list"));
       assertUnprotected(dir);
-    }
-    let source = req;
-    let size = declared;
-    // A masked .ini downloaded earlier and uploaded back over the live file
-    // gets its secrets put back, like a save from the editor.
-    if (check.willReplace && isSecretBearingName(name) && declared <= FM_LIMITS.TEXT_EDIT_MAX_BYTES) {
-      const buffer = await readBodyLimited(req, declared);
-      const text = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(buffer);
-      if (hasMaskedSecretLines(text)) {
-        const live = await policy.backend.readBytes(check.target, { maxBytes: FM_LIMITS.TEXT_EDIT_MAX_BYTES });
-        const liveText = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(live.buffer).replace(/^\uFEFF/, "");
-        const crlf = /\r\n/.test(text) && !/(^|[^\r])\n/.test(text);
-        const bom = text.startsWith("\uFEFF");
-        let merged = reconcileIniText(text.replace(/^\uFEFF/, ""), liveText);
-        if (crlf) merged = merged.replace(/\n/g, "\r\n");
-        const body = Buffer.from(`${bom ? "\uFEFF" : ""}${merged}`, "utf8");
-        source = Readable.from([body]);
-        size = body.length;
-      } else {
-        source = Readable.from([buffer]);
-      }
     }
     const result = await policy.backend.receiveUpload(dir, name, source, {
       declaredSize: size,

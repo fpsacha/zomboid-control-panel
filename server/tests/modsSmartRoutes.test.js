@@ -297,7 +297,11 @@ describe("GET /health and POST /health/fix", () => {
     });
     expect(body.counts.critical).toBeGreaterThanOrEqual(1);
 
+    // Removed earlier, so on the ignore list: back on the server, it has to
+    // leave it, or it is neither listed nor checked for updates.
+    await db.addIgnoredMod("201", "Lib");
     const res = await fix(issue, "addWorkshopItems");
+    expect(await db.isModIgnored("201")).toBe(false);
     expect(res.getStatusCode()).toBe(200);
     expect(res.getBody().applied).toBe(true);
     expect(fx.iniValue("WorkshopItems")).toBe("200;201");

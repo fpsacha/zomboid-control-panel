@@ -96,6 +96,29 @@ describe("player polling (index.js)", () => {
     await vi.advanceTimersByTimeAsync(5000);
   }
 
+  it("sends the current list to a page that subscribes while nobody joins or leaves", async () => {
+    await poll(reply(1, ["Alice"]));
+    const handlers = {};
+    const socket = {
+      id: "s1",
+      data: {},
+      user: { role: "admin" },
+      on: (event, handler) => { handlers[event] = handler; },
+      join: vi.fn(),
+      emit: vi.fn(),
+    };
+    io.sockets.listeners("connection")[0](socket);
+    await handlers["subscribe:players"]();
+    expect(socket.join).toHaveBeenCalledWith("players");
+    expect(socket.emit).toHaveBeenCalledWith("players:update", [expect.objectContaining({ name: "Alice" })]);
+
+    // A list that is not to be trusted is not sent.
+    socket.emit.mockClear();
+    await poll(reply(1, ["x\n-Alice"]));
+    await handlers["subscribe:players"]();
+    expect(socket.emit).not.toHaveBeenCalled();
+  });
+
   it("distinguishes one comma-containing name from two separate players", async () => {
     await poll(reply(1, ["Alice,Bob"]));
     await poll(reply(2, ["Alice", "Bob"]));

@@ -172,3 +172,37 @@ describe("UpdateChecker.checkForUpdates emits server:updateCheckFailed on every 
     expect(emittedEvents).toContain("server:updateCheckFailed");
   });
 });
+
+describe("UpdateChecker.onActiveServerChanged", () => {
+  const found = (buildId) => ({ branch: "public", buildId, timeUpdated: null, description: null });
+
+  it("forgets the previous server's result and checks the new one, when checks are on", () => {
+    const checker = buildChecker();
+    checker.updateAvailable = { updateAvailable: true };
+    checker.lastCheck = new Date();
+    checker.lastError = "old";
+    const check = vi.spyOn(checker, "checkForUpdates").mockResolvedValue(null);
+
+    checker.onActiveServerChanged();
+    expect(checker).toMatchObject({ updateAvailable: null, lastCheck: null, lastError: null });
+    expect(check).not.toHaveBeenCalled();
+
+    checker.checkInterval = 1;
+    checker.onActiveServerChanged();
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops the result of a check that was running for the previous server", async () => {
+    const checker = buildChecker();
+    mockHealthyBuildInfo(checker);
+    let answer;
+    checker.getLatestBuildInfo.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const running = checker.checkForUpdates(true);
+    await vi.waitFor(() => expect(checker.getLatestBuildInfo).toHaveBeenCalled());
+    checker.onActiveServerChanged();
+    answer(found("200"));
+    await running;
+    expect(checker.updateAvailable).toBeNull();
+    expect(checker.io.emit).not.toHaveBeenCalledWith("server:updateAvailable", expect.anything());
+  });
+});

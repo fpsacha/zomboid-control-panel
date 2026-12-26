@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import crypto from "crypto";
 import {
+  decryptChromiumValue,
   normalizeChromiumCookieRow,
   normalizeFirefoxCookieRow,
   pickSteamCookies,
@@ -193,5 +195,33 @@ describe("Steam cookie freshness and pairing", () => {
 
     expect(result.ok).toBe(true);
     expect(result.notes.join(" ")).toMatch(/cross-domain/i);
+  });
+});
+
+// Newer Chromium versions put SHA-256(host_key) in front of the value they
+// encrypt. Read as text, those 32 bytes became part of the saved cookie.
+describe("Chromium cookie decryption", () => {
+  const key = crypto.randomBytes(32);
+  const host = ".steamcommunity.com";
+  const hash = (value) => crypto.createHash("sha256").update(value).digest();
+
+  function encrypt(plain) {
+    const nonce = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv("aes-256-gcm", key, nonce);
+    const body = Buffer.concat([cipher.update(plain), cipher.final()]);
+    return Buffer.concat([Buffer.from("v10"), nonce, body, cipher.getAuthTag()]);
+  }
+
+  it("reads a value with and without the host's hash in front", () => {
+    const value = Buffer.from("76561198000000000%7C%7CeyJ0");
+    for (const plain of [value, Buffer.concat([hash(host), value])]) {
+      expect(decryptChromiumValue(encrypt(plain), key, host)).toEqual({ ok: true, value: value.toString() });
+    }
+  });
+
+  it("refuses a value with unreadable bytes instead of saving it", () => {
+    const plain = Buffer.concat([hash("another.host"), Buffer.from("cookie")]);
+    expect(decryptChromiumValue(encrypt(plain), key, host).ok).toBe(false);
+    expect(decryptChromiumValue(encrypt(Buffer.from("abc\u0001")), key, host).ok).toBe(false);
   });
 });

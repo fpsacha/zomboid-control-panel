@@ -351,11 +351,15 @@ describe("Linux managed-service lifecycle", () => {
     });
     const result = await lifecycle.run("stop");
     expect(result.message).not.toBe("Server is already stopped");
-    expect(execFile).toHaveBeenCalledWith("systemctl", [
-      "--user",
-      "stop",
-      "zomboid-panel-server-alpha-1.service",
-    ]);
+    // systemctl returns once the unit has stopped, up to its
+    // TimeoutStopSec=180: given less, a slow stop read as a failed one.
+    const [, , options] = execFile.mock.calls.find(([, args]) => args[1] === "stop");
+    expect(options.timeout).toBeGreaterThan(180000);
+    expect(execFile).toHaveBeenCalledWith(
+      "systemctl",
+      ["--user", "stop", "zomboid-panel-server-alpha-1.service"],
+      expect.anything(),
+    );
   });
 
   it("refuses activation while the previous instance is still deactivating", async () => {
@@ -499,11 +503,11 @@ describe("Linux managed-service lifecycle", () => {
       // inspect()'s own probe plus a genuine "rc-service ... stop" attempt is
       // two calls, not one.
       expect(execFile).toHaveBeenCalledTimes(2);
-      expect(execFile).toHaveBeenCalledWith("rc-service", [
-        "--user",
-        "zomboid-panel-server-alpha-1",
-        "stop",
-      ]);
+      expect(execFile).toHaveBeenCalledWith(
+        "rc-service",
+        ["--user", "zomboid-panel-server-alpha-1", "stop"],
+        expect.anything(),
+      );
     });
 
     it("does not confirm already-running when the pre-check rc-service exec itself fails -- falls through to a real start attempt instead", async () => {
@@ -557,7 +561,7 @@ describe("Linux managed-service lifecycle", () => {
 
       expect(result).toMatchObject({ success: true, confirmed: true });
       expect(result.message).not.toBe("Server is already stopped");
-      expect(execFile).toHaveBeenCalledWith("rc-service", ["--user", "zomboid-panel-server-alpha-1", "stop"]);
+      expect(execFile).toHaveBeenCalledWith("rc-service", ["--user", "zomboid-panel-server-alpha-1", "stop"], expect.anything());
       // The pre-check (4), then the confirmation poll through 0 and 4 until 3.
       expect(codes).toEqual([]);
     });

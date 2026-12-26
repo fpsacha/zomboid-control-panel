@@ -962,8 +962,10 @@ export function findServerErrors(input = {}) {
 
   // A start that never reached SERVER STARTED, by a server that is not
   // running, with an error near the end: the server crashed while starting.
+  // Not said of a log with its middle left out: the marker may be in there.
+  const startUnread = lines.includes(null);
   const realLines = lines.filter((l) => l !== null && l.trim() !== "");
-  if (server && server.running === false && realLines.length > 0 && !started) {
+  if (server && server.running === false && realLines.length > 0 && !started && !startUnread) {
     const tail = [];
     for (let k = lines.length - 1; k >= 0 && tail.length < FINDER_LIMITS.tailLinesForCrash; k--) {
       if (lines[k] === null) break;

@@ -48,7 +48,7 @@ vi.mock("child_process", async () => {
   return { ...actual, spawn: (...args) => spawnMock(...args) };
 });
 
-const { default: router } = await import("../routes/server.js");
+const { default: router, sharedGameFolderRefusal } = await import("../routes/server.js");
 const { getServers, getSetting } = await import("../database/init.js");
 const { getActiveSteamOperations } = await import("../services/activeSteamOperations.js");
 
@@ -101,6 +101,18 @@ beforeEach(() => {
 afterEach(() => {
   getActiveSteamOperations().clear();
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe("sharedGameFolderRefusal (the automatic update's check)", () => {
+  it("names another running profile on the folder, never the server itself", async () => {
+    scanHostForServerProcesses.mockResolvedValue(bravoRunning());
+    const [alpha, bravo] = profiles();
+    expect((await sharedGameFolderRefusal(alpha)).body).toMatchObject({
+      code: "INSTALL_FOLDER_SHARED_SERVER_RUNNING",
+      params: { name: "Bravo" },
+    });
+    expect(await sharedGameFolderRefusal(bravo)).toBeNull();
+  });
 });
 
 describe("routes that write into a game folder check every profile using it", () => {

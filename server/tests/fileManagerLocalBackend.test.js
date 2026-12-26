@@ -147,6 +147,31 @@ describe("file modes (POSIX)", () => {
   });
 });
 
+describe("long names", () => {
+  // Linux allows 255 bytes a name; Windows would accept the longer temp name,
+  // so its length is checked rather than the write failing.
+  it("a long CJK name gets a temp name that still fits in 255 bytes", async () => {
+    const name = `${"文".repeat(78)}.txt`;
+    const temps = [];
+    hooks.renamePath = (from, to, real) => {
+      temps.push(path.basename(from), path.basename(to));
+      return real(from, to);
+    };
+    write(path.join(tree.data, name), "a\n");
+    const read = await service.readText(await ctx(), { root: "data", path: name });
+    await service.saveText(await ctx(), { root: "data", path: name, content: "b\n", etag: read.etag, eol: "lf", bom: false, confirm: [] }, user, audit());
+    expect(fs.readFileSync(path.join(tree.data, name), "utf8")).toBe("b\n");
+    expect(temps.some((temp) => temp.endsWith(".zcptmp"))).toBe(true);
+    if (IS_WIN) {
+      // A change of case only goes through a temp name of its own.
+      const before = temps.length;
+      await service.renameEntry(await ctx(), { root: "data", path: name, newName: name.replace(".txt", ".TXT"), confirm: [] }, user, audit());
+      expect(temps.length).toBeGreaterThan(before + 2);
+    }
+    for (const temp of temps) expect(Buffer.byteLength(temp)).toBeLessThanOrEqual(255);
+  });
+});
+
 describe("text round trips", () => {
   it("a BOM and CRLF file round-trips byte for byte", async () => {
     const original = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("a=1\r\nb=2\r\n", "utf8")]);

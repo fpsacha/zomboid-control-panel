@@ -37,6 +37,7 @@ import {
   escapeLuaString,
   findOverwrittenTableOpeners,
   isLuaIdentifier,
+  parseLuaReturnTable,
   sandboxSectionsFromLua,
   sectionsToEdits,
   validateSandboxLua,
@@ -1015,52 +1016,45 @@ function createSandboxVars(sandbox) {
   return lines.join("\n") + "\n";
 }
 
-// Parse spawn points lua - handles profession-based structure
-function parseSpawnPoints(content) {
+// Parse spawn points lua, a table of points per profession. worldX and worldY
+// are optional: Build 42 writes posX/posY as whole-map coordinates.
+export function parseSpawnPoints(content) {
   const professions = {};
+  let table;
 
   try {
-    // First, find profession blocks like: unemployed = { ... }
-    // The format is: professionName = { { worldX = ..., ... }, { worldX = ..., ... } }
-    const professionPattern = /(\w+)\s*=\s*\{([^}]*(?:\{[^}]*\}[^}]*)*)\}/g;
-    let profMatch;
-
-    while ((profMatch = professionPattern.exec(content)) !== null) {
-      const profName = profMatch[1];
-      const profContent = profMatch[2];
-
-      // Skip 'return' as it's not a profession
-      if (profName === "return") continue;
-
-      const points = [];
-      // Match spawn point entries - posZ is optional
-      const pointPattern =
-        /\{\s*worldX\s*=\s*(\d+)\s*,\s*worldY\s*=\s*(\d+)\s*,\s*posX\s*=\s*([\d.]+)\s*,\s*posY\s*=\s*([\d.]+)(?:\s*,\s*posZ\s*=\s*(\d+))?\s*\}/g;
-      let pointMatch;
-
-      while ((pointMatch = pointPattern.exec(profContent)) !== null) {
-        points.push({
-          worldX: parseInt(pointMatch[1], 10),
-          worldY: parseInt(pointMatch[2], 10),
-          posX: parseFloat(pointMatch[3]),
-          posY: parseFloat(pointMatch[4]),
-          posZ: pointMatch[5] ? parseInt(pointMatch[5], 10) : 0,
-        });
-      }
-
-      if (points.length > 0) {
-        professions[profName] = points;
-      }
-    }
+    table = parseLuaReturnTable(content, "SpawnPoints");
   } catch (error) {
-    log.error("Failed to parse spawn points:", error);
+    log.warn(`Spawn points file can't be read as a list: ${error.message}`);
+    return professions;
+  }
+
+  for (const { key, value } of table?.fields ?? []) {
+    if (!isLuaIdentifier(key) || value.kind !== "table") continue;
+    const points = [];
+    for (const { value: entry } of value.fields) {
+      if (entry.kind !== "table") continue;
+      const number = (name) => {
+        const node = entry.last.get(name)?.value;
+        return node?.kind === "number" ? node.value : undefined;
+      };
+      const [worldX, worldY, posX, posY] = ["worldX", "worldY", "posX", "posY"].map(number);
+      if (posX === undefined || posY === undefined) continue;
+      points.push({
+        ...(worldX !== undefined && worldY !== undefined ? { worldX, worldY } : {}),
+        posX,
+        posY,
+        posZ: number("posZ") ?? 0,
+      });
+    }
+    if (points.length > 0) professions[key] = points;
   }
 
   return professions;
 }
 
 // Convert spawn points to Lua - handles profession-based structure
-function toSpawnPoints(professions, serverName) {
+export function toSpawnPoints(professions) {
   const lines = [`function SpawnPoints()`];
   lines.push(`\treturn {`);
 
@@ -1078,17 +1072,14 @@ function toSpawnPoints(professions, serverName) {
       const px = Number.isFinite(Number(p.posX)) ? Number(p.posX) : 0;
       const py = Number.isFinite(Number(p.posY)) ? Number(p.posY) : 0;
       const pz = Number.isFinite(Number(p.posZ)) ? Number(p.posZ) : 0;
-      if (pz && pz !== 0) {
-        lines.push(
-          `\t\t\t{ worldX = ${wx}, worldY = ${wy}, posX = ${px}, posY = ${py}, posZ = ${pz} }`,
-        );
-      } else {
-        lines.push(
-          `\t\t\t{ worldX = ${wx}, worldY = ${wy}, posX = ${px}, posY = ${py} }`,
-        );
-      }
+      // Only when given: the game adds worldX * 300 to posX, and a Build 42
+      // point has neither.
+      const world =
+        p.worldX != null || p.worldY != null ? `worldX = ${wx}, worldY = ${wy}, ` : "";
+      const floor = pz !== 0 ? `, posZ = ${pz}` : "";
+      lines.push(`\t\t\t{ ${world}posX = ${px}, posY = ${py}${floor} },`);
     }
-    lines.push(`\t\t}`);
+    lines.push(`\t\t},`);
   }
 
   lines.push(`\t}`);
@@ -1096,39 +1087,42 @@ function toSpawnPoints(professions, serverName) {
   return lines.join("\n");
 }
 
-// Parse spawn regions lua
-function parseSpawnRegions(content) {
+// Parse spawn regions lua. `complete` is false when the file holds something
+// the form can't show and toSpawnRegions() would drop (a region with its own
+// points, Lua code, a file that doesn't parse).
+export function parseSpawnRegions(content) {
   const regions = [];
+  let complete = true;
+  let table;
 
   try {
-    // Match patterns like { name = "Muldraugh, KY", file = "path" } or { name = "...", serverfile = "..." }
-    // Handle both 'file' and 'serverfile' keys
-    const lines = content.split(/\r?\n/);
-    for (const line of lines) {
-      // Skip comments
-      if (line.trim().startsWith("--")) continue;
-
-      // Try to match file or serverfile
-      const nameMatch = line.match(/name\s*=\s*"([^"]+)"/);
-      const fileMatch = line.match(/(?:server)?file\s*=\s*"([^"]+)"/);
-
-      if (nameMatch && fileMatch) {
-        regions.push({
-          name: nameMatch[1],
-          file: fileMatch[1],
-          isServerFile: line.includes("serverfile"),
-        });
-      }
-    }
+    table = parseLuaReturnTable(content, "SpawnRegions");
   } catch (error) {
-    log.error("Failed to parse spawn regions:", error);
+    log.warn(`Spawn regions file can't be read as a list: ${error.message}`);
+    return { regions, complete: false };
   }
 
-  return regions;
+  for (const { key, value } of table?.fields ?? []) {
+    const entry = value.kind === "table" ? value : null;
+    const text = (name) => {
+      const node = entry?.last.get(name);
+      return node?.value.kind === "string" ? node.value.value : undefined;
+    };
+    const name = text("name");
+    const file = text("file") ?? text("serverfile");
+    if (key !== null || entry?.fields.length !== 2) complete = false;
+    if (name === undefined || file === undefined) {
+      complete = false;
+      continue;
+    }
+    regions.push({ name, file, isServerFile: text("file") === undefined });
+  }
+
+  return { regions, complete };
 }
 
 // Convert spawn regions to Lua
-function toSpawnRegions(regions, serverName) {
+export function toSpawnRegions(regions) {
   const lines = [`function SpawnRegions()`];
   lines.push(`        return {`);
 
@@ -1297,10 +1291,9 @@ configRoute("put", "/ini", async (req, res) => {
     // silently destructive (see utils/iniDuplicateKeys.js's own header):
     // toIni() below reconstructs the file from this flat settings object,
     // rewriting EVERY line matching a submitted key to that key's one
-    // value -- and since every key is always present (the client resends
-    // the whole object on every save), that fires on EVERY save, even one
-    // that never touched this key, permanently discarding whichever copy
-    // parseIni()'s last-occurrence-wins didn't surface. Refuse outright
+    // value, permanently discarding whichever copy parseIni()'s
+    // last-occurrence-wins didn't surface. (The page sends only changed
+    // keys, but older clients send the whole object.) Refuse outright
     // rather than risk it; the raw tab is a genuine escape hatch for the
     // exact same caller (same serverfiles.manage gate, no extra
     // restriction, mirrored identically for a remote/SFTP server -- not in
@@ -2077,7 +2070,7 @@ configRoute("put", "/spawnpoints", async (req, res) => {
         );
       }
 
-      const newContent = toSpawnPoints(spawnpoints, serverName);
+      const newContent = toSpawnPoints(spawnpoints);
       writeFileAtomic(filePath, newContent, "utf-8");
     });
 
@@ -2109,7 +2102,7 @@ configRoute("get", "/spawnregions", async (req, res) => {
     }
 
     const content = fs.readFileSync(filePath, "utf-8");
-    const regions = parseSpawnRegions(content);
+    const { regions } = parseSpawnRegions(content);
 
     res.json({ spawnregions: regions, path: (await hostPathViewFor(req.user)).file(filePath) });
   } catch (error) {
@@ -2133,16 +2126,31 @@ configRoute("put", "/spawnregions", async (req, res) => {
     }
 
     let backupWarning = null;
+    let wouldLoseEntries = false;
     await withFileLock(filePath, async () => {
       if (fs.existsSync(filePath)) {
+        // The save rewrites the whole file from the submitted list, so an
+        // entry the form never showed would be deleted without a word.
+        if (!parseSpawnRegions(fs.readFileSync(filePath, "utf-8")).complete) {
+          wouldLoseEntries = true;
+          return;
+        }
         backupWarning = backupWarningFor(
           await createBackup(configPath, `${serverName}_spawnregions.lua`),
         );
       }
 
-      const newContent = toSpawnRegions(spawnregions, serverName);
+      const newContent = toSpawnRegions(spawnregions);
       writeFileAtomic(filePath, newContent, "utf-8");
     });
+
+    if (wouldLoseEntries) {
+      return res.status(409).json({
+        error:
+          "This spawn regions file holds entries the form can't show, and saving from the form would delete them. Use the raw editor instead. Nothing was written.",
+        code: ErrorCode.SPAWNREGIONS_NEEDS_RAW_EDITOR,
+      });
+    }
 
     log.info("Saved spawn regions file");
     return await sendConfigWriteResult(req, res, {

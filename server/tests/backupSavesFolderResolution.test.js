@@ -151,6 +151,14 @@ describe("getSavesPath() when the server's own world folder is missing", () => {
     expect(await new BackupService().getSavesPath()).toBe(lone);
   });
 
+  it("does not take what a failed restore left behind for the only world folder", async () => {
+    for (const leftover of ["Alpha.replaced-1766640000000", ".restore-staging-1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"]) {
+      clearWorlds();
+      world(leftover);
+      expect(await new BackupService().getSavesPath(), leftover).toBe(path.join(multiplayer, "Alpha"));
+    }
+  });
+
   it("does not take the only world folder when another profile is named for it", async () => {
     world("Beta");
     expect(await new BackupService().getSavesPath()).toBe(path.join(multiplayer, "Alpha"));

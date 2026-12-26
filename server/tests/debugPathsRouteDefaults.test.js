@@ -11,6 +11,7 @@ import { mockGetRoleByName } from "./helpers/mockPermissionsDb.js";
 const setDataPaths = vi.fn();
 const getServers = vi.fn();
 const getAllSettings = vi.fn();
+const followMovedDatabase = vi.fn();
 
 vi.mock("../utils/paths.js", async () => {
   const actual = await vi.importActual("../utils/paths.js");
@@ -19,7 +20,7 @@ vi.mock("../utils/paths.js", async () => {
 
 vi.mock("../database/init.js", async () => {
   const actual = await vi.importActual("../database/init.js");
-  return { ...actual, getRoleByName: mockGetRoleByName, getServers, getAllSettings };
+  return { ...actual, getRoleByName: mockGetRoleByName, getServers, getAllSettings, followMovedDatabase };
 });
 
 const { default: router } = await import("../routes/debug.js");
@@ -111,6 +112,22 @@ describe("POST /debug/paths: moveFiles default", () => {
   });
 });
 
+describe("POST /debug/paths: changes made before the restart", () => {
+  it("has the database follow its files, and only when they were moved", async () => {
+    followMovedDatabase.mockReset();
+    await postPaths({ dataDir: "/new/data" });
+    expect(followMovedDatabase).not.toHaveBeenCalled();
+
+    setDataPaths.mockResolvedValue({
+      success: true,
+      paths: { dataDir: "/new/data", logsDir: "/x/logs" },
+      filesMoved: { data: true, logs: false },
+    });
+    await postPaths({ dataDir: "/new/data", moveFiles: true });
+    expect(followMovedDatabase).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("POST /debug/paths: extraBlockedPaths wiring", () => {
   it("collects installPath and zomboidDataPath from every configured server", async () => {
     getServers.mockResolvedValue([
@@ -166,6 +183,12 @@ describe("POST /debug/paths: refusal codes", () => {
     const res = await postPaths({ dataDir: "/app/client/dist/x" });
     expect(res.getStatusCode()).toBe(400);
     expect(res.getBody()).toEqual({ error: "refused", code: "PANEL_DATA_FOLDER_REFUSED" });
+  });
+
+  it("forwards the container refusal's code", async () => {
+    setDataPaths.mockResolvedValue({ success: false, error: "refused", code: "PANEL_PATHS_FIXED_IN_CONTAINER" });
+    const res = await postPaths({ dataDir: "/data2" });
+    expect(res.getBody().code).toBe("PANEL_PATHS_FIXED_IN_CONTAINER");
   });
 
   it("sends no code for an uncoded refusal", async () => {

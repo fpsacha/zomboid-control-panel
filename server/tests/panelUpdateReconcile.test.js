@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "fs";
+import os from "os";
+import path from "path";
 
 const getSetting = vi.fn();
 const setSetting = vi.fn();
@@ -108,5 +111,44 @@ describe("PanelUpdateChecker pending-update reconciliation", () => {
 
     expect(checker.lastApplyResult.likelyCause).toBe("av_quarantine");
     expect(checker.lastApplyResult).not.toHaveProperty("rollbackRetryLikely");
+  });
+});
+
+// A newer build put in place by hand left an earlier download staged, and the
+// next Restart Panel applied it: a silent downgrade.
+describe("PanelUpdateChecker.getStagedUpdate", () => {
+  let dir;
+  let originalPkg;
+
+  beforeEach(() => {
+    originalPkg = process.pkg;
+    process.pkg = {};
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "zcp-staged-"));
+    const stagedBinary = path.join(dir, "panel.new");
+    const stagedClient = path.join(dir, "client.new");
+    fs.writeFileSync(stagedBinary, Buffer.alloc(1024 * 1024 + 1));
+    fs.mkdirSync(stagedClient);
+    fs.writeFileSync(
+      path.join(dir, "update-bundle.json"),
+      JSON.stringify({ phase: "staged", version: "2026.12.4", paths: { stagedBinary, stagedClient } }),
+    );
+  });
+
+  afterEach(() => {
+    process.pkg = originalPkg;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it.each([
+    ["2026.12.3", "2026.12.4"],
+    ["2026.12.4", undefined],
+    ["2026.12.10", undefined],
+    ["2027.1.1", undefined],
+    [null, "2026.12.4"], // not started yet: nothing to compare with
+  ])("running %s offers %s", (currentVersion, staged) => {
+    const checker = new PanelUpdateChecker();
+    checker.getExeBasePath = () => path.join(dir, "panel");
+    checker.currentVersion = currentVersion;
+    expect(checker.getStagedUpdate()?.version).toBe(staged);
   });
 });

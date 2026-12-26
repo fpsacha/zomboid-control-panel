@@ -16,13 +16,16 @@ const EXTENSION = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 export function loadSteamSyncPopup({
   respond = () => ({}),
   cookies = { sessionid: "steam-session", steamLoginSecure: "steam-login" },
+  // What an earlier popup left behind (its `storage`), to open it again.
+  storage: stored = {},
 } = {}) {
-  const storage = {};
+  const storage = structuredClone(stored);
   let onOpen;
   const elements = new Map();
   const element = (id) => {
     if (!elements.has(id)) {
       const inputListeners = [];
+      const changeListeners = [];
       elements.set(id, {
         value: "",
         checked: false,
@@ -33,10 +36,15 @@ export function loadSteamSyncPopup({
         className: "",
         addEventListener(event, listener) {
           if (event === "input") inputListeners.push(listener);
+          if (event === "change") changeListeners.push(listener);
         },
         input(value) {
           this.value = value;
           for (const listener of inputListeners) listener();
+        },
+        async change(checked) {
+          this.checked = checked;
+          for (const listener of changeListeners) await listener();
         },
       });
     }

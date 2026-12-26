@@ -62,6 +62,50 @@ describe.skipIf(!posix)("all-in-one bootstrap: .env with the updater token", () 
   });
 });
 
+// An update from the panel left the source folder root-owned, and bootstrap.sh
+// died on `rm: Permission denied` after it had already edited .env and
+// downloaded the release. A folder without write permission stands in for the
+// root-owned one, so this can't run as root, which may write anywhere.
+describe.skipIf(!posix || process.getuid?.() === 0)("all-in-one bootstrap: a source folder this user can't replace", () => {
+  it("stops before changing anything and says how to fix the ownership", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "zcp-bootstrap-"));
+    tempDirs.push(root);
+    const bin = path.join(root, "bin");
+    fs.mkdirSync(bin);
+    const downloads = path.join(root, "curl.log");
+    stub(bin, "docker", 'if [ "$1" = info ] && [ "$2" = --format ]; then echo amd64; fi\nexit 0');
+    stub(bin, "curl", `echo "$*" >> "${downloads}"\nexit 22`);
+    stub(bin, "tar", "exit 0");
+    const build = path.join(root, "home", "build");
+    const locked = path.join(build, "source", "docker");
+    fs.mkdirSync(locked, { recursive: true });
+    fs.mkdirSync(path.join(build, "ctx"));
+    const env = path.join(build, "ctx", ".env");
+    fs.writeFileSync(env, "PANEL_DOCKER_UPDATER_TOKEN=abc");
+    fs.writeFileSync(path.join(locked, "Dockerfile"), "FROM scratch\n");
+    const run = () =>
+      spawnSync("sh", [BOOTSTRAP, "1.2.3"], {
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PANEL_HOME: path.join(root, "home"), PANEL_LAN_IP: "192.168.1.20" },
+        encoding: "utf8",
+      });
+
+    fs.chmodSync(locked, 0o555);
+    try {
+      const refused = run();
+      expect(refused.status).toBe(1);
+      expect(refused.stderr).toContain(`sudo chown -R ${process.getuid()}:${process.getgid()} "${path.join(build, "source")}"`);
+      expect(fs.readFileSync(env, "utf8")).toBe("PANEL_DOCKER_UPDATER_TOKEN=abc");
+      expect(fs.existsSync(downloads)).toBe(false);
+    } finally {
+      fs.chmodSync(locked, 0o755);
+    }
+
+    // With the folder writable again it goes on to the download.
+    run();
+    expect(fs.existsSync(downloads)).toBe(true);
+  });
+});
+
 describe("all-in-one bootstrap: where the docs fetch it from", () => {
   const read = (file) => fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..", file), "utf8");
 
@@ -80,5 +124,18 @@ describe("all-in-one bootstrap: where the docs fetch it from", () => {
     expect(checksums).toContain("bootstrap.sh");
     const upload = workflow.slice(workflow.indexOf("gh release upload"), workflow.indexOf("checksums.txt; then"));
     expect(upload).toContain("bootstrap.sh");
+  });
+
+  // release.ps1 creates the release, as latest, before that workflow has built
+  // anything: without the script the install command was a 404 until it ended.
+  it("attaches it when release.ps1 creates the release, not only once CI is done", () => {
+    const release = read("release.ps1").replace(/\r\n/g, "\n");
+    for (const list of ["$releaseArtifacts = @(", "$assetPaths = @("]) {
+      const start = release.indexOf(list);
+      expect(start, list).toBeGreaterThan(-1);
+      expect(release.slice(start, release.indexOf("\n\n", start)), list).toContain(
+        '(Join-Path $RepoDir "docker\\all-in-one\\bootstrap.sh")',
+      );
+    }
   });
 });

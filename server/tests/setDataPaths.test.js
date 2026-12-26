@@ -26,6 +26,12 @@ import path from "path";
 // imported -- setDataPaths() below runs for real, against real temp
 // directories, not the developer's or panel's actual data.
 
+const { containerized } = vi.hoisted(() => ({ containerized: vi.fn(() => false) }));
+vi.mock("../utils/dockerDetect.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  isContainerized: containerized,
+}));
+
 const { getDataPaths, setDataPaths, logsDirRefusal, dataDirRefusal, getPanelProgramDir } = await import("../utils/paths.js");
 
 function freshDir(label) {
@@ -106,6 +112,21 @@ describe("setDataPaths: path validation", () => {
     expect(result.error).toMatch(/protected system directory/i);
   });
 
+  // "/var" is blocked, "/variant" is not: the names only start alike.
+  it("accepts a folder whose name merely starts like a system folder's", async () => {
+    const dataDir = process.platform === "win32" ? "C:\\Windows-zcp-panel\\data" : "/variant-zcp-panel/data";
+    // Never created: the write probe right after the check stops here.
+    const mkdir = vi.spyOn(fs, "mkdirSync").mockImplementation(() => {
+      throw new Error("probe reached");
+    });
+    try {
+      const result = await setDataPaths({ dataDir }, false);
+      expect(result.error).toMatch(/probe reached/);
+    } finally {
+      mkdir.mockRestore();
+    }
+  });
+
   it("rejects a target that is INSIDE a caller-supplied extraBlockedPaths entry", async () => {
     const pzInstall = freshDir("pz-install-inside");
     const target = path.join(pzInstall, "Server");
@@ -140,6 +161,27 @@ describe("setDataPaths: path validation", () => {
       { extraBlockedPaths: [pzInstall] },
     );
     expect(result.success).toBe(true);
+  });
+});
+
+describe("setDataPaths in a container", () => {
+  // paths.config.json is part of the container, so a recreated one forgot the
+  // change and the panel came up empty.
+  it("refuses unless the config file was placed outside the program folder", async () => {
+    const before = getDataPaths();
+    const target = freshDir("container");
+    containerized.mockReturnValue(true);
+    try {
+      expect((await setDataPaths({ dataDir: before.dataDir }, false)).success).toBe(true);
+      vi.stubEnv("PANEL_PATHS_CONFIG_PATH", "");
+      const result = await setDataPaths({ dataDir: target }, true);
+      expect(result).toMatchObject({ success: false, code: "PANEL_PATHS_FIXED_IN_CONTAINER" });
+      expect(getDataPaths()).toEqual(before);
+      expect(fs.readdirSync(target)).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+      containerized.mockReturnValue(false);
+    }
   });
 });
 

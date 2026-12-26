@@ -337,12 +337,17 @@ function userRuntimeDirectory() {
   return Number.isInteger(uid) ? `/run/user/${uid}` : null;
 }
 
-function defaultExecFile(command, args) {
+// A stop, and the stop inside a restart, returns once the unit has stopped:
+// longer than its TimeoutStopSec above. At 15 s a server still shutting down
+// was reported as a failed stop.
+const STOP_COMMAND_TIMEOUT_MS = 200000;
+
+function defaultExecFile(command, args, { timeout = 15000 } = {}) {
   return new Promise((resolve) => {
     const env = { ...process.env };
     const runtimeDirectory = userRuntimeDirectory();
     if (runtimeDirectory) env.XDG_RUNTIME_DIR = runtimeDirectory;
-    nodeExecFile(command, args, { timeout: 15000, env }, (error, stdout, stderr) => {
+    nodeExecFile(command, args, { timeout, env }, (error, stdout, stderr) => {
       // error.code is the child's own exit code (an integer) when the
       // command actually ran and exited non-zero. When the exec itself
       // never produced a real exit code -- ENOENT, EACCES, a timeout kill --
@@ -705,7 +710,11 @@ export class LinuxServiceLifecycle {
       ? ["--user", action, `${this.serviceName}.service`]
       : ["--user", this.serviceName, action];
     const command = this.provider === "systemd" ? "systemctl" : "rc-service";
-    const result = await this.execFile(command, args);
+    const result = await this.execFile(
+      command,
+      args,
+      ...(action === "start" ? [] : [{ timeout: STOP_COMMAND_TIMEOUT_MS }]),
+    );
     if (result.code !== 0) {
       return {
         success: false,

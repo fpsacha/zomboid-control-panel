@@ -229,6 +229,12 @@ describe("POST /quick-setup: the UPnP switch reaches the server's INI", () => {
     expect(ini).toMatch(/^RCONPassword=brand-new-secret$/m);
   });
 
+  // Without it a second server keeps the game's default UDPPort, 16262.
+  it("writes the UDPPort that goes with the game port", async () => {
+    const iniPath = await runQuickSetup({ serverPort: 16263 });
+    expect(fs.readFileSync(iniPath, "utf-8")).toMatch(/^UDPPort=16264$/m);
+  });
+
   it("leaves an existing INI alone", async () => {
     const configDir = path.join(`${realInstallDir}_Data`, "Server");
     fs.mkdirSync(configDir, { recursive: true });

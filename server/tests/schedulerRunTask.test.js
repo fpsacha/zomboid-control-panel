@@ -218,7 +218,7 @@ describe("Scheduler.runTaskNow command dispatch", () => {
   });
 
   it("routes 'bridge:<action>' through executeBridgeAction()", async () => {
-    const { scheduler } = makeScheduler();
+    const { scheduler, rconService } = makeScheduler();
     scheduler.executeBridgeAction = vi.fn().mockResolvedValue();
 
     await scheduler.runTaskNow({
@@ -229,6 +229,7 @@ describe("Scheduler.runTaskNow command dispatch", () => {
 
     expect(scheduler.executeBridgeAction).toHaveBeenCalledWith(
       "bridge:triggerStorm",
+      rconService,
     );
   });
 
