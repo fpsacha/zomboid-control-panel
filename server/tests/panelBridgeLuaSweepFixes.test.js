@@ -287,7 +287,7 @@ describe('leaderboard', () => {
     expect(bridge.getGlobal('SAVED')).toContain('"complete":true}');
   });
 
-  it('returns the newest 100 audit entries without shifting the whole list', () => {
+  it('returns the newest 100 audit entries without sorting or shifting them all', () => {
     const bridge = load();
     bridge.run(`
       local players = {}
@@ -300,9 +300,14 @@ describe('leaderboard', () => {
       REMOVES = 0
       local remove = table.remove
       table.remove = function(...) REMOVES = REMOVES + 1 return remove(...) end
+      SORTED = 0
+      local sort = table.sort
+      table.sort = function(t, ...) SORTED = math.max(SORTED, #t) return sort(t, ...) end
     `);
     const result = bridge.callHandler('getLeaderboard', {});
     expect(result.data.diagnostics.killAudit.map((entry) => entry.at)).toEqual(Array.from({ length: 100 }, (_, i) => 301 + i));
+    expect(result.data.diagnostics.killAudit[0]).toMatchObject({ username: 'P1', kind: 'baseline' });
     expect(bridge.getGlobal('REMOVES')).toBe(0);
+    expect(bridge.getGlobal('SORTED')).toBeLessThanOrEqual(100);
   });
 });

@@ -5240,35 +5240,52 @@ handlers.getLeaderboard = function(args)
         end
     end
 
-    local killAudit = {}
+    -- Only the newest entries, oldest of them first. This runs on the game
+    -- thread at every read of the page: copying and sorting every player's
+    -- entries to keep 100 of them froze a server with 200 players for over
+    -- half a second. An entry too old to make the list costs one comparison.
+    local newest = {}
     for _, record in pairs(store.players) do
         if type(record) == "table" and type(record.killAudit) == "table" then
-            for _, entry in ipairs(record.killAudit) do
-                table.insert(killAudit, {
-                    username = record.username,
-                    at = entry.at,
-                    source = entry.source,
-                    kind = entry.kind,
-                    previousKills = entry.previousKills,
-                    currentKills = entry.currentKills,
-                    addedKills = entry.addedKills,
-                    allTimeBefore = entry.allTimeBefore,
-                    allTimeAfter = entry.allTimeAfter,
-                })
+            local audit = record.killAudit
+            for i = #audit, 1, -1 do
+                local entry = audit[i]
+                if type(entry) == "table" then
+                    local at = tonumber(entry.at) or 0
+                    local count = #newest
+                    if count < MAX_LEADERBOARD_KILL_AUDIT_DIAGNOSTICS then
+                        local slot = count + 1
+                        while slot > 1 and newest[slot - 1].at > at do
+                            newest[slot] = newest[slot - 1]
+                            slot = slot - 1
+                        end
+                        newest[slot] = { at = at, username = record.username, entry = entry }
+                    elseif at > newest[1].at then
+                        local slot = 1
+                        while slot < count and newest[slot + 1].at <= at do
+                            newest[slot] = newest[slot + 1]
+                            slot = slot + 1
+                        end
+                        newest[slot] = { at = at, username = record.username, entry = entry }
+                    end
+                end
             end
         end
     end
-    table.sort(killAudit, function(left, right)
-        return (tonumber(left.at) or 0) < (tonumber(right.at) or 0)
-    end)
-    -- The newest ones, copied: table.remove(t, 1) moves every later entry, once
-    -- per entry dropped, on the game thread.
-    if #killAudit > MAX_LEADERBOARD_KILL_AUDIT_DIAGNOSTICS then
-        local newest = {}
-        for i = #killAudit - MAX_LEADERBOARD_KILL_AUDIT_DIAGNOSTICS + 1, #killAudit do
-            newest[#newest + 1] = killAudit[i]
-        end
-        killAudit = newest
+    local killAudit = {}
+    for i, item in ipairs(newest) do
+        local entry = item.entry
+        killAudit[i] = {
+            username = item.username,
+            at = entry.at,
+            source = entry.source,
+            kind = entry.kind,
+            previousKills = entry.previousKills,
+            currentKills = entry.currentKills,
+            addedKills = entry.addedKills,
+            allTimeBefore = entry.allTimeBefore,
+            allTimeAfter = entry.allTimeAfter,
+        }
     end
 
     local sweep = PanelBridge.leaderboardSweep

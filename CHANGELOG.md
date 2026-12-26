@@ -22,6 +22,7 @@ The Events page no longer offers "Teleport self", which could never work from th
 Backup zips open in 7-Zip and unzip again; earlier ones can still be restored from the panel (#346).
 Backups with files over 4 GB, or with certain data in them, can be restored.
 The load order page no longer scrolls away to a blank page (#366).
+Opening the Leaderboard no longer freezes the game on servers with many players (reported by owire).
 Give, kill, weather and other bridge commands no longer reach another server after a switch.
 Old bridge commands no longer run again at every game server start.
 Automatic game updates stop when the active server changes, use its own branch, and leave a game folder another running server uses alone.
