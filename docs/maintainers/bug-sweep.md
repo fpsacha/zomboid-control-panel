@@ -290,4 +290,6 @@ On `fix/bug-sweep-2026-12` from `5ddbf593`. All 615 source files (about 305,000 
 - The new texts in the nine other languages have not been read by native speakers.
 - Read less closely: `serverConfigSchema.ts` from line 420 on, the developer scripts and the demo files.
 
+**Tests run (Windows).** Server: 1,067 files, no failures, with the six load-sensitive files run on their own; Linux-only cases are skipped there and left to CI. Client: 645 files, 8,578 passed. Type check, lint and the `check:*` scripts pass. In demo mode the load order page and 17 other pages were opened. Most new tests were also run against the old code and failed there; a few small client fixes have no such proof or no test.
+
 **Script safety.** A reviewer's proof script imported server code and opened the checkout's real `data/db.json`. `DATA_DIR` does not redirect it; `server/utils/paths.js` reads `PANEL_PATHS_CONFIG_PATH`. Run server code only through Vitest, whose setup file gives each test its own data folder.
