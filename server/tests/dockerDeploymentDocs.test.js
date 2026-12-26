@@ -181,11 +181,12 @@ describe("Docker deployment guidance", () => {
     expect(readRepoFile("docker/all-in-one/docker-compose.yml")).toMatch(/^ {6}CORS_ORIGINS: \$\{CORS_ORIGINS:/m);
   });
 
-  // One sentence, in one place: every other guide links to it.
-  it("states which PanelBridge method a game version needs only in the README", () => {
-    expect(readRepoFile("README.md")).toContain("**Which method your game version needs:**");
+  // The README has the general statement; no guide may still claim that the
+  // panel-installed bridge cannot work there, or that the item is missing.
+  it("says that both PanelBridge methods work on current game versions", () => {
+    expect(readRepoFile("README.md")).toContain("both ways below work on every Build 42 version");
     for (const file of fs.readdirSync(new URL("../../docs/install/", import.meta.url))) {
-      expect(readRepoFile(`docs/install/${file}`), file).not.toMatch(/42\.23|Not available yet: the PanelBridge/);
+      expect(readRepoFile(`docs/install/${file}`), file).not.toMatch(/must come from the Steam Workshop|Game versions that still allow it|Not available yet: the PanelBridge/);
     }
   });
 

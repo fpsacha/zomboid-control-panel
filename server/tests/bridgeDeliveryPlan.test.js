@@ -141,6 +141,7 @@ describe("to Local, automatic", () => {
     expect(plan).toMatchObject({ from: "workshop", to: "local", blocked: null });
     expect(plan.steps).toEqual([
       { kind: "installFile", file: looseServerPath(files.installDir), version: expect.any(String) },
+      { kind: "installFile", file: path.join(files.dataDir, "mods", MOD), version: expect.any(String) },
       { kind: "iniRemove", key: "Mods", value: MOD, file: files.iniPath, serverName: "Server One" },
       { kind: "iniRemove", key: "WorkshopItems", value: WS_ID, file: files.iniPath, serverName: "Server One" },
       { kind: "iniRemove", key: "WorkshopItems", value: "999", file: files.iniPath, serverName: "Server One" },
@@ -197,7 +198,7 @@ describe("to Local, automatic", () => {
     dbState.servers = [server];
     const plan = await planDeliverySwitch(server, "local", deps);
     expect(plan).toMatchObject({ from: "local", blocked: null, restartRequired: true });
-    expect(plan.steps.map((step) => step.kind)).toEqual(["installFile", "iniRemove", "iniRemove", "recordMethod"]);
+    expect(plan.steps.map((step) => step.kind)).toEqual(["installFile", "installFile", "iniRemove", "iniRemove", "recordMethod"]);
   });
 
   // The removal takes the entries out of EVERY Mods=/WorkshopItems= line

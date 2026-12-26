@@ -281,17 +281,17 @@ If you installed a brand-new server with the Setup Wizard, steps 2 and 3 are alr
 
 PanelBridge is a server-side Lua mod that enables features RCON can't reach — teleport, heal, weather control, character export/import, inventory editing, sound triggers.
 
-**Which method your game version needs:** Project Zomboid 42.23 and later only let mods use files, so there PanelBridge must come from the Steam Workshop; on older versions both ways below work.
+**Which method your game version needs:** both ways below work on every Build 42 version. Project Zomboid 42.23 and later only let mods use files, so there the panel-installed one also keeps a server-only mod copy in the server's data folder. Players aren't asked for it.
 
-It can reach your server in two ways. Choose one per server under **Settings → PanelBridge → How PanelBridge is installed**. New servers start with the panel-installed one; when the game version blocks it, the panel asks you to switch. The choice covers every server profile that uses the same game folder.
+It can reach your server in two ways. Choose one per server under **Settings → PanelBridge → How PanelBridge is installed**. New servers start with the panel-installed one. If the game still blocks it, the panel says what to do. The choice covers every server profile that uses the same game folder.
 
 | | **Installed by the panel** (default) | **Steam Workshop** (Preview) |
 | --- | --- | --- |
-| How it gets there | The panel copies `PanelBridge.lua` into the game folder before every start | The server downloads it from the Workshop when it starts |
+| How it gets there | The panel copies PanelBridge into the game folder and, for 42.23 and later, into the data folder's `mods` folder before every start | The server downloads it from the Workshop when it starts |
 | `DoLuaChecksum` | Must stay `false` | Can be turned back on |
 | Players | Download nothing | Get a one-click install prompt when they join |
 | Servers without Steam (`-nosteam`) | Work | Not supported |
-| Hosted / SFTP servers | Re-upload `PanelBridge.lua` after each panel update | Two INI entries, nothing to upload |
+| Hosted / SFTP servers | Re-upload the files after each panel update | Two INI entries, nothing to upload |
 | After a PanelBridge update | Nothing to do | New players can't join until the server restarts |
 
 #### PanelBridge on the Steam Workshop

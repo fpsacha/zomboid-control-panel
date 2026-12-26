@@ -104,8 +104,8 @@ config editor.
 
 | | Option A: Steam Workshop | Option B: upload the file |
 | --- | --- | --- |
-| Works on | Build 42 servers running in Steam mode (not started with `-nosteam`) | Game versions that still allow it (see above), including Build 41, and servers that launch without Steam |
-| What you change | Two entries in the server's `.ini` | Upload `PanelBridge.lua`, set `DoLuaChecksum=false` |
+| Works on | Build 42 servers running in Steam mode (not started with `-nosteam`) | Any server, including Build 41 and servers that launch without Steam |
+| What you change | Two entries in the server's `.ini` | Upload `PanelBridge.lua` (42.23 and later: to two places), set `DoLuaChecksum=false` |
 | Players | Install "Zomboid Control Panel Bridge" with one click when they join | Download nothing |
 | Lua integrity check (`DoLuaChecksum`) | Can go back on once the panel confirms the switch | Must stay off, or players can't join |
 | After a panel update | Nothing to upload. After each PanelBridge update on the Workshop, new players can't join until the server restarts | Upload the new `PanelBridge.lua` |
@@ -171,6 +171,19 @@ Workshop](troubleshooting.md#server-wont-start-after-switching-to-the-workshop).
     by provider — Indifferent Broccoli calls it the server's file root; look
     for an existing `media/lua/server/` path and drop the file next to
     what's already there).
+
+    **Project Zomboid 42.23 or later** only lets mods use files, so it needs
+    a second copy in the server's Zomboid data folder (the one that holds
+    `Server/` and `Saves/`). Create these two files there:
+    - `mods/ZCPB/common/media/lua/server/PanelBridge.lua`: the same file.
+    - `mods/ZCPB/42/mod.info`: a text file with these two lines:
+      ```ini
+      name=Zomboid Control Panel Bridge
+      id=ZCPB
+      ```
+
+    The first copy finds the second one by itself. Don't add `ZCPB` to
+    `Mods=`: the game would then refuse players who don't have the mod.
 11. Open your server's `.ini` file — through the provider's config editor,
     or by downloading and re-uploading it through the same file manager —
     and set:
@@ -185,7 +198,8 @@ Workshop](troubleshooting.md#server-wont-start-after-switching-to-the-workshop).
 `DoLuaChecksum=false`, and the server comes back up without a checksum
 error in its console.
 
-After each panel update, upload the new `PanelBridge.lua` the same way and
+After each panel update, upload the new `PanelBridge.lua` the same way (on
+42.23 and later, to both places) and
 restart. Once the SFTP bridge is running, Settings → PanelBridge shows
 **Bridge mod update available** when the server's copy is older than the
 panel's.

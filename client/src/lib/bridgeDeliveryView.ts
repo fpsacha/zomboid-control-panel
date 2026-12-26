@@ -452,6 +452,19 @@ export interface RestartWarning {
   players: 'some' | 'none' | 'unknown'
 }
 
+// What to say and offer when Project Zomboid 42.23+ refused the bridge its
+// files. A panel older than the `looseFix` field only knew the switch.
+export function getLooseRefusedView(status: DeliveryStatus): { titleKey: string; bodyKey: string; action: DeliveryAction } {
+  switch (status.looseFix) {
+    case 'restart':
+      return { titleKey: 'looseRefused.restartTitle', bodyKey: 'looseRefused.restartBody', action: 'restartNow' }
+    case 'install':
+      return { titleKey: 'looseRefused.installTitle', bodyKey: 'looseRefused.installBody', action: 'installNow' }
+    default:
+      return { titleKey: 'looseRefused.title', bodyKey: 'looseRefused.body', action: 'switchToWorkshop' }
+  }
+}
+
 export function getRestartWarning(status: DeliveryStatus, playerCount: number | null): RestartWarning {
   if (status.live?.alive === true && playerCount != null) {
     return playerCount > 0 ? { minutes: RESTART_WARNING_MINUTES, players: 'some' } : { minutes: 0, players: 'none' }
@@ -488,6 +501,8 @@ export function describeDeliveryStep(step: DeliveryStep): DeliveryStepView {
       return step.version
         ? { key: 'step.installFile', params: { file: step.file, version: step.version }, serverName: null }
         : { key: 'step.installFileNoVersion', params: { file: step.file }, serverName: null }
+    case 'removeCopy':
+      return { key: 'step.removeCopy', params: { file: step.file }, serverName: null }
     case 'recordMethod':
       return {
         key: step.method === 'workshop' ? 'step.recordMethodWorkshop' : 'step.recordMethodLocal',
@@ -634,6 +649,7 @@ const DELIVERY_STEP_KINDS: Readonly<Record<DeliveryStep['kind'], true>> = {
   iniSet: true,
   archiveFile: true,
   installFile: true,
+  removeCopy: true,
   recordMethod: true,
 }
 

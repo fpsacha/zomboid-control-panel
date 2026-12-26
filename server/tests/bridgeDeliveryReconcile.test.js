@@ -72,7 +72,10 @@ describe("panel-installed (local)", () => {
     dbState.servers = [server];
     const first = await reconcileBridge(server, { reason: "launch" });
     expect(first).toMatchObject({ method: "local", skipped: null, warnings: [] });
-    expect(first.actions).toEqual([{ kind: "installed", path: looseServerPath(files.installDir) }]);
+    expect(first.actions).toEqual([
+      { kind: "installed", path: looseServerPath(files.installDir) },
+      { kind: "modCopyInstalled", path: path.join(files.dataDir, "mods", MOD) },
+    ]);
 
     fs.writeFileSync(looseServerPath(files.installDir), 'local VERSION = "0.0.1"\n');
     const second = await reconcileBridge(server, { reason: "launch" });
@@ -94,7 +97,7 @@ describe("panel-installed (local)", () => {
     const server = makeServer(files);
     dbState.servers = [server];
     const result = await reconcileBridge(server, { reason });
-    expect(result.actions.map((action) => action.kind)).toEqual(["installed"]);
+    expect(result.actions.map((action) => action.kind)).toEqual(["installed", "modCopyInstalled"]);
   });
 
   it("archives the legacy client companion and root mod.info, and removes stale temp files", async () => {
@@ -104,7 +107,7 @@ describe("panel-installed (local)", () => {
     const server = makeServer(files);
     dbState.servers = [server];
     const result = await reconcileBridge(server, { reason: "boot" });
-    expect(result.actions.map((action) => action.kind)).toEqual(["tempRemoved", "legacyArchived", "legacyArchived", "installed"]);
+    expect(result.actions.map((action) => action.kind)).toEqual(["tempRemoved", "legacyArchived", "legacyArchived", "installed", "modCopyInstalled"]);
     for (const leftover of [client, rootInfo, temp]) expect(fs.existsSync(leftover)).toBe(false);
   });
 
@@ -209,7 +212,10 @@ describe("panel-installed, but the settings load the Workshop copy with the chec
 
     fs.rmSync(looseServerPath(files.installDir));
     fs.writeFileSync(files.iniPath, `Mods =OtherMod;${MOD}\r\nDoLuaChecksum=true\r\n`);
-    expect((await reconcileBridge(server, { reason: "launch" })).actions.map((action) => action.kind)).toEqual(["installed"]);
+    expect((await reconcileBridge(server, { reason: "launch" })).actions.map((action) => action.kind)).toEqual([
+      "installed",
+      "modCopyInstalled",
+    ]);
     // ...and a Local server with the check on and no entries is still told
     // players are blocked.
     expect((await getDeliveryStatus(server, {})).checksum.playersBlocked).toBe(true);
