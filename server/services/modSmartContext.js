@@ -15,6 +15,7 @@ import { profileModFolders } from "../utils/modContentProfile.js";
 import { classifyMods } from "../utils/modClassification.js";
 import { buildLoadOrderConstraints, planLoadOrder } from "../utils/modSmartSort.js";
 import { normalizeGroup } from "../utils/modGroups.js";
+import { createPause } from "../utils/timeSlice.js";
 import { VANILLA_MAP_FOLDERS } from "../utils/modHealth.js";
 import { getBridgeManaged } from "./bridgeDelivery.js";
 import {
@@ -121,7 +122,9 @@ export async function loadModSmartContext({ content, serverPath, zomboidDataPath
   const itemMods = new Map();
   const itemsOnDisk = new Set();
   const workshopMods = [];
+  const pause = createPause();
   for (const workshopId of lists.workshopItems) {
+    await pause();
     if (!WORKSHOP_ID.test(workshopId)) continue;
     const base = itemFolder(workshopId, serverPath);
     if (!base) continue;
@@ -291,16 +294,18 @@ export async function loadHealthExtras(ctx, { locate }) {
   ]).filter((id) => id && !ctx.legacyMods.has(id));
   const located = new Map();
   if (missingIds.length > 0 && typeof locate === "function") {
-    for (const [id, workshopId] of locate(missingIds, ctx.workshopItems, ctx.serverPath)) {
+    for (const [id, workshopId] of await locate(missingIds, ctx.workshopItems, ctx.serverPath)) {
       if (!ctx.workshopItems.includes(workshopId)) located.set(id, workshopId);
     }
   }
 
   const listed = new Set(ctx.workshopItems);
   const extraItemMods = new Map();
+  const pause = createPause();
   for (const requires of ctx.steamRequires.values()) {
     for (const { workshopId } of requires) {
       if (listed.has(workshopId) || extraItemMods.has(workshopId) || !WORKSHOP_ID.test(workshopId)) continue;
+      await pause();
       if (!itemFolder(workshopId, ctx.serverPath)) continue;
       extraItemMods.set(
         workshopId,
@@ -323,6 +328,7 @@ export async function loadHealthExtras(ctx, { locate }) {
   const itemMapFolders = new Map();
   for (const workshopId of ctx.itemsOnDisk) {
     if (!unexplained && loadedItems.has(workshopId)) continue;
+    await pause();
     itemMapFolders.set(workshopId, findMapFoldersFromWorkshop(workshopId, ctx.serverPath));
   }
 
