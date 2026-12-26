@@ -35,6 +35,7 @@ Status colours and small grey text are easier to read, in the dark and light the
 Server settings: every field now has a name for screen readers.
 World Map no longer shows a loaded car a second time at its saved spot (needs the new PanelBridge).
 World Map is about three times faster with many players, vehicles and safehouses.
+Windows: the panel starts PowerShell to look for a running server about once a minute instead of 7-8 times, and stays responsive while it reads long mod lists.
 PanelBridge works again on Project Zomboid 42.23 when the panel installs it, and players download nothing; restart the server once after updating (#350).
 The panel opens much faster: the first visit downloads about 0.5 MB instead of 2.9 MB, because only your language is loaded.
 After switching servers, Server Config, Files and remote logs no longer open or save the previous server's files over SFTP.

@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// The data folder is a path that exists on no computer: the route judges the
+// real folder (services/zomboidDataPath.js), and "/zomboid" is a real one on
+// some, e.g. D:\Zomboid on Windows.
 const createServer = vi.fn();
 const discoverMounts = vi.fn();
 const discoverMountIssues = vi.fn(() => []);
@@ -72,7 +75,7 @@ describe("POST /api/servers/create-from-discovery", () => {
     discoverMounts.mockReturnValue([
       {
         installPath: "/pz-server",
-        dataPath: "/zomboid",
+        dataPath: "/zcp-test-no-such-folder/zomboid",
         serverNames: ["servertest"],
       },
     ]);
@@ -106,7 +109,7 @@ describe("POST /api/servers/create-from-discovery", () => {
   it("rejects a traversing serverName", async () => {
     const response = await runCreate({
       installPath: "/pz-server",
-      dataPath: "/zomboid",
+      dataPath: "/zcp-test-no-such-folder/zomboid",
       serverName: "../../secrets",
     });
 
@@ -116,7 +119,7 @@ describe("POST /api/servers/create-from-discovery", () => {
 
   it("requires an administrator", async () => {
     const response = await runCreate(
-      { installPath: "/pz-server", dataPath: "/zomboid" },
+      { installPath: "/pz-server", dataPath: "/zcp-test-no-such-folder/zomboid" },
       { role: "viewer" },
     );
 
@@ -127,14 +130,14 @@ describe("POST /api/servers/create-from-discovery", () => {
   it("creates from the discovered paths and masks returned credentials", async () => {
     const response = await runCreate({
       installPath: "/pz-server",
-      dataPath: "/zomboid",
+      dataPath: "/zcp-test-no-such-folder/zomboid",
       serverName: "servertest",
     });
 
     expect(createServer).toHaveBeenCalledWith(
       expect.objectContaining({
         installPath: "/pz-server",
-        zomboidDataPath: "/zomboid",
+        zomboidDataPath: "/zcp-test-no-such-folder/zomboid",
         serverName: "servertest",
       }),
     );
@@ -154,7 +157,7 @@ describe("POST /api/servers/create-from-discovery", () => {
 
     const response = await runCreate({
       installPath: "/pz-server",
-      dataPath: "/zomboid",
+      dataPath: "/zcp-test-no-such-folder/zomboid",
       serverName: "servertest",
     });
 
@@ -170,7 +173,7 @@ describe("POST /api/servers/create-from-discovery", () => {
 
     await runCreate({
       installPath: "/pz-server",
-      dataPath: "/zomboid",
+      dataPath: "/zcp-test-no-such-folder/zomboid",
       serverName: "servertest",
     });
 
@@ -185,7 +188,7 @@ describe("POST /api/servers/create-from-discovery", () => {
 
     await runCreate({
       installPath: "/pz-server",
-      dataPath: "/zomboid",
+      dataPath: "/zcp-test-no-such-folder/zomboid",
       serverName: "servertest",
     });
 
@@ -200,7 +203,7 @@ describe("POST /api/servers/create-from-discovery", () => {
 
     const response = await runCreate({
       installPath: "/pz-server",
-      dataPath: "/zomboid",
+      dataPath: "/zcp-test-no-such-folder/zomboid",
       serverName: "servertest",
     });
 
@@ -222,7 +225,7 @@ describe("POST /api/servers/create-from-discovery", () => {
     // beforeEach's default probeDataPath already returns a single name.
     const response = await runCreate({
       installPath: "/pz-server",
-      dataPath: "/zomboid",
+      dataPath: "/zcp-test-no-such-folder/zomboid",
     });
 
     expect(response.status).not.toHaveBeenCalledWith(400);
@@ -239,7 +242,7 @@ describe("POST /api/servers/create-from-discovery", () => {
 
     const response = await runCreate({
       installPath: "/pz-server",
-      dataPath: "/zomboid",
+      dataPath: "/zcp-test-no-such-folder/zomboid",
     });
 
     expect(response.status).toHaveBeenCalledWith(400);
@@ -258,14 +261,14 @@ describe("POST /api/servers/create-from-discovery", () => {
     discoverMounts.mockReturnValue([
       {
         installPath: "/pz-server",
-        dataPath: "/zomboid",
+        dataPath: "/zcp-test-no-such-folder/zomboid",
         serverNames: ["ServerA", "ServerB"],
       },
     ]);
 
     const response = await runCreate({
       installPath: "/pz-server",
-      dataPath: "/zomboid",
+      dataPath: "/zcp-test-no-such-folder/zomboid",
       serverName: "ServerB",
     });
 
@@ -278,7 +281,7 @@ describe("POST /api/servers/create-from-discovery", () => {
   it("rejects non-string discovery paths with a client error", async () => {
     const response = await runCreate({
       installPath: { path: "/pz-server" },
-      dataPath: "/zomboid",
+      dataPath: "/zcp-test-no-such-folder/zomboid",
     });
 
     expect(response.status).toHaveBeenCalledWith(400);
@@ -333,7 +336,7 @@ describe("GET /api/servers/discover-mounts", () => {
     discoverMounts.mockReturnValue([]);
     discoverMountIssues.mockReturnValue([]);
     scanAllCandidates.mockReturnValue([
-      { installPath: "/pz-server", dataPath: "/zomboid", source: "common-mount", status: "ready", reason: "Found a complete Project Zomboid server here -- server files and save data both present.", serverNames: ["servertest"], hasStartScript: true, hasPanelBridge: false },
+      { installPath: "/pz-server", dataPath: "/zcp-test-no-such-folder/zomboid", source: "common-mount", status: "ready", reason: "Found a complete Project Zomboid server here -- server files and save data both present.", serverNames: ["servertest"], hasStartScript: true, hasPanelBridge: false },
       { installPath: "/data", dataPath: null, source: "generic-single-mount", status: "not-mounted", reason: "Not mounted -- this container path doesn't exist. If you're on Docker or Unraid, check the volume/bind-mount mapping for this path in your container's settings.", serverNames: [], hasStartScript: false, hasPanelBridge: false },
     ]);
 
