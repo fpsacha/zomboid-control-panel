@@ -535,7 +535,7 @@ export function ServersOverview({
                       <Label htmlFor={backupCheckboxId} className="cursor-pointer text-[11px] text-muted-foreground">
                         {t('serversOverview.scheduledBackupLabel')}
                       </Label>
-                      <span className={cn('text-[11px]', backedUpOnSchedule || lastBackupAt ? 'text-muted-foreground/70' : 'text-warning')}>
+                      <span className={cn('text-[11px]', backedUpOnSchedule || lastBackupAt ? 'text-muted-foreground' : 'text-warning')}>
                         {lastBackupAt
                           ? t('serversOverview.lastBackup', { age: ageOf(t as never, lastBackupAt) })
                           : t('serversOverview.noBackup')}

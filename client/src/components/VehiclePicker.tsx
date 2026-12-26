@@ -455,17 +455,17 @@ export function VehiclePicker({ value, onChange, disabled, placeholder }: Vehicl
                         >
                           <span className="flex-1 min-w-0 truncate font-medium">{formatVehicleName(veh)}</span>
                           {typeof veh.seats === 'number' && veh.seats > 0 && (
-                            <span className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground/60 shrink-0 tabular-nums" title={t('seatsTitle', { count: veh.seats })}>
+                            <span className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground shrink-0 tabular-nums" title={t('seatsTitle', { count: veh.seats })}>
                               <Users className="w-2.5 h-2.5" />
                               {veh.seats}
                             </span>
                           )}
                           {typeof veh.mass === 'number' && veh.mass > 0 && (
-                            <span className="text-[10px] text-muted-foreground/40 shrink-0 tabular-nums" title={`${veh.mass}kg`}>
+                            <span className="text-[10px] text-muted-foreground shrink-0 tabular-nums" title={`${veh.mass}kg`}>
                               {(veh.mass / 1000).toFixed(1)}t
                             </span>
                           )}
-                          <span className="text-[10px] text-muted-foreground/40 shrink-0 max-w-[30%] truncate font-mono">{veh.id.replace('Base.', '')}</span>
+                          <span className="text-[10px] text-muted-foreground shrink-0 max-w-[30%] truncate font-mono">{veh.id.replace('Base.', '')}</span>
                         </button>
                       )
                     })}

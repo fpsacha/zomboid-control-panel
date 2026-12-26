@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
+import { useEffect, useState, useCallback, useMemo, useRef, type MouseEvent } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -7,6 +7,7 @@ import { useConfirm } from '@/contexts/ConfirmContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { DisabledReason } from '@/components/DisabledReason'
 import { copyText, cn } from '@/lib/utils'
+import { revealWhenStacked } from '@/lib/revealBelow'
 import {
   Package,
   RefreshCw,
@@ -441,6 +442,15 @@ export default function Mods() {
     })
   }, [orderedModIds])
   const [selectedActiveWsId, setSelectedActiveWsId] = useState<string | null>(null)
+  const activeInspectorRef = useRef<HTMLElement>(null)
+  const inspectActiveItem = useCallback((wsId: string, event: MouseEvent<HTMLElement>) => {
+    setSelectedActiveWsId(wsId)
+    // A click on one of the row's own controls (enable, copy, its menu)
+    // selects the row too, but must not scroll the page away from the list.
+    const control = (event.target as Element).closest('button, a, [role^="menuitem"]')
+    if (control && !control.hasAttribute('data-row-open')) return
+    revealWhenStacked(() => activeInspectorRef.current, 1280)
+  }, [])
   const [savingModOrder, setSavingModOrder] = useState(false)
   // bug-hunt-2026-09-04/05: modsApi.saveModOrder(orderedModIds) takes no
   // server id -- it resolves the active server fresh server-side per
@@ -783,7 +793,7 @@ export default function Mods() {
         setMods(results[0].value.mods || [])
       } else {
         reportClientError('Failed to fetch tracked mods.', results[0].reason)
-        setFetchError('Mod list is temporarily unavailable. Retrying...')
+        setFetchError(t('fetchError.description'))
         if (trackedModsRetryRef.current) clearTimeout(trackedModsRetryRef.current)
         trackedModsRetryRef.current = setTimeout(async () => {
           try {
@@ -792,7 +802,7 @@ export default function Mods() {
             setFetchError(null)
           } catch (error) {
             reportClientError('Failed to retry tracked mods fetch.', error)
-            setFetchError('Unable to load the mod list. Use Sync or reload the page to retry.')
+            setFetchError(t('fetchError.description'))
           }
         }, 1500)
       }
@@ -822,19 +832,19 @@ export default function Mods() {
           reportClientError(`Failed to fetch mods data (index ${index}).`, (result as PromiseRejectedResult).reason)
         })
         if (failures.length === results.length) {
-          setFetchError('Failed to load mod data. The backend may be unreachable.')
+          setFetchError(t('fetchError.description'))
         }
       }
     } catch (error) {
       reportClientError('Failed to fetch mods data.', error)
-      setFetchError('Failed to load mod data. The backend may be unreachable.')
+      setFetchError(t('fetchError.description'))
     }
     setInitialLoading(false)
     // After any tracked-mod refresh, re-check the collection chip in the
     // background. The status hook short-circuits if no collection is wired,
     // so this is a no-op for users who don't use the feature.
     fetchCollectionStatusRef.current?.().catch(() => {})
-  }, [syncOrderFromServer])
+  }, [syncOrderFromServer, t])
 
   const handleOpenWorkshopBrowser = useCallback(async () => {
     try {
@@ -2799,7 +2809,7 @@ export default function Mods() {
             {mod.last_checked ? (
               <span>{t('installedTab.checkedOn', { date: formatDate(mod.last_checked) })}</span>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded border border-dashed border-muted-foreground/30 bg-muted/20 px-1.5 py-0 text-[10px] uppercase tracking-wider text-muted-foreground/80">
+              <span className="inline-flex items-center gap-1 rounded border border-dashed border-muted-foreground/30 bg-muted/20 px-1.5 py-0 text-[10px] uppercase tracking-wider text-muted-foreground">
                 <span className="inline-block h-1 w-1 rounded-full bg-muted-foreground/60" aria-hidden="true" />
                 {t('installedTab.unchecked')}
               </span>
@@ -2808,7 +2818,8 @@ export default function Mods() {
         }
         actions={
           <div className={`flex items-center gap-0.5 transition-opacity ${revealClass}`}>
-            <WorkshopLinkAction wsId={mod.workshop_id} label={label} hint={t('installedTab.openWorkshopPageHint')} />
+            {/* On a phone the thumbnail is the Workshop link; the name needs the width. */}
+            <span className="hidden sm:inline-flex"><WorkshopLinkAction wsId={mod.workshop_id} label={label} hint={t('installedTab.openWorkshopPageHint')} /></span>
             <RowActions
               ariaLabel={t('rowMenu.actionsAria', { name: label })}
               items={[
@@ -4430,6 +4441,16 @@ export default function Mods() {
                       action={{ label: t('nav.deactivated.label'), onClick: () => selectView('deactivated'), variant: 'outline' }}
                     />
                   </div>
+                ) : fetchError ? (
+                  // The list was never read, so it isn't known to be empty.
+                  <div className="p-6">
+                    <EmptyState
+                      type="disconnected"
+                      compact
+                      title={t('fetchError.title')}
+                      action={{ label: t('fetchError.retry'), onClick: () => void fetchData({ manual: true }), variant: 'outline' }}
+                    />
+                  </div>
                 ) : (
                   <div className="px-4 py-10 sm:px-8">
                     <div className="mx-auto max-w-2xl">
@@ -4712,7 +4733,7 @@ export default function Mods() {
                               </div>
                             </div>
                             <div className="flex shrink-0 items-center gap-0.5">
-                              <WorkshopLinkAction wsId={mod.workshop_id} label={name} hint={t('deactivatedTab.openWorkshopPageTooltip')} />
+                              <span className="hidden sm:inline-flex"><WorkshopLinkAction wsId={mod.workshop_id} label={name} hint={t('deactivatedTab.openWorkshopPageTooltip')} /></span>
                               <DisabledReason reason={!canManageMods ? t('permissions.noModsManage') : null}>
                                 <Button
                                   variant="outline"
@@ -5068,7 +5089,7 @@ export default function Mods() {
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(event) => event.stopPropagation()}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warning/40 bg-warning/10 px-2 text-[11px] font-medium text-foreground hover:bg-warning/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warning/40 bg-warning/10 px-2 text-[11px] font-medium text-foreground hover:bg-warning/20 [@media(pointer:coarse)]:!min-h-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
                       aria-label={t('whatChanged.aria', { name: label })}
                     >
                       <History className="h-3 w-3 text-warning" aria-hidden="true" />
@@ -5076,6 +5097,19 @@ export default function Mods() {
                     </a>
                   ) : null}
                 </>
+              )
+
+              // A real button, so the item's details open from the keyboard too;
+              // its click bubbles to the row, which does the selecting.
+              const rowTitle = (name: string) => (
+                <button
+                  type="button"
+                  data-row-open=""
+                  aria-current={isInspected ? 'true' : undefined}
+                  className="line-clamp-2 min-w-0 rounded text-start text-sm font-semibold leading-tight text-foreground [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70 sm:line-clamp-1 [@media(pointer:coarse)]:min-h-6 [@media(pointer:coarse)]:min-w-0"
+                >
+                  {name}
+                </button>
               )
 
               const selectBox = activeSelecting ? (
@@ -5110,7 +5144,7 @@ export default function Mods() {
                     key={g.wsId}
                     selected={isInspected}
                     dimmed={!mod0.enabled}
-                    onClick={() => setSelectedActiveWsId(g.wsId)}
+                    onClick={(event) => inspectActiveItem(g.wsId, event)}
                     leading={
                       <div className="flex items-center gap-2">
                         {selectBox}
@@ -5124,7 +5158,7 @@ export default function Mods() {
                         </DisabledReason>
                       </div>
                     }
-                    title={<span className="truncate text-sm font-semibold leading-tight text-foreground">{mod0.name || mod0.id}</span>}
+                    title={rowTitle(mod0.name || mod0.id)}
                     titleBadges={
                       <>
                         {mod0.name !== mod0.id && (
@@ -5152,7 +5186,8 @@ export default function Mods() {
                     }
                     actions={
                       <>
-                        <WorkshopLinkAction wsId={g.wsId} label={mod0.name || mod0.id} />
+                        {/* On a phone the details the row opens have the Workshop link. */}
+                        <span className="hidden sm:inline-flex"><WorkshopLinkAction wsId={g.wsId} label={mod0.name || mod0.id} /></span>
                         {menu}
                       </>
                     }
@@ -5166,14 +5201,14 @@ export default function Mods() {
                   key={g.wsId}
                   selected={isInspected}
                   dimmed={!g.someEnabled}
-                  onClick={() => setSelectedActiveWsId(g.wsId)}
+                  onClick={(event) => inspectActiveItem(g.wsId, event)}
                   leading={
                     <div className="flex items-center gap-2">
                       {selectBox}
                       <div className={cn('h-2 w-2 rounded-sm', g.allEnabled ? 'bg-success' : g.someEnabled ? 'bg-success/40' : 'bg-muted-foreground/20')} aria-hidden="true" />
                     </div>
                   }
-                  title={<span className="truncate text-sm font-semibold leading-tight text-foreground">{label}</span>}
+                  title={rowTitle(label)}
                   titleBadges={
                     <>
                       <span
@@ -5192,7 +5227,7 @@ export default function Mods() {
                   meta={<WorkshopIdChip wsId={g.wsId} onCopied={(id) => toast({ title: t('installedTab.copiedTitle'), description: t('installedTab.copiedWorkshopId', { id }) })} />}
                   actions={
                     <>
-                      <WorkshopLinkAction wsId={g.wsId} label={label} hint={t('activeMods.openWorkshopToChooseHint')} />
+                      <span className="hidden sm:inline-flex"><WorkshopLinkAction wsId={g.wsId} label={label} hint={t('activeMods.openWorkshopToChooseHint')} /></span>
                       {menu}
                     </>
                   }
@@ -5238,16 +5273,16 @@ export default function Mods() {
                               const styleClass = isScanClashing
                                 ? (mod.enabled ? 'bg-destructive/20 text-destructive hover:bg-destructive/30 ring-1 ring-destructive/50' : 'bg-destructive/5 text-destructive/60 hover:bg-destructive/10 ring-1 ring-destructive/20')
                                 : hasScanOverlap
-                                  ? (mod.enabled ? 'bg-success/15 text-success hover:bg-success/25 ring-1 ring-warning/30' : 'bg-muted/15 text-muted-foreground/75 hover:text-muted-foreground hover:bg-muted/25 ring-1 ring-warning/20')
+                                  ? (mod.enabled ? 'bg-success/15 text-success hover:bg-success/25 ring-1 ring-warning/30' : 'bg-muted/15 text-muted-foreground hover:text-muted-foreground hover:bg-muted/25 ring-1 ring-warning/20')
                                   : isDupe
                                     ? (mod.enabled ? 'bg-warning/15 text-warning hover:bg-warning/25 ring-1 ring-warning/30' : 'bg-warning/5 text-warning/50 hover:bg-warning/10 ring-1 ring-warning/20')
                                     : !scanned
                                       ? (mod.enabled
-                                        ? 'border border-dashed border-muted-foreground/40 bg-transparent text-muted-foreground/70 hover:bg-muted/15'
+                                        ? 'border border-dashed border-muted-foreground/40 bg-transparent text-muted-foreground hover:bg-muted/15'
                                         : 'border border-dashed border-muted-foreground/25 bg-transparent text-muted-foreground/40 hover:bg-muted/10')
                                       : (mod.enabled
                                         ? 'bg-success/15 text-success hover:bg-success/25'
-                                        : 'bg-muted/15 text-muted-foreground/75 hover:text-muted-foreground hover:bg-muted/25')
+                                        : 'bg-muted/15 text-muted-foreground hover:text-muted-foreground hover:bg-muted/25')
                               return (
                                 <DisabledReason key={mod.id} reason={rowLockReason}>
                                   <button
@@ -5808,7 +5843,7 @@ export default function Mods() {
                     </div>
 
                     {inspectedGroup && (
-                      <aside className="border-t border-border/60 xl:sticky xl:top-3 xl:self-start xl:border-s xl:border-t-0" aria-label={t('activeMods.selectedItemAria')}>
+                      <aside ref={activeInspectorRef} className="scroll-mt-2 border-t border-border/60 xl:sticky xl:top-3 xl:self-start xl:border-s xl:border-t-0" aria-label={t('activeMods.selectedItemAria')}>
                         <div className="border-b border-border/50 px-4 py-3">
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
@@ -6455,7 +6490,7 @@ export default function Mods() {
                           </div>
                         )}
                       </DialogBody>
-                      <DialogFooter className="flex-col gap-2 sm:flex-row">
+                      <DialogFooter>
                         <Button variant="outline" onClick={() => setSavePresetOpen(false)} className="w-full sm:w-auto">
                           {t('presetsTab.cancel')}
                         </Button>
@@ -6738,13 +6773,13 @@ export default function Mods() {
                     onClick={handleImportCollection}
                     disabled={importingCollection || !canManageMods}
                     className="w-full sm:w-auto"
-                    aria-label={t('collectionDialog.fetchAria')}
                   >
                     {importingCollection ? (
                       <RefreshCw className="h-4 w-4 animate-spin" />
                     ) : (
                       <Download className="h-4 w-4" />
                     )}
+                    {t('collectionDialog.fetchAria')}
                   </Button>
                 </DisabledReason>
               </div>
@@ -7153,7 +7188,7 @@ export default function Mods() {
               </div>
             )}
           </DialogBody>
-          <DialogFooter className="flex-col gap-2 sm:flex-row">
+          <DialogFooter>
             <Button
               variant="outline"
               onClick={() => setAdvancedAddDialogOpen(false)}
@@ -7262,7 +7297,7 @@ export default function Mods() {
               </div>
             )}
           </DialogBody>
-          <DialogFooter className="flex-col gap-2 sm:flex-row">
+          <DialogFooter>
             <Button variant="outline" onClick={() => setRestartSettingsOpen(false)} className="w-full sm:w-auto">
               {t('restartSettingsDialog.cancel')}
             </Button>

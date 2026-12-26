@@ -60,7 +60,7 @@
     "retry": "Reintentar",
     "notFoundTitle": "No se encontró el registro de consola del servidor",
     "unavailableTitle": "El registro de consola del servidor no está disponible",
-    "notFoundDesc": "Comprobar que el servidor esté en ejecución",
+    "notFoundDesc": "El registro aparece cuando el servidor ha arrancado. Si ya está en ejecución, revisa su carpeta de datos en la página Servidores.",
     "streamLabel": "flujo",
     "paused": "Pausado",
     "live": "En vivo",

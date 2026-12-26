@@ -3847,7 +3847,7 @@ export default function Debug() {
                 <code className="font-mono text-[11px] break-all group-hover:text-primary transition-colors">
                   {value}
                 </code>
-                <Copy className="w-3 h-3 shrink-0 text-muted-foreground/60 group-hover:text-primary transition-colors" />
+                <Copy className="w-3 h-3 shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />
               </button>
             );
             const copyReport = async () => {
@@ -4273,7 +4273,7 @@ export default function Debug() {
                                             </span>
                                           )}
                                         </div>
-                                        <p className="mt-1 text-[10px] text-muted-foreground/70 leading-tight">
+                                        <p className="mt-1 text-[10px] text-muted-foreground leading-tight">
                                           {t("worldMapTab.tileCornerHint")}
                                         </p>
                                       </div>
@@ -5745,6 +5745,7 @@ export default function Debug() {
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
+                    aria-label={t("performanceTab.exportCsvTooltip")}
                     variant="outline"
                     size="sm"
                     onClick={downloadPerformanceCsv}
@@ -6231,7 +6232,7 @@ export default function Debug() {
                         filteredActivityEntries.length > 0 ? "" : "ms-auto",
                         activityPaused
                           ? "text-warning"
-                          : "text-muted-foreground/70",
+                          : "text-muted-foreground",
                       )}
                     >
                       {activityPaused ? t("activityTab.pausedPrefix") : ""}
@@ -6443,6 +6444,7 @@ export default function Debug() {
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
+                            aria-label={paused ? t("logsTab.resumeLiveUpdates") : t("logsTab.pauseLiveUpdates")}
                             variant={paused ? "default" : "outline"}
                             size="sm"
                             onClick={() => setPaused(!paused)}
@@ -6464,6 +6466,7 @@ export default function Debug() {
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
+                            aria-label={t("logsTab.refreshLogsTooltip")}
                             variant="outline"
                             size="sm"
                             onClick={fetchLogs}
@@ -6510,6 +6513,7 @@ export default function Debug() {
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
+                            aria-label={t("logsTab.clearDisplayTooltip")}
                             variant="outline"
                             size="sm"
                             onClick={clearLogs}
@@ -6758,7 +6762,7 @@ export default function Debug() {
                 <div>
                   <p className="label-micro mb-2">
                     {t("logsTab.individualFiles")}{" "}
-                    <span className="ms-1 font-mono tabular-nums normal-case tracking-normal text-muted-foreground/70">
+                    <span className="ms-1 font-mono tabular-nums normal-case tracking-normal text-muted-foreground">
                       · {logFiles.length}
                     </span>
                   </p>
@@ -6929,6 +6933,7 @@ export default function Debug() {
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
+                            aria-label={t("crashesTab.copyContentsTooltip")}
                             variant="outline"
                             size="sm"
                             onClick={async () => {
@@ -6952,6 +6957,7 @@ export default function Debug() {
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
+                            aria-label={t("crashesTab.downloadFileTooltip")}
                             variant="outline"
                             size="sm"
                             onClick={() => {
@@ -7089,7 +7095,7 @@ export default function Debug() {
                         t("healthTab.neverChecked")
                       )}
                     </p>
-                    <p className="text-xs text-muted-foreground/70 mt-0.5">
+                    <p className="text-xs text-muted-foreground mt-0.5">
                       {t("healthTab.autoRefreshes")}
                     </p>
                   </div>

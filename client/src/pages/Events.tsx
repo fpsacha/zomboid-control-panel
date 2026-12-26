@@ -707,7 +707,7 @@ function BridgeResultDisplay({ result, loading, onInlineAction, players }: Bridg
           {t('resultDisplay.operationFailed')}
         </div>
         <p className="mt-2 text-xs text-muted-foreground">{error || t('resultDisplay.unknownError')}</p>
-        <p className="mt-1 text-xs text-muted-foreground/70">{timestamp}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{timestamp}</p>
       </div>
     )
   }
@@ -836,7 +836,7 @@ function BridgeResultDisplay({ result, loading, onInlineAction, players }: Bridg
                     <p className="text-sm font-medium truncate">{title}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">{t('resultDisplay.ownerPrefix', { owner })} · {t('resultDisplay.membersCount', { count: members.length })}</p>
                     {members.length > 0 && (
-                      <p className="text-xs text-muted-foreground/70 mt-0.5 truncate">{t('resultDisplay.membersListPrefix', { list: members.map(String).join(', ') })}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5 truncate">{t('resultDisplay.membersListPrefix', { list: members.map(String).join(', ') })}</p>
                     )}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
@@ -914,7 +914,7 @@ function BridgeResultDisplay({ result, loading, onInlineAction, players }: Bridg
                     </div>
                     <p className="text-xs text-muted-foreground mt-0.5">{t('resultDisplay.ownerPrefix', { owner })} · {t('resultDisplay.membersCount', { count: members.length })}</p>
                     {members.length > 0 && (
-                      <p className="text-xs text-muted-foreground/70 mt-0.5 truncate">{t('resultDisplay.membersListPrefix', { list: members.map(String).join(', ') })}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5 truncate">{t('resultDisplay.membersListPrefix', { list: members.map(String).join(', ') })}</p>
                     )}
                   </div>
                 </div>
@@ -962,7 +962,7 @@ function BridgeResultDisplay({ result, loading, onInlineAction, players }: Bridg
       <button
         type="button"
         onClick={() => setShowRaw(!showRaw)}
-        className="flex items-center gap-1 text-xs text-muted-foreground/70 hover:text-muted-foreground transition-colors"
+        className="flex items-center gap-1 text-xs text-muted-foreground hover:text-muted-foreground transition-colors"
         aria-expanded={showRaw}
       >
         {showRaw ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
@@ -3320,7 +3320,7 @@ export default function Events() {
                     <span className="text-xs font-medium text-foreground/85 flex items-center gap-1.5">
                       <User className="w-3 h-3" /> {t('targetedSounds.atTargetLocation')}
                     </span>
-                    <span className="text-xs font-medium text-muted-foreground/70">
+                    <span className="text-xs font-medium text-muted-foreground">
                       {targetAll || !selectedPlayer ? t('targetedSounds.pickSpecificPlayer') : selectedPlayer}
                     </span>
                   </div>
@@ -3351,7 +3351,7 @@ export default function Events() {
                     <span className="text-xs font-medium text-foreground/85 flex items-center gap-1.5">
                       <MapPin className="w-3 h-3" /> {t('targetedSounds.atWorldCoords')}
                     </span>
-                    <span className="text-xs font-medium text-muted-foreground/70">
+                    <span className="text-xs font-medium text-muted-foreground">
                       {t('targetedSounds.coordRange')}
                     </span>
                   </div>

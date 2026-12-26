@@ -735,6 +735,9 @@ export default function Scheduler() {
         <>
           <PageAlerts alerts={pageAlerts} />
 
+          {/* Nothing was ever loaded: "No scheduled tasks" would be a claim
+              about a list nobody has seen. The alert says what to do. */}
+          {!(fetchError && !status) && <>
           <StatStrip items={overview} />
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
@@ -1392,6 +1395,7 @@ export default function Scheduler() {
               </SectionCard>
             </div>
           </div>
+          </>}
         </>
       )}
 

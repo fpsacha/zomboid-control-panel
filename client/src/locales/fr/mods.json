@@ -9,6 +9,7 @@
   },
   "fetchError": {
     "title": "Les données des mods n'ont pas pu être chargées",
+    "description": "Le panneau n'a pas pu lire la liste des mods. Vérifiez qu'il tourne toujours, puis réessayez.",
     "retry": "Réessayer"
   },
   "pageHeader": {

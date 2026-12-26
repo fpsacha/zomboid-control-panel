@@ -495,9 +495,9 @@ export function ItemPicker({ value, onChange, disabled, placeholder }: ItemPicke
             <div className="flex-1 min-w-0 overflow-y-auto overscroll-contain" role="listbox" id="itempicker-listbox" aria-label={t('itemListAria')}>
               {/* Category header */}
               <div className="sticky top-0 z-10 flex items-center gap-2.5 px-4 py-2 bg-muted/80 backdrop-blur-sm border-b border-border/30">
-                <ActiveIcon className="w-3.5 h-3.5 text-muted-foreground/70" />
+                <ActiveIcon className="w-3.5 h-3.5 text-muted-foreground" />
                 <span className="text-xs font-semibold text-muted-foreground tracking-wide uppercase">{activeCategoryLabel}</span>
-                <span className="text-xs text-muted-foreground/40 tabular-nums ms-auto">{totalFiltered.toLocaleString(i18n.language)} items</span>
+                <span className="text-xs text-muted-foreground tabular-nums ms-auto">{totalFiltered.toLocaleString(i18n.language)} items</span>
               </div>
 
               {totalFiltered === 0 ? (
@@ -550,10 +550,10 @@ export function ItemPicker({ value, onChange, disabled, placeholder }: ItemPicke
                               {item.name || item.id}
                             </span>
                             {typeof item.weight === 'number' && item.weight > 0 && (
-                              <span className="text-[10px] text-muted-foreground/50 tabular-nums shrink-0 px-1.5 py-0.5 rounded bg-muted/50">{fmtWeight(item.weight)}</span>
+                              <span className="text-[10px] text-muted-foreground tabular-nums shrink-0 px-1.5 py-0.5 rounded bg-muted/50">{fmtWeight(item.weight)}</span>
                             )}
                           </div>
-                          <span className="text-[11px] text-muted-foreground/40 font-mono block mt-0.5 truncate">{item.id}</span>
+                          <span className="text-[11px] text-muted-foreground font-mono block mt-0.5 truncate">{item.id}</span>
                         </div>
                       </button>
                     )

@@ -337,6 +337,7 @@
     "legacyBadge": "僅限 Build 41",
     "on": "開",
     "off": "關",
+    "defaultEmpty": "預設值：空",
     "defaultValue": "預設值：{{value}}",
     "rangeMinMax": "{{min}} – {{max}}",
     "rangeMin": "最小值：{{min}}",

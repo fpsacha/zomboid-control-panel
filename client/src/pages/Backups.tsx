@@ -54,6 +54,7 @@ import {
 import { useToast } from '@/components/ui/use-toast'
 import { useSocket } from '@/contexts/SocketContext'
 import { backupApi, serversApi, BackupStatus, ServerBackupArchive, BackupHistoryRecord, BackupSnapshot, type RestoreOutcome } from '@/lib/api'
+import { StopServerFirst, useActiveServerRunning } from '@/components/backups/StopServerFirst'
 import { ScheduledBackupServers } from '@/components/backups/ScheduledBackupServers'
 import { cn } from '@/lib/utils'
 import { getUserErrorMessage } from '@/lib/errorMessage'
@@ -337,6 +338,9 @@ export default function Backups() {
     open: false,
     backupName: null,
   })
+  // The server refuses a restore while the game server runs: known before
+  // the click, the dialog offers the stop instead of failing after it.
+  const { running: restoreTargetRunning, recheck: recheckRestoreTarget } = useActiveServerRunning(restoreDialog.open)
   const [deleteDialog, setDeleteDialog] = useState<{ open: boolean; names: string[] }>({
     open: false,
     names: [],
@@ -1395,15 +1399,19 @@ export default function Backups() {
   )
   const autoBackupNeedsAttention = lastScheduledAttemptFailed || lastScheduledSkippedForRestart
 
+  // Nothing was ever loaded: "0 backups, last backup never" and "No safety
+  // net" would be claims about a list nobody has seen.
+  const listUnavailable = loadError !== null && backups.length === 0
+
   const summary: StatStripItem[] = [
-    { id: 'count', label: t('statusCards.totalBackups'), value: backups.length, icon: Archive },
-    { id: 'size', label: t('statusCards.totalSize'), value: formatBytes(totalSize), icon: HardDrive },
+    { id: 'count', label: t('statusCards.totalBackups'), value: listUnavailable ? '-' : backups.length, icon: Archive },
+    { id: 'size', label: t('statusCards.totalSize'), value: listUnavailable ? '-' : formatBytes(totalSize), icon: HardDrive },
     {
       id: 'last',
       label: t('statusCards.lastBackup'),
       value: (
         <span className="block truncate text-base">
-          {backupStatus?.lastBackup ? formatDate(backupStatus.lastBackup.created) : t('statusCards.never')}
+          {backupStatus?.lastBackup ? formatDate(backupStatus.lastBackup.created) : statusUnknown ? '-' : t('statusCards.never')}
         </span>
       ),
       icon: Clock,
@@ -1661,7 +1669,7 @@ export default function Backups() {
           IDENTICAL to "auto-backup just isn't configured", and the switch --
           the only control on this page that turns scheduling on -- was
           unreachable until the operator manually created a first backup. */}
-      {backupsLoaded && <StatStrip items={summary} />}
+      {backupsLoaded && !(listUnavailable && !backupStatus) && <StatStrip items={summary} />}
 
       {/* The saved schedule's restart collisions. While the schedule card is
           open it shows the same notice for the schedule being edited
@@ -1827,7 +1835,7 @@ export default function Backups() {
         </SectionCard>
       )}
 
-      <SectionCard
+      {!listUnavailable && <SectionCard
         title={t('mainCard.title')}
         status={backupStatus && !backupStatus.savesExists ? (
           <StatusPill tone="warn" size="sm" label={t('mainCard.savesNotFound')} />
@@ -2032,7 +2040,7 @@ export default function Backups() {
             </ul>
           </>
         )}
-      </SectionCard>
+      </SectionCard>}
 
       <AlertDialog open={snapshotDialog !== null} onOpenChange={(open) => !open && setSnapshotDialog(null)}>
         <AlertDialogContent>
@@ -2113,18 +2121,20 @@ export default function Backups() {
                   }}
                 />
               </p>
-              <ul className="list-disc list-inside text-sm space-y-1 mt-2">
-                <li>{t('restoreDialog.bulletStopServer')}</li>
+              <ul className="list-disc ps-4 text-sm space-y-1 mt-2">
+                {restoreTargetRunning === null && <li>{t('restoreDialog.bulletStopServer')}</li>}
                 <li>{t('restoreDialog.bulletSafetyBackup')}</li>
                 <li>{t('restoreDialog.bulletUndoRequiresRestore')}</li>
               </ul>
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {restoreTargetRunning && <StopServerFirst onStopped={recheckRestoreTarget} />}
           <AlertDialogFooter>
             <AlertDialogCancel>{t('restoreDialog.cancel')}</AlertDialogCancel>
             <AlertDialogAction
+              disabled={restoreTargetRunning === true}
               onClick={() => restoreDialog.backupName && handleRestoreBackup(restoreDialog.backupName)}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90 disabled:bg-muted/30 disabled:text-muted-foreground"
             >
               {t('restoreDialog.confirm')}
             </AlertDialogAction>

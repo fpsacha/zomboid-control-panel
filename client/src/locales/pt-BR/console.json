@@ -60,7 +60,7 @@
     "retry": "Tentar novamente",
     "notFoundTitle": "Log do console do servidor não encontrado",
     "unavailableTitle": "Log do console do servidor indisponível",
-    "notFoundDesc": "Verifique se o servidor está em execução",
+    "notFoundDesc": "O log aparece depois que o servidor inicia. Se ele já está em execução, confira a pasta de dados dele na página Servidores.",
     "streamLabel": "fluxo",
     "paused": "Pausado",
     "live": "Ao vivo",

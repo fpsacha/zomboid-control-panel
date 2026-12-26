@@ -64,7 +64,7 @@ export function CharacterSummary({ sheet, record }: { sheet: CharacterSheet; rec
               </Badge>
             )}
             {powers.length > 0 && (
-              <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground/70">
+              <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
                 {t('character.summary.powersOn')}
               </span>
             )}
@@ -138,7 +138,7 @@ export function CharacterSummary({ sheet, record }: { sheet: CharacterSheet; rec
       {hasRecord && record && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <Trophy className="h-3.5 w-3.5 text-primary/70" aria-hidden="true" />
-          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground/70">{t('character.summary.record')}</span>
+          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">{t('character.summary.record')}</span>
           <span className="tabular-nums text-foreground/85">
             {t('character.summary.recordLine', {
               allTimeKills: formatNumber(record.allTimeKills ?? 0, language),

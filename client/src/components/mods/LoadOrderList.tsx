@@ -574,15 +574,17 @@ const LoadOrderRow = memo(function LoadOrderRow({
       // The `!` on the moved and dragged tints: the list stripes even rows
       // with a child selector that a plain bg class on the row loses to.
       className={cn(
-        'flex flex-wrap items-center gap-x-2 px-2.5 py-1 outline-none transition-colors duration-150 hover:bg-muted/15 sm:flex-nowrap',
+        'flex flex-wrap items-center gap-x-2 px-2.5 py-1.5 outline-none transition-colors duration-150 hover:bg-muted/15 sm:flex-nowrap sm:py-1',
         canDrag && 'cursor-move',
         dragging && 'opacity-30 !bg-primary/5',
         justMoved && '!bg-primary/[0.055] shadow-[inset_2px_0_0_hsl(var(--primary)/0.55)]',
       )}
     >
       {/* Only where the row can actually be dragged; `invisible` keeps its
-          column so rows don't shift sideways while the list is locked. */}
-      <GripVertical className={cn('h-3 w-3 shrink-0 text-muted-foreground/30', !canDrag && 'invisible')} aria-hidden="true" />
+          column so rows don't shift sideways while the list is locked.
+          Not at phone width: a touch screen can't drag rows, and the space
+          belongs to the mod's name. */}
+      <GripVertical className={cn('hidden h-3 w-3 shrink-0 text-muted-foreground/50 sm:block', !canDrag && 'invisible')} aria-hidden="true" />
       {marker && <span className={cn('h-4 w-1 shrink-0 rounded-full', groupDotClass(marker.color))} aria-hidden="true" />}
       {canManage && (
         <Checkbox
@@ -593,11 +595,15 @@ const LoadOrderRow = memo(function LoadOrderRow({
         />
       )}
       <span className="w-6 shrink-0 text-end text-[11px] tabular-nums text-muted-foreground">{idx + 1}</span>
-      {/* Shrinkable (truncates). Below `sm` the four 44px move controls take
-          a line of their own, so the mod ID stays readable at phone width. */}
-      <span className="min-w-0 truncate font-mono text-[11px]">{modId}</span>
-      {displayName ? <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{displayName}</span> : <span className="flex-1" />}
-      <KindChip insight={insight} />
+      {/* Shrinkable (truncates). At phone width the ID and the name stack and
+          keep the first line to themselves; the kind, "why here" and the four
+          44px move controls go on a second line (order-1 and up). */}
+      <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-x-2">
+        <span className="min-w-0 truncate font-mono text-xs sm:text-[11px]">{modId}</span>
+        {displayName && <span className="min-w-0 truncate text-xs text-muted-foreground sm:flex-1 sm:text-[11px]">{displayName}</span>}
+      </span>
+      <span className="order-1 h-0 basis-full sm:hidden" aria-hidden="true" />
+      <KindChip insight={insight} className="order-2 sm:order-none" />
       <GroupDots groups={groups} />
       <NoteIndicator note={note} onOpen={onOpenNote} />
       {/* Not at phone width, where it would push the row menu onto a line of its own. */}
@@ -610,8 +616,8 @@ const LoadOrderRow = memo(function LoadOrderRow({
           aria-label={moving ? tSmart('why.buttonAriaMoves', { mod: label }) : tSmart('why.buttonAria', { mod: label })}
           title={moving ? tSmart('why.buttonTitleMoves') : tSmart('why.buttonTitle')}
           className={cn(
-            'grid h-8 w-8 shrink-0 place-items-center rounded transition-colors duration-150 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
-            moving ? 'text-warning hover:text-warning' : 'text-muted-foreground/70 hover:text-foreground',
+            'order-2 grid h-8 w-8 shrink-0 place-items-center rounded transition-colors duration-150 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50 sm:order-none',
+            moving ? 'text-warning hover:text-warning' : 'text-muted-foreground hover:text-foreground',
           )}
         >
           <Info className="h-3.5 w-3.5" aria-hidden="true" />
@@ -619,7 +625,7 @@ const LoadOrderRow = memo(function LoadOrderRow({
       )}
       {rowMenu && <RowActions ariaLabel={tSmart('why.rowMenuAria', { mod: label })} items={rowMenu(modId)} />}
       {canManage && (
-        <div className="flex w-full justify-end sm:w-auto">
+        <div className="order-3 ms-auto flex sm:order-none sm:ms-0">
           <LoadOrderMoveControls index={idx} total={total} modId={modId} onMove={onMove} disabled={locked} />
         </div>
       )}

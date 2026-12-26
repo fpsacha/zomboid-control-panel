@@ -68,6 +68,15 @@ export default {
   				'5': 'hsl(var(--chart-5))'
   			}
   		},
+  		// Status and accent colours used as text (see the *-text tokens in
+  		// index.css). Backgrounds and borders keep the darker fills above.
+  		textColor: {
+  			primary: { DEFAULT: 'hsl(var(--primary-text))' },
+  			destructive: { DEFAULT: 'hsl(var(--destructive-text))' },
+  			success: { DEFAULT: 'hsl(var(--success-text))' },
+  			warning: { DEFAULT: 'hsl(var(--warning-text))' },
+  			info: { DEFAULT: 'hsl(var(--info-text))' }
+  		},
   		borderRadius: {
   			lg: 'var(--radius)',
   			md: 'calc(var(--radius) - 2px)',

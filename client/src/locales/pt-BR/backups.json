@@ -174,8 +174,11 @@
   },
   "restoreDialog": {
     "title": "Restaurar backup",
-    "description": "Restaurar <1>{{name}}</1> no servidor <3>{{serverName}}</3>. Isso vai <2>substituir</2> os dados atuais do mundo.",
-    "unknownServerFallback": "ativo no momento",
+    "description": "Restaurar <1>{{name}}</1> em <3>{{serverName}}</3>. Isso vai <2>substituir</2> os dados atuais do mundo.",
+    "unknownServerFallback": "o servidor ativo no momento",
+    "runningTitle": "O servidor está em execução",
+    "runningDescription": "Ele precisa ser parado antes de uma restauração. Ao parar, o mundo é salvo primeiro e todos os jogadores são desconectados.",
+    "stopServer": "Parar servidor",
     "bulletStopServer": "Pare o servidor primeiro.",
     "bulletSafetyBackup": "O painel vai criar um backup de segurança antes de restaurar.",
     "bulletUndoRequiresRestore": "Para desfazer isso depois, você mesmo terá de restaurar esse backup de segurança — isso não acontece automaticamente.",
@@ -203,7 +206,7 @@
   },
   "toasts": {
     "serverChangedSinceLoadTitle": "O servidor ativo mudou",
-    "serverChangedSinceLoadDesc": "O servidor ativo acabou de mudar. Recarregando -- tente novamente quando a lista for recarregada, para que esta ação atinja o servidor certo.",
+    "serverChangedSinceLoadDesc": "O servidor ativo acabou de mudar. A lista está sendo atualizada; tente de novo quando terminar.",
     "backupCreatedTitle": "Snapshot da base criado",
     "backupCreatedDesc": "Backup {{name}} salvo em {{seconds}}s",
     "backupFailedTitle": "Falha no backup",

@@ -441,7 +441,7 @@ describe('Mods.tsx: a real 403 on every mount-time fetch shows a permission-deni
     await waitForLoaded()
 
     await waitFor(() => expect(screen.getByText("You can't view mods")).toBeInTheDocument())
-    expect(screen.queryByText(/backend may be unreachable/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/could not read the mod list/i)).not.toBeInTheDocument()
     // The whole mod-management BODY must be gone (PageHeader itself,
     // including its Add Mod action, stays -- same precedent as Debug.tsx,
     // 28bfb0c), so assert the section nav -- which renders unconditionally
@@ -463,7 +463,7 @@ describe('Mods.tsx: a real 403 on every mount-time fetch shows a permission-deni
     renderMods()
     await waitForLoaded()
 
-    await waitFor(() => expect(screen.queryByText(/temporarily unavailable/i)).toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText(/could not read the mod list/i)).toBeInTheDocument())
     expect(screen.queryByText("You can't view mods")).not.toBeInTheDocument()
   })
 })

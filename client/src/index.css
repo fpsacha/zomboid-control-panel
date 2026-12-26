@@ -72,6 +72,15 @@ input[type="number"] {
     --warning-foreground: 34 40% 9%;
     --info: 200 42% 48%;
     --info-foreground: 200 18% 92%;
+    /* The same hues when they are the text itself. The fills above are too
+       dark to read as text on a dark card (red measured 2.5:1); these reach
+       4.5:1 on a card and on their own /10 tint. tailwind.config.js points
+       text-destructive, text-success, ... at them. */
+    --primary-text: 82 38% 47%;
+    --destructive-text: 6 65% 64%;
+    --success-text: 145 42% 46%;
+    --warning-text: 36 82% 52%;
+    --info-text: 200 50% 56%;
     --border: 30 12% 20%;
     --input: 28 8% 7%;
     --ring: 36 68% 50%;
@@ -132,6 +141,11 @@ input[type="number"] {
   --warning-foreground: 24 10% 10%;
   --info: 200 70% 42%;
   --info-foreground: 0 0% 100%;
+  --primary-text: 82 38% 27%;
+  --destructive-text: 0 65% 41%;
+  --success-text: 145 50% 26%;
+  --warning-text: 32 90% 28%;
+  --info-text: 200 70% 31%;
   --border: 30 6% 76%;
   --input: 40 5% 86%;
   --ring: 82 38% 36%;
@@ -1986,7 +2000,7 @@ tr:hover td {
 
 /* Success state number */
 .stat-number-success {
-  color: hsl(var(--success));
+  color: hsl(var(--success-text));
 }
 
 /* Button group styling */

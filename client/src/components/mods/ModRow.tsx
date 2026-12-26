@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
 import { copyText } from '@/lib/utils'
@@ -29,10 +29,10 @@ export function WorkshopIdChip({
             e.stopPropagation()
             copyText(wsId).then(() => onCopied?.(wsId)).catch(() => { /* clipboard blocked — ignore */ })
           }}
-          className={`inline-flex items-center gap-1 rounded border border-border/40 bg-muted/30 px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50 ${className}`}
+          className={`inline-flex items-center gap-1 rounded border border-border/40 bg-muted/30 px-1.5 py-0.5 font-mono text-[10px] leading-none [@media(pointer:coarse)]:min-h-7 [@media(pointer:coarse)]:min-w-0 tabular-nums text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50 ${className}`}
           aria-label={t('copyWorkshopIdAria', { id: wsId })}
         >
-          <span className="text-[9px] font-semibold uppercase tracking-wider opacity-70">WS</span>
+          <span className="font-semibold uppercase tracking-wider">WS</span>
           <span>{wsId}</span>
         </button>
       </TooltipTrigger>
@@ -86,7 +86,7 @@ export function WorkshopThumb({
       href={workshopUrl(wsId)}
       target="_blank"
       rel="noreferrer"
-      className={`relative grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-md border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70 ${tone}`}
+      className={`relative grid h-14 w-14 shrink-0 sm:h-20 sm:w-20 place-items-center overflow-hidden rounded-md border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70 ${tone}`}
       aria-label={t('openOnSteamAria', { label })}
       title={t('openWorkshopPageTitle')}
     >
@@ -118,7 +118,7 @@ export interface ModRowProps {
   selected?: boolean
   /** Rendered at 60% opacity, for items the server is not loading. */
   dimmed?: boolean
-  onClick?: () => void
+  onClick?: (event: MouseEvent<HTMLElement>) => void
   className?: string
 }
 
@@ -146,9 +146,9 @@ export function ModRow({
         selected ? 'bg-primary/[0.055] shadow-[inset_2px_0_0_hsl(var(--primary)/0.55)]' : 'hover:bg-accent/40'
       } ${dimmed ? 'opacity-60' : ''} ${className}`}
     >
-      <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 sm:flex-nowrap sm:gap-3">
-        {leading != null && <div className="shrink-0">{leading}</div>}
-        <div className="min-w-0 flex-[1_1_calc(100%-2rem)] sm:flex-1">
+      <div className="flex items-start gap-2 px-3 py-2.5 sm:items-center sm:gap-3">
+        {leading != null && <div className="mt-0.5 shrink-0 sm:mt-0">{leading}</div>}
+        <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             {title}
             {titleBadges}
@@ -157,7 +157,7 @@ export function ModRow({
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">{meta}</div>
           )}
         </div>
-        {actions != null && <div className="flex shrink-0 items-center gap-0.5">{actions}</div>}
+        {actions != null && <div className="-me-2 -mt-1.5 flex shrink-0 items-center gap-0.5 sm:me-0 sm:mt-0">{actions}</div>}
       </div>
       {footer != null && <div className="space-y-1 px-3 pb-2 sm:ps-8">{footer}</div>}
     </div>

@@ -9,6 +9,7 @@
   },
   "fetchError": {
     "title": "无法加载模组数据",
+    "description": "面板无法读取模组列表。请确认面板仍在运行，然后重试。",
     "retry": "重试"
   },
   "pageHeader": {

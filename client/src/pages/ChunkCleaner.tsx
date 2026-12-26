@@ -2583,7 +2583,7 @@ export default function ChunkCleaner() {
                   onOpenChange={setShowCustomPath}
                 >
                   <CollapsibleTrigger asChild>
-                    <button className="flex items-center gap-1.5 w-full text-xs text-muted-foreground/70 hover:text-muted-foreground transition-colors pt-1">
+                    <button className="flex items-center gap-1.5 w-full text-xs text-muted-foreground hover:text-muted-foreground transition-colors pt-1">
                       <FolderOpen className="w-3 h-3" />
                       <span>
                         {showCustomPath
@@ -2616,7 +2616,7 @@ export default function ChunkCleaner() {
                         {t("save.load")}
                       </Button>
                     </div>
-                    <p className="text-xs text-muted-foreground/80 leading-snug">
+                    <p className="text-xs text-muted-foreground leading-snug">
                       <Trans
                         i18nKey={platformTranslationKey("save.customPathHint", runtimeInfo?.family)}
                         t={t}
@@ -3309,7 +3309,7 @@ export default function ChunkCleaner() {
                       </HelpTip>
                     </span>
                     <span
-                      className={`text-xs font-semibold tabular-nums ${selectedChunks.size > 0 ? "text-destructive" : "text-muted-foreground/70"}`}
+                      className={`text-xs font-semibold tabular-nums ${selectedChunks.size > 0 ? "text-destructive" : "text-muted-foreground"}`}
                     >
                       {selectedChunks.size > 0
                         ? `${selectedChunks.size} · ${formatSize(selectedSize)}`

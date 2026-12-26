@@ -60,7 +60,7 @@
     "retry": "Retry",
     "notFoundTitle": "Server console log not found",
     "unavailableTitle": "Server console log unavailable",
-    "notFoundDesc": "Make sure the server is running",
+    "notFoundDesc": "The log appears once the server has started. If it is already running, check its data folder on the Servers page.",
     "streamLabel": "stream",
     "paused": "Paused",
     "live": "Live",

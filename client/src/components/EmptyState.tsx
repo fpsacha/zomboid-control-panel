@@ -106,7 +106,7 @@ export function EmptyState({
           {icon || <IconComponent className={`${iconSize} text-muted-foreground/40`} />}
         </div>
       </div>
-      <p className="mb-2 text-xs font-medium uppercase tracking-[0.24em] text-muted-foreground/80">{eyebrow}</p>
+      <p className="mb-2 text-xs font-medium uppercase tracking-[0.24em] text-muted-foreground">{eyebrow}</p>
       <h3 className={`${compact ? 'text-base' : 'text-lg'} font-semibold text-foreground/80 mb-1`}>{title}</h3>
       {description && (
         <p className={`${compact ? 'text-xs' : 'text-sm'} max-w-sm leading-6 text-muted-foreground`}>{description}</p>

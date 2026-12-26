@@ -331,6 +331,7 @@
     "legacyBadge": "solo Build 41",
     "on": "Activado",
     "off": "Desactivado",
+    "defaultEmpty": "Predeterminado: vacío",
     "defaultValue": "Predeterminado: {{value}}",
     "rangeMinMax": "{{min}} – {{max}}",
     "rangeMin": "mín.: {{min}}",

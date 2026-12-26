@@ -188,10 +188,10 @@ export const FileDiffViewer = memo(function FileDiffViewer({ file, modAId, modBI
           </span>
         )}
         {winnerName && loserName && (
-          <span className="text-[10px] shrink-0 text-muted-foreground/80 max-w-[180px] truncate" title={t('winnerTooltip', { winner: winnerName, loser: loserName })}>
+          <span className="text-[10px] shrink-0 text-muted-foreground max-w-[180px] truncate" title={t('winnerTooltip', { winner: winnerName, loser: loserName })}>
             <span className="text-success/80">{winnerName}</span>
             <span className="text-muted-foreground/50"> &gt; </span>
-            <span className="text-muted-foreground/60 line-through">{loserName}</span>
+            <span className="text-muted-foreground line-through">{loserName}</span>
           </span>
         )}
         {categoryLabel && (
@@ -226,7 +226,7 @@ export const FileDiffViewer = memo(function FileDiffViewer({ file, modAId, modBI
           )}
           {overlap && overlap.total > 0 && overlap.kind !== 'lua-shadow' && overlap.items.length > 0 && (
             <div className="px-3 py-2 border-b border-border/30 bg-muted/20">
-              <div className="text-[10px] uppercase tracking-wide text-muted-foreground/70 mb-1">
+              <div className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">
                 {t('overlappingHeader', { label: overlapKindLabel(overlap.kind, t), count: overlap.total })}
               </div>
               <div className="flex flex-wrap gap-1">
@@ -239,13 +239,13 @@ export const FileDiffViewer = memo(function FileDiffViewer({ file, modAId, modBI
                   </code>
                 ))}
                 {overlap.items.length > 30 && (
-                  <span className="text-[10px] text-muted-foreground/60 self-center">
+                  <span className="text-[10px] text-muted-foreground self-center">
                     {t('moreItems', { count: overlap.items.length - 30 })}
                   </span>
                 )}
               </div>
               {overlap.kind === 'translation-keys' && (
-                <div className="text-[10px] text-muted-foreground/60 mt-1.5 leading-relaxed">
+                <div className="text-[10px] text-muted-foreground mt-1.5 leading-relaxed">
                   {t('translationKeysNote')}
                 </div>
               )}
@@ -256,7 +256,7 @@ export const FileDiffViewer = memo(function FileDiffViewer({ file, modAId, modBI
             // explanation lives in that badge's hover title, which a touch user
             // tapping this row open can never see. Same text, shown as real
             // content here instead of relying on hover.
-            <div className="px-3 py-2 border-b border-border/30 bg-muted/20 text-[10px] text-muted-foreground/70 leading-relaxed">
+            <div className="px-3 py-2 border-b border-border/30 bg-muted/20 text-[10px] text-muted-foreground leading-relaxed">
               {t('shadowedTooltip')}
             </div>
           )}
@@ -297,10 +297,10 @@ function TextDiffView({ diff, modAName, modBName }: { diff: TextDiff; modAName: 
       <div className="flex items-center gap-3 px-3 py-1.5 bg-muted/30 border-b border-border/30 text-[11px] text-muted-foreground">
         <FileCode aria-hidden="true" className="w-3 h-3 shrink-0" />
         <span className="truncate max-w-[80px] sm:max-w-[120px]" title={modAName}>{modAName}</span>
-        <span className="text-muted-foreground/70">{t('linesCount', { count: diff.modA.lineCount })}</span>
-        <span className="text-muted-foreground/70">→</span>
+        <span className="text-muted-foreground">{t('linesCount', { count: diff.modA.lineCount })}</span>
+        <span className="text-muted-foreground">→</span>
         <span className="truncate max-w-[80px] sm:max-w-[120px]" title={modBName}>{modBName}</span>
-        <span className="text-muted-foreground/70">{t('linesCount', { count: diff.modB.lineCount })}</span>
+        <span className="text-muted-foreground">{t('linesCount', { count: diff.modB.lineCount })}</span>
         <span className="ms-auto shrink-0 tabular-nums">
           <span className="text-success">+{diff.totalAdded}</span>
           {' '}
@@ -313,7 +313,7 @@ function TextDiffView({ diff, modAName, modBName }: { diff: TextDiff; modAName: 
         {diff.hunks.slice(0, maxHunks).map((hunk, hIdx) => (
           <div key={hIdx}>
             {hIdx > 0 && (
-              <div className="px-3 py-0.5 text-[11px] text-muted-foreground/50 select-none border-t border-dashed border-border/20">
+              <div className="px-3 py-0.5 text-[11px] text-muted-foreground select-none border-t border-dashed border-border/20">
                 ···
               </div>
             )}

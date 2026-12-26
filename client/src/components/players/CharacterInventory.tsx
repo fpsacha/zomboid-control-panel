@@ -76,7 +76,7 @@ function RowBadges({
 function FullType({ value }: { value?: string }) {
   if (!value) return null
   return (
-    <bdi dir="ltr" className="truncate font-mono text-[11px] text-muted-foreground/80">
+    <bdi dir="ltr" className="truncate font-mono text-[11px] text-muted-foreground">
       {value}
     </bdi>
   )

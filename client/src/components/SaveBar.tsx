@@ -47,9 +47,10 @@ export function SaveBar({ dirty, saving, onSave, onDiscard, changeCount, disable
   return (
     <div className={cn('pointer-events-none sticky bottom-4 z-30 mt-6 flex justify-center', className)}>
       <div className="pointer-events-auto flex w-full max-w-2xl flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-warning/40 bg-card px-4 py-2.5 shadow-[0_10px_30px_-12px_hsl(0_0%_0%/0.7)]">
-        <p role="status" className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium text-foreground">
+        {/* At phone width a long message wraps, then takes a line of its own. */}
+        <p role="status" className="flex min-w-[8rem] flex-1 items-center gap-2 text-sm font-medium leading-tight text-foreground">
           <span className="h-2 w-2 shrink-0 rounded-full bg-warning" aria-hidden="true" />
-          <span className="truncate">{saving ? t('saveBar.saving') : message}</span>
+          <span className="min-w-0">{saving ? t('saveBar.saving') : message}</span>
         </p>
         <div className="ms-auto flex items-center gap-2">
           {onDiscard && (

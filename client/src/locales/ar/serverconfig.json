@@ -435,6 +435,7 @@
     "legacyBadge": "Build 41 فقط",
     "on": "مُفعَّل",
     "off": "مُعطَّل",
+    "defaultEmpty": "الافتراضي: فارغ",
     "defaultValue": "الافتراضي: {{value}}",
     "rangeMinMax": "{{min}} – {{max}}",
     "rangeMin": "الحد الأدنى: {{min}}",

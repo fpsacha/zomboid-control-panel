@@ -7119,6 +7119,7 @@ function WorkshopCollectionSyncCard({
             )}
           </div>
           <Switch
+            aria-label={t("workshopSync.autoSyncLabel")}
             checked={autoSyncOn}
             onCheckedChange={(v) =>
               updateSetting("workshopCollectionAutoSync", v)

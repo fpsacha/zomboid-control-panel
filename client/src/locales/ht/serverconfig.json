@@ -348,6 +348,7 @@
     "legacyBadge": "Build 41 sèlman",
     "on": "Aktive",
     "off": "Dezaktive",
+    "defaultEmpty": "Pa defo: vid",
     "defaultValue": "Defo: {{value}}",
     "rangeMinMax": "{{min}} – {{max}}",
     "rangeMin": "min: {{min}}",

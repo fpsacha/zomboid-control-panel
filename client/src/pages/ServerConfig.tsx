@@ -519,6 +519,7 @@ const IniSettingRow = memo(({
         </div>
         <div>
           <Textarea
+            aria-label={getIniSettingLabel(setting) || setting.key}
             value={value}
             onChange={(e) => onChange(setting.key, e.target.value)}
             className={`min-h-[80px] resize-y ${isModified ? 'border-warning/40' : ''}`}
@@ -528,7 +529,7 @@ const IniSettingRow = memo(({
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <code className="bg-muted px-1 rounded">{setting.key}</code>
           {setting.default !== undefined && (
-            <span className={isDifferentFromDefault ? 'text-warning' : ''}>{t('row.defaultValue', { value: formatRawConfigValue(setting.default) })}</span>
+            <span className={isDifferentFromDefault ? 'text-warning' : ''}>{setting.default === '' ? t('row.defaultEmpty') : t('row.defaultValue', { value: formatRawConfigValue(setting.default) })}</span>
           )}
         </div>
         {misnamedWarning}
@@ -588,7 +589,7 @@ const IniSettingRow = memo(({
             ) : setting.type === 'select' && setting.options ? (
               <div>
                 <Select value={selectOption?.value ?? String(value)} onValueChange={(val) => onChange(setting.key, val)}>
-                  <SelectTrigger className={selectHasUnrecognizedValue ? 'border-warning/60' : ''}>
+                  <SelectTrigger aria-label={getIniSettingLabel(setting) || setting.key} className={selectHasUnrecognizedValue ? 'border-warning/60' : ''}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -612,6 +613,7 @@ const IniSettingRow = memo(({
             ) : setting.type === 'number' ? (
               <div>
                 <Input
+                  aria-label={getIniSettingLabel(setting) || setting.key}
                   type="text"
                   inputMode="decimal"
                   value={value}
@@ -624,7 +626,7 @@ const IniSettingRow = memo(({
                   className={`text-end ${isModified ? 'border-warning/40' : ''} ${numberIsInvalid ? 'border-destructive/70' : numberIsRangeWarning ? 'border-warning' : ''}`}
                 />
                 {(setting.min !== undefined || setting.max !== undefined) && (
-                  <div className={`text-xs mt-0.5 flex items-center justify-end gap-1 ${numberIsRangeWarning ? 'text-warning' : 'text-muted-foreground/60'}`}>
+                  <div className={`text-xs mt-0.5 flex items-center justify-end gap-1 ${numberIsRangeWarning ? 'text-warning' : 'text-muted-foreground'}`}>
                     {numberIsRangeWarning && <AlertTriangle className="h-3 w-3 shrink-0" />}
                     {/* bug-hunt-2026-09-08 (Arabic render pass): rangeMinMax's
                         "{{min}} – {{max}}" is a bare-punctuation number pair,
@@ -650,6 +652,7 @@ const IniSettingRow = memo(({
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-1.5">
                   <Input
+                    aria-label={getIniSettingLabel(setting) || setting.key}
                     value={String(value)}
                     onChange={(e) => onChange(setting.key, e.target.value)}
                     className={`flex-1 font-mono text-xs ${isModified ? 'border-warning/40' : ''}`}
@@ -692,6 +695,7 @@ const IniSettingRow = memo(({
             ) : (
               <div>
                 <Input
+                  aria-label={getIniSettingLabel(setting) || setting.key}
                   value={String(value)}
                   onChange={(e) => onChange(setting.key, editMaskedSecret(textValue, e.target.value))}
                   className={isModified ? 'border-warning/40' : ''}
@@ -705,7 +709,7 @@ const IniSettingRow = memo(({
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
         <code className="bg-muted px-1 rounded">{setting.key}</code>
         {setting.default !== undefined && (
-          <span className={isDifferentFromDefault ? 'text-warning' : ''}>{t('row.defaultValue', { value: formatRawConfigValue(setting.default) })}</span>
+          <span className={isDifferentFromDefault ? 'text-warning' : ''}>{setting.default === '' ? t('row.defaultEmpty') : t('row.defaultValue', { value: formatRawConfigValue(setting.default) })}</span>
         )}
       </div>
       {misnamedWarning}
@@ -807,7 +811,7 @@ export const SandboxSettingRow = memo(({
           <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
             <code className="bg-muted px-1 rounded">{setting.key}</code>
             {setting.default !== undefined && (
-              <span className={isDifferentFromDefault ? 'text-warning' : ''}>{t('row.defaultValue', { value: formatRawConfigValue(setting.default) })}</span>
+              <span className={isDifferentFromDefault ? 'text-warning' : ''}>{setting.default === '' ? t('row.defaultEmpty') : t('row.defaultValue', { value: formatRawConfigValue(setting.default) })}</span>
             )}
           </div>
         </div>
@@ -837,7 +841,7 @@ export const SandboxSettingRow = memo(({
             ) : setting.type === 'select' && setting.options ? (
               <div>
                 <Select value={String(value || '')} onValueChange={(v) => onChange(setting, Number(v))}>
-                  <SelectTrigger className={hasUnrecognizedValue ? 'border-warning/60' : ''}>
+                  <SelectTrigger aria-label={getSandboxSettingLabel(setting) || setting.key} className={hasUnrecognizedValue ? 'border-warning/60' : ''}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -869,6 +873,7 @@ export const SandboxSettingRow = memo(({
               // setting added later lands here too rather than silently
               // inheriting the numeric branch.
               <Input
+                aria-label={getSandboxSettingLabel(setting) || setting.key}
                 type="text"
                 value={value !== undefined ? String(value) : ''}
                 onChange={(e) => onChange(setting, e.target.value)}
@@ -877,6 +882,7 @@ export const SandboxSettingRow = memo(({
             ) : (
               <div>
                 <Input
+                  aria-label={getSandboxSettingLabel(setting) || setting.key}
                   type="text"
                   inputMode="decimal"
                   value={value !== undefined ? String(value) : ''}
@@ -888,7 +894,7 @@ export const SandboxSettingRow = memo(({
                   className={`text-end ${isModified ? 'border-warning/40' : ''} ${numberIsInvalid ? 'border-destructive/70' : numberIsRangeWarning ? 'border-warning' : ''}`}
                 />
                 {(setting.min !== undefined || setting.max !== undefined) && (
-                  <div className={`text-xs mt-0.5 flex items-center justify-end gap-1 ${numberIsRangeWarning ? 'text-warning' : 'text-muted-foreground/60'}`}>
+                  <div className={`text-xs mt-0.5 flex items-center justify-end gap-1 ${numberIsRangeWarning ? 'text-warning' : 'text-muted-foreground'}`}>
                     {numberIsRangeWarning && <AlertTriangle className="h-3 w-3 shrink-0" />}
                     {setting.min !== undefined && setting.max !== undefined
                       ? <bdi>{t('row.rangeMinMax', { min: setting.min, max: setting.max })}</bdi>
@@ -929,7 +935,7 @@ function StatChip({
       className="inline-flex items-center gap-1.5"
       title={ok === false ? t('activeServerStrip.fileNotFoundTitle', { label }) : undefined}
     >
-      <span className={muted ? 'text-muted-foreground/60' : 'text-primary'} aria-hidden="true">{icon}</span>
+      <span className={muted ? 'text-muted-foreground' : 'text-primary'} aria-hidden="true">{icon}</span>
       <span className={`font-medium tabular-nums ${muted ? 'text-muted-foreground' : 'text-foreground'}`}>{value}</span>
       <span className="text-muted-foreground">{label}</span>
       {ok === false && (
@@ -4446,7 +4452,7 @@ export default function ServerConfig() {
                                       </div>
                                     )}
                                     {opt.name && opt.name !== displayName && (
-                                      <div className="mt-0.5 truncate font-mono text-xs text-muted-foreground/70" title={opt.name} dir="ltr">{opt.name}</div>
+                                      <div className="mt-0.5 truncate font-mono text-xs text-muted-foreground" title={opt.name} dir="ltr">{opt.name}</div>
                                     )}
                                     {blockedEnumValue !== null ? (
                                       <div id={enumHintId} className="mt-0.5 text-xs text-warning">
@@ -4578,6 +4584,7 @@ export default function ServerConfig() {
                                       <Tooltip>
                                         <TooltipTrigger asChild>
                                           <button
+                                            aria-label={t('modSettingsTab.resetToDefaultTooltip', { value: formatRawConfigValue(opt.default) })}
                                             type="button"
                                             className="flex items-center gap-1 whitespace-nowrap rounded text-xs text-muted-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
                                             onClick={() => {
@@ -4840,6 +4847,7 @@ export default function ServerConfig() {
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <Button
+                                aria-label={t('templatesDialog.applyTooltip')}
                                 variant="default"
                                 size="sm"
                                 disabled={templateLoading || (!template.hasIni && !template.hasSandbox)}

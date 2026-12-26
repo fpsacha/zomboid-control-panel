@@ -169,4 +169,18 @@ describe('Dashboard.tsx: Force-stop toast reads as requested, not completed, whe
     await screen.findByText(/watch the dashboard for confirmation/i)
     expect(screen.queryByText('Server force stopped')).not.toBeInTheDocument()
   })
+
+  // It was the menu's first item, right where a tap on "More" lands.
+  it('sits in the last group of the menu, after the everyday actions', async () => {
+    await setUpCommon(true)
+    renderDashboard()
+    const trigger = await screen.findByRole('button', { name: /more actions for/i })
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1 })
+    fireEvent.click(trigger)
+    const menu = await screen.findByRole('menu')
+    const forceStopItem = await within(menu).findByRole('menuitem', { name: /^force stop$/i })
+    const names = within(menu).getAllByRole('menuitem')
+    expect(names.indexOf(forceStopItem)).toBeGreaterThan(names.indexOf(within(menu).getByRole('menuitem', { name: /backup/i })))
+    expect(forceStopItem.className).toMatch(/destructive/)
+  })
 })

@@ -9,6 +9,7 @@
   },
   "fetchError": {
     "title": "No se pudieron cargar los datos de los mods",
+    "description": "El panel no pudo leer la lista de mods. Comprueba que el panel sigue en marcha y vuelve a intentarlo.",
     "retry": "Reintentar"
   },
   "pageHeader": {
