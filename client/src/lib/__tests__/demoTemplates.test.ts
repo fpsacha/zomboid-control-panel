@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { getDemoTemplates, isDemoMode } from '../demo'
+import { getDemoTemplates } from '../demo'
+import { isDemoMode } from '../demoMode'
 
 describe('demo template API contract', () => {
   it('provides a template array with fields required by the Templates page', () => {

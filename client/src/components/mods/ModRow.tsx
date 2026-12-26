@@ -92,7 +92,7 @@ export function WorkshopThumb({
     >
       {fallbackIcon}
       <img
-        src={demo ? `${import.meta.env.BASE_URL}spiffo.png` : `/api/mods/thumbnail/${wsId}`}
+        src={demo ? `${import.meta.env.BASE_URL}spiffo.webp` : `/api/mods/thumbnail/${wsId}`}
         alt=""
         loading="lazy"
         decoding="async"

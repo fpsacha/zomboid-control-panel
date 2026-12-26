@@ -117,6 +117,11 @@
   "languageSwitcher": {
     "label": "Language"
   },
+  "textsLoad": {
+    "languageFailedTitle": "Could not load {{language}}",
+    "panelFailedTitle": "The panel could not finish loading",
+    "failedDescription": "Some texts could not be downloaded. Check your connection, then try again. If the panel was just updated, refresh the page."
+  },
   "authSession": {
     "signOutFailedTitle": "Sign-out did not reach the panel",
     "signOutFailedDescription": "You are still signed in on this browser. Check your connection to the panel, then try again.",

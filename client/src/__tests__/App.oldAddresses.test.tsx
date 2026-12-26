@@ -11,10 +11,7 @@ import i18n from '@/i18n'
 // The pages themselves are stand-ins (the registry's loaders are replaced),
 // and the socket is never opened (demo mode).
 
-vi.mock('@/lib/demo', async () => {
-  const actual = await vi.importActual<typeof import('@/lib/demo')>('@/lib/demo')
-  return { ...actual, isDemoMode: () => true }
-})
+vi.mock('@/lib/demoMode', () => ({ isDemoMode: () => true }))
 
 vi.mock('@/contexts/AuthContext', () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,

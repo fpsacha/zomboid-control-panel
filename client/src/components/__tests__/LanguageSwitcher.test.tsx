@@ -1,7 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { LanguageSwitcher } from '../LanguageSwitcher'
-import i18n, { LANGUAGE_STORAGE_KEY } from '@/i18n'
+import { Toaster } from '../ui/toaster'
+import i18n, { LANGUAGE_STORAGE_KEY, setLanguage } from '@/i18n'
+
+vi.mock('@/i18n', async () => {
+  const actual = await vi.importActual<typeof import('@/i18n')>('@/i18n')
+  return { ...actual, setLanguage: vi.fn(actual.setLanguage) }
+})
 
 beforeEach(() => {
   localStorage.clear()
@@ -55,5 +61,16 @@ describe('LanguageSwitcher', () => {
     fireEvent.click(screen.getByText('Français'))
 
     expect(await screen.findByText('Français', { selector: 'span' })).toBeInTheDocument()
+  })
+
+  it('says so when the language could not be downloaded, and stays as it was', async () => {
+    vi.mocked(setLanguage).mockResolvedValueOnce(false)
+    render(<><LanguageSwitcher /><Toaster /></>)
+    fireEvent.pointerDown(screen.getByRole('button'), { button: 0, ctrlKey: false })
+    fireEvent.click(screen.getByText('Français'))
+
+    expect(await screen.findByText('Could not load Français')).toBeInTheDocument()
+    expect(screen.getByText('English')).toBeInTheDocument()
+    expect(document.querySelector('[aria-busy=true]')).toBeNull()
   })
 })

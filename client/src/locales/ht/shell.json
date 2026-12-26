@@ -119,6 +119,11 @@
   "languageSwitcher": {
     "label": "Lang"
   },
+  "textsLoad": {
+    "languageFailedTitle": "Pa t kapab chaje lang {{language}}",
+    "panelFailedTitle": "Panèl la pa t kapab fin chaje",
+    "failedDescription": "Kèk tèks pa t kapab telechaje. Verifye koneksyon ou, epi eseye ankò. Si panèl la fèk mete ajou, rafrechi paj la."
+  },
   "authSession": {
     "signOutFailedTitle": "Dekoneksyon an pa t rive jwenn panèl la",
     "signOutFailedDescription": "Ou toujou konekte nan navigatè sa a. Tcheke koneksyon ou ak panèl la, epi eseye ankò.",

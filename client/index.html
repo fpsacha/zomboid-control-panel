@@ -33,6 +33,30 @@
           }
         } catch (e) { /* localStorage may be unavailable; static fallback class above stands */ }
       })();
+      // Starts downloading the first texts while the JavaScript is still on
+      // its way. The build fills in the file per language
+      // (vite/localeBundles.ts). A short version of detectInitialLanguage()
+      // in src/i18n/index.ts: when they disagree the page is still right, one
+      // small file was just fetched for nothing.
+      (function () {
+        try {
+          var files = /*LOCALE_BOOT_FILES*/{};
+          var stored = null;
+          try { stored = localStorage.getItem('zcp-language'); } catch (e) { /* unavailable */ }
+          var tag = files[stored] ? stored : navigator.language || 'en';
+          var short = tag.slice(0, 2).toLowerCase();
+          var code = files[tag] ? tag
+            : /^zh./i.test(tag) ? (/hant|tw|hk|mo/i.test(tag) ? 'zh-TW' : 'zh-CN')
+            : short === 'pt' ? 'pt-BR'
+            : files[short] ? short : 'en';
+          var link = document.createElement('link');
+          link.rel = 'preload';
+          link.as = 'fetch';
+          link.crossOrigin = 'anonymous';
+          link.href = files[code];
+          document.head.appendChild(link);
+        } catch (e) { /* the app downloads it itself */ }
+      })();
     </script>
     <title>Zomboid Control Panel</title>
   </head>

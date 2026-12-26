@@ -92,7 +92,7 @@ import {
   type DepSearchState,
 } from '@/lib/modsShared'
 import { getAccessToken } from '@/lib/authToken'
-import { isDemoMode } from '@/lib/demo'
+import { isDemoMode } from '@/lib/demoMode'
 import { createConflictScanSnapshot, recalculateConflictWinners } from '@/lib/conflictSeverity'
 import { computeVariantSiblings } from '@/lib/modVariants'
 import { FixEverythingButton } from '@/components/mods/FixEverythingButton'
@@ -4688,7 +4688,7 @@ export default function Mods() {
                             >
                               <Package className="h-6 w-6" aria-hidden="true" />
                               <img
-                                src={demoMode ? `${import.meta.env.BASE_URL}spiffo.png` : `/api/mods/thumbnail/${mod.workshop_id}`}
+                                src={demoMode ? `${import.meta.env.BASE_URL}spiffo.webp` : `/api/mods/thumbnail/${mod.workshop_id}`}
                                 alt=""
                                 loading="lazy"
                                 decoding="async"

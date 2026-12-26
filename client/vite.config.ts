@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import path from 'path'
 import { readFileSync } from 'fs'
 import { execFileSync } from 'child_process'
+import { firstLoadBudget, localeBundles } from './vite/localeBundles.ts'
 
 /// <reference types="vitest" />
 
@@ -40,6 +41,8 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       react(),
+      localeBundles(path.resolve(__dirname, './src/locales')),
+      firstLoadBudget(),
       {
         name: 'panel-build-info',
         generateBundle() {
@@ -59,24 +62,29 @@ export default defineConfig(({ mode }) => {
       rolldownOptions: {
         output: {
           minify: mode === 'production' ? { compress: { dropConsole: true, dropDebugger: true } } : undefined,
-          manualChunks(id) {
-            if (!id.includes('node_modules')) return undefined
-
-            // Heavy charting library - only loaded on Dashboard/Debug
-            if (id.includes('recharts') || id.includes('d3-') || id.includes('victory-')) return 'charts'
-            // Real-time socket - loaded on connect
-            if (id.includes('socket.io-client') || id.includes('engine.io')) return 'socket'
-            // Radix UI primitives - loaded as components use them
-            if (id.includes('@radix-ui')) return 'radix-vendor'
-            // Icons - separate chunk for tree-shaken icon set
-            if (id.includes('lucide-react')) return 'icons'
-            // Form validation - only needed on pages with forms
-            if (id.includes('react-hook-form') || id.includes('@hookform') || id.includes('zod')) return 'forms'
-            // React Router - needed on first load but separate from core React
-            if (id.includes('react-router')) return 'router'
-
-            // Core: react, react-dom, clsx, tailwind-merge, cva
-            return 'vendor'
+          // Order matters: a group also takes what its modules import, so
+          // React has to be claimed before the libraries built on it. It
+          // used to land in 'charts', which put recharts on every page.
+          // firstLoadBudget() fails the build if that happens again.
+          codeSplitting: {
+            groups: [
+              // React, the translator and class helpers: on every page.
+              { name: 'vendor', test: /node_modules[\\/](react|react-dom|scheduler|use-sync-external-store|i18next|react-i18next|html-parse-stringify|clsx|tailwind-merge|class-variance-authority)[\\/]/, priority: 60 },
+              { name: 'router', test: /node_modules[\\/]react-router/, priority: 50 },
+              // Real-time socket: loaded on connect
+              { name: 'socket', test: /node_modules[\\/](socket\.io|engine\.io)/, priority: 50 },
+              // Charts: only for Dashboard and Debug, once they draw one
+              { name: 'charts', test: /node_modules[\\/](recharts|d3-|victory-)/, priority: 40 },
+              // Radix primitives, split by whether the first load needs them
+              { name: 'radix-vendor', test: /node_modules[\\/]@radix-ui[\\/]/, tags: ['$initial'], priority: 30 },
+              // The sign-in form's, though its page is a chunk of its own
+              { name: 'radix-forms', test: /node_modules[\\/]@radix-ui[\\/]react-checkbox[\\/]/, priority: 30 },
+              { name: 'radix-pages', test: /node_modules[\\/]@radix-ui[\\/]/, priority: 20 },
+              // The panel's own code that every page needs, as one file
+              // instead of about 20 small ones: browsers fetch six at a time
+              { name: 'shell', test: /[\\/]client[\\/]src[\\/](?!main\.tsx)/, tags: ['$initial'], priority: 5 },
+              { name: 'icons', test: /node_modules[\\/]lucide-react[\\/]/, priority: 10 },
+            ],
           },
         },
       },
@@ -105,15 +113,14 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       globals: true,
       setupFiles: './src/test-setup.ts',
-      // Tests read the locale JSON straight from disk instead of through
-      // Vite: same object, about 2s less setup per test file. See
-      // src/i18n/__tests__/localeModules.fromDisk.ts. Only src/i18n/index.ts
-      // imports './localeModules'; src/i18n/__tests__/localeModules.test.ts
-      // imports '@/i18n/localeModules' to check the real glob against it.
+      // Tests get every language from disk, already loaded, instead of
+      // downloading one: see src/i18n/__tests__/localeFiles.fromDisk.ts. Only
+      // src/i18n/index.ts imports './localeFiles'; localeFiles.test.ts next to
+      // that file imports '@/i18n/localeFiles' to check the real one.
       alias: [
         {
-          find: /^\.\/localeModules$/,
-          replacement: path.resolve(__dirname, './src/i18n/__tests__/localeModules.fromDisk.ts'),
+          find: /^\.\/localeFiles$/,
+          replacement: path.resolve(__dirname, './src/i18n/__tests__/localeFiles.fromDisk.ts'),
         },
       ],
       env: {

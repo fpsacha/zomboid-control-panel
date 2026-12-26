@@ -5,7 +5,7 @@ import {
   compiledBuildMetadata,
   type BackendBuildMetadata,
 } from '../lib/buildCompatibility'
-import { isDemoMode } from '../lib/demo'
+import { isDemoMode } from '../lib/demoMode'
 
 type GateState =
   | { status: 'checking' | 'compatible' }

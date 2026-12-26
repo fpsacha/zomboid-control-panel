@@ -119,6 +119,11 @@
   "languageSwitcher": {
     "label": "Idioma"
   },
+  "textsLoad": {
+    "languageFailedTitle": "No se pudo cargar el idioma {{language}}",
+    "panelFailedTitle": "El panel no pudo terminar de cargarse",
+    "failedDescription": "No se pudieron descargar algunos textos. Comprueba tu conexión e inténtalo de nuevo. Si el panel se acaba de actualizar, actualiza la página."
+  },
   "authSession": {
     "signOutFailedTitle": "El cierre de sesión no llegó al panel",
     "signOutFailedDescription": "Sigues con la sesión iniciada en este navegador. Comprueba la conexión con el panel e inténtalo de nuevo.",
