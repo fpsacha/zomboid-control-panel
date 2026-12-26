@@ -497,7 +497,7 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
     if (Object.keys(settings).some(isSftpKey) && sftpServerId !== undefined
       && String(sftpServerId ?? "") !== String(sftpServer?.id ?? "")) {
       const changed = new SftpServerChangedError();
-      return res.status(changed.status).json({ error: changed.message, code: changed.code });
+      return res.status(changed.status).json({ error: changed.message, code: ErrorCode.SFTP_SERVER_CHANGED });
     }
     const storedSetting = async (key) =>
       isSftpKey(key) ? settingsForServer(await getAllSettings(), sftpServer)[key] : getSetting(key);
@@ -1186,7 +1186,7 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
     const sftpEntries = filtered.filter(([key]) => isSftpKey(key));
     if (sftpEntries.length > 0 && !(await saveServerSftpConnection(sftpServer?.id, Object.fromEntries(sftpEntries)))) {
       const changed = new SftpServerChangedError();
-      return res.status(changed.status).json({ error: changed.message, code: changed.code });
+      return res.status(changed.status).json({ error: changed.message, code: ErrorCode.SFTP_SERVER_CHANGED });
     }
 
     const steamSessionIdEntry = filtered.find(

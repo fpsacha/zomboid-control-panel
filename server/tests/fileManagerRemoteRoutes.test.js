@@ -309,7 +309,11 @@ describe("remote folder overrides", () => {
     sftp.writeFile("/srv/pz/game/start-server.sh", "#!/bin/sh\n", { mode: 0o755 });
     const set = await call("PUT", `${P}/remote-roots`, { body: { installPath: "/srv/pz/game", dataPath: null } });
     expect(set.status).toBe(200);
-    expect(Object.keys(dbState.settings.fileManagerRemoteRoots)).toEqual(["sftp.test:2222:pz"]);
+    expect(Object.keys(dbState.settings.fileManagerRemoteRoots)).toEqual([
+      "r1|sftp.test:2222:pz",
+      // For an older panel version.
+      "sftp.test:2222:pz",
+    ]);
     expect(set.body.profile.roots.find((r) => r.id === "install")).toMatchObject({ available: true });
   });
 });
