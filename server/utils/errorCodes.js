@@ -1953,6 +1953,13 @@ export const ErrorCode = Object.freeze({
    * host, port or username than the saved ones without entering a password:
    * the saved password is only used with the saved target. */
   SFTP_PASSWORD_REQUIRED: "SFTP_PASSWORD_REQUIRED",
+  /** 409, utils/sftpConnections.js -- each server has its own SFTP
+   * connection, and the active server (or its SFTP setup) changed between
+   * the form being filled in, or the connection starting, and the save. */
+  SFTP_SERVER_CHANGED: "SFTP_SERVER_CHANGED",
+  /** 409, POST /api/panel-bridge/sftp/assign -- the server already has an
+   * SFTP connection, or no connection is waiting for a server any more. */
+  SFTP_CONNECTION_NOT_ASSIGNED: "SFTP_CONNECTION_NOT_ASSIGNED",
   /** Same file, sibling of SFTP_CHROOTED_ACCOUNT above -- wrong username or
    * password, or the account can't complete the SSH handshake at all. */
   SFTP_AUTH_FAILED: "SFTP_AUTH_FAILED",

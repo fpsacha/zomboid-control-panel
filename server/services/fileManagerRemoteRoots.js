@@ -1,10 +1,11 @@
 // Remote Server Files roots (spec §A3.1): which folders of the active remote
 // profile the file manager may open over the panel's PanelBridge SFTP login.
 //
-// The SFTP settings are panel-wide keys, not per profile, so only the ACTIVE
-// remote profile is browsable. The operator's manual folders live in
-// settings.fileManagerRemoteRoots, keyed by "<host>:<port>:<username>": a
-// stale override written for one server never applies to a different one.
+// `settings` holds the profile's own SFTP connection (settingsForServer() in
+// utils/sftpConnections.js). Only the ACTIVE remote profile is browsable. The
+// operator's manual folders live in settings.fileManagerRemoteRoots, keyed by
+// "<server id>|<host>:<port>:<username>": servers that share a login keep their
+// own, and a stale override never applies to another host.
 //
 // Pure: no network, no settings writes. The service calls this for a
 // remote-sftp profile and for PUT /remote-roots; the SFTP backend opens the
@@ -86,8 +87,8 @@ function isSameOrInside(parent, child) {
 }
 
 /**
- * "<host>:<port>:<username>" for the current SFTP login, or null when no host
- * is set. Keys settings.fileManagerRemoteRoots, so PUT /remote-roots writes
+ * "<server id>|<host>:<port>:<username>" for the profile's SFTP login (without
+ * the id when the settings name no server), or null when no host is set. Keys settings.fileManagerRemoteRoots, so PUT /remote-roots writes
  * the override under the same key this module reads it from.
  * @param {Record<string, unknown>} settings
  * @returns {string|null}
@@ -97,7 +98,9 @@ export function getRemoteRootsKey(settings) {
   if (!host) return null;
   const username = typeof settings?.panelBridgeSftpUsername === "string" ? settings.panelBridgeSftpUsername.trim() : "";
   const port = Number(settings?.panelBridgeSftpPort || 22);
-  return `${host}:${port}:${username}`;
+  const serverId = settings.panelBridgeSftpServerId;
+  const owner = serverId === undefined || serverId === null ? "" : `${serverId}|`;
+  return `${owner}${host}:${port}:${username}`;
 }
 
 /**

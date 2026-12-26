@@ -52,10 +52,11 @@ function secretsDir() {
 }
 
 // Server ids are our own randomUUID()s, never operator-supplied — sanitized
-// anyway so a malformed id can never escape the secrets directory.
-function serverSecretPath(serverId) {
+// anyway so a malformed id can never escape the secrets directory. `kind`
+// tells a server's other passwords from its RCON one (utils/sftpConnections.js).
+function serverSecretPath(serverId, kind) {
   const safeId = String(serverId).replace(/[^a-zA-Z0-9_-]/g, "_");
-  return path.join(secretsDir(), `${safeId}.secret`);
+  return path.join(secretsDir(), `${safeId}${kind ? `.${kind}` : ""}.secret`);
 }
 
 function ensureSecretsDir() {
@@ -68,17 +69,18 @@ function ensureSecretsDir() {
   }
 }
 
-function readServerSecret(serverId, log) {
-  const filePath = serverSecretPath(serverId);
+export function readServerSecret(serverId, log, kind) {
+  const filePath = serverSecretPath(serverId, kind);
   if (!fs.existsSync(filePath)) return null;
   try {
     // Only the end is trimmed, as the game does with its .ini line: a leading
     // space is part of the password (utils/rconPassword.js).
-    const value = javaTrimEnd(fs.readFileSync(filePath, "utf8"));
+    const saved = fs.readFileSync(filePath, "utf8");
+    const value = kind ? saved : javaTrimEnd(saved);
     return value || null;
   } catch (err) {
     log?.warn?.(
-      `Could not read the RCON password file for server ${serverId} ` +
+      `Could not read the ${kind ? kind.toUpperCase() : "RCON"} password file for server ${serverId} ` +
         `(${filePath}): ${err.message}. Treating it as unset — re-enter ` +
         "it in the server's settings.",
     );
@@ -90,8 +92,8 @@ function readServerSecret(serverId, log) {
 // actually changed — flushWrites() runs roughly once a minute in steady
 // state (see the performance_history comment in database/init.js), and
 // rconPassword rarely does.
-function writeServerSecret(serverId, value) {
-  const filePath = serverSecretPath(serverId);
+export function writeServerSecret(serverId, value, kind) {
+  const filePath = serverSecretPath(serverId, kind);
   if (value == null || value === "") {
     try {
       fs.unlinkSync(filePath);
@@ -116,9 +118,9 @@ function writeServerSecret(serverId, value) {
 }
 
 /** Called when a server profile is deleted, so its password file isn't orphaned. */
-export function deleteServerSecret(serverId) {
+export function deleteServerSecret(serverId, kind) {
   try {
-    fs.unlinkSync(serverSecretPath(serverId));
+    fs.unlinkSync(serverSecretPath(serverId, kind));
   } catch {
     /* already absent, fine */
   }

@@ -36,6 +36,7 @@
 
 import { getServers, getSetting } from "../database/init.js";
 import { readUiSecretFile } from "./uiSecretFile.js";
+import { savedSftpPasswords } from "./sftpConnections.js";
 import { readIniValues } from "./templateFiles.js";
 import fs from "fs";
 import path from "path";
@@ -92,6 +93,7 @@ export async function collectKnownSecretValues() {
 
   try {
     const servers = await getServers();
+    for (const password of savedSftpPasswords(servers)) values.add(password);
     for (const server of servers) {
       if (server?.rconPassword) values.add(String(server.rconPassword));
       // The in-game admin account's password: the game logs it on a world's

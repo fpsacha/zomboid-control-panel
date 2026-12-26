@@ -168,6 +168,8 @@ describe("resolveRemoteRoots", () => {
 describe("getRemoteRootsKey", () => {
   it("keys on trimmed host, port (default 22) and user", () => {
     expect(getRemoteRootsKey(LOGIN)).toBe(KEY);
+    // Two servers can share a login and still have their own folders.
+    expect(getRemoteRootsKey({ ...LOGIN, panelBridgeSftpServerId: "b" })).toBe(`b|${KEY}`);
     expect(getRemoteRootsKey({ panelBridgeSftpHost: " pz.example.net ", panelBridgeSftpUsername: " pz " })).toBe("pz.example.net:22:pz");
     expect(getRemoteRootsKey({})).toBeNull();
   });

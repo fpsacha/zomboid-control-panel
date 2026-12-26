@@ -6,6 +6,7 @@ const setSetting = vi.fn();
 const setSteamSessionCredentials = vi.fn();
 
 vi.mock("../database/init.js", () => ({
+  getActiveServer: vi.fn(async () => null),
   getAllSettings,
   setSetting,
   getRoleByName: mockGetRoleByName,

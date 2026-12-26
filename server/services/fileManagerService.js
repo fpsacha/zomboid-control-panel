@@ -14,6 +14,7 @@ import { isLifecycleLockedForServer } from "./lifecycleCoordinator.js";
 import { hasActiveSteamOperation } from "./activeSteamOperations.js";
 import { installDirKey } from "./bridgeDisk.js";
 import { resolveProvider } from "../utils/serverStatusModel.js";
+import { settingsForServer } from "../utils/sftpConnections.js";
 import panelBridge from "./panelBridge.js";
 import {
   FM_LIMITS,
@@ -236,7 +237,14 @@ export async function loadProfileContext(profileId, app) {
   const profile = await getServer(profileId);
   if (!profile) throw new FmError(ErrorCode.FM_PROFILE_NOT_FOUND);
   const [settings, profiles] = await Promise.all([getAllSettings(), getServers()]);
-  return { profile, settings: settings || {}, profiles: profiles || [], app, policies: new Map(), rootsInfo: null };
+  return {
+    profile,
+    settings: settingsForServer(settings, profile),
+    profiles: profiles || [],
+    app,
+    policies: new Map(),
+    rootsInfo: null,
+  };
 }
 
 async function rootsInfoOf(ctx, { fresh = false } = {}) {
@@ -595,7 +603,7 @@ export async function listProfiles() {
   const [profiles, settings] = await Promise.all([getServers(), getAllSettings()]);
   const out = [];
   for (const profile of profiles || []) {
-    const info = await describeProfileRoots(profile, settings || {});
+    const info = await describeProfileRoots(profile, settingsForServer(settings, profile));
     out.push(profileFiles(profile, info));
   }
   return { profiles: out };
@@ -2073,10 +2081,12 @@ export async function setRemoteRoots(ctx, body, user, audit) {
   audit.paths = [installPath, dataPath].filter(Boolean);
   const existing = (await getSetting("fileManagerRemoteRoots")) || {};
   const next = { ...(existing && typeof existing === "object" ? existing : {}), [key]: { installPath, dataPath } };
+  // The key an older panel version reads.
+  next[key.slice(key.indexOf("|") + 1)] = { installPath, dataPath };
   await setSetting("fileManagerRemoteRoots", next);
   invalidateRootCache();
   const settings = await getAllSettings();
-  const fresh = { ...ctx, settings: settings || {}, policies: new Map(), rootsInfo: null };
+  const fresh = { ...ctx, settings: settingsForServer(settings, ctx.profile), policies: new Map(), rootsInfo: null };
   return getProfile(fresh, { fresh: true });
 }
 

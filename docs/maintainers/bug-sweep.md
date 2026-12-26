@@ -278,7 +278,7 @@ On `fix/bug-sweep-2026-12` from `5ddbf593`. All 615 source files (about 305,000 
 
 **Known gaps**
 
-- Server Config, Files and logs over SFTP share one connection for all servers.
+- Server Config, Files and logs over SFTP share one connection for all servers. *Fixed since: each server has its own (`server/utils/sftpConnections.js`).*
 - World Map can show a car twice, once saved and once live: the two lists have unrelated ids, and matching them needs a change in the mod.
 - Zips from other tools with 8-byte descriptor sizes, or with descriptors that have no signature, still can't be restored.
 - After a panel restart, a tab that was already open keeps the old player count if everyone has left.

@@ -27,6 +27,7 @@ import {
   setSetting,
 } from "../database/init.js";
 import { isRemoteConfigConfigured } from "../services/remoteConfigFiles.js";
+import { settingsForServer } from "../utils/sftpConnections.js";
 import { requireAnyPermission, requirePermission } from "../services/permissions.js";
 import {
   acquireLifecycleLock,
@@ -805,7 +806,7 @@ router.post("/detect", requirePermission("servers.discover"), async (req, res) =
 // (no I/O), so computing it per row here costs nothing beyond the one
 // getAllSettings() call already made for the whole list.
 function computeRemoteConfigConfigured(server, settings) {
-  return server.isRemote ? isRemoteConfigConfigured(settings) : false;
+  return server.isRemote ? isRemoteConfigConfigured(settingsForServer(settings, server)) : false;
 }
 
 // Get all servers

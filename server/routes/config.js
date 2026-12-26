@@ -2,7 +2,14 @@ import express from "express";
 import fs from "fs";
 import { createLogger } from "../utils/logger.js";
 const log = createLogger("API:Config");
-import { getActiveServer, getAllSettings, getSetting, setSetting } from "../database/init.js";
+import {
+  getActiveServer,
+  getAllSettings,
+  getServers,
+  getSetting,
+  saveServerSftpConnection,
+  setSetting,
+} from "../database/init.js";
 import {
   sanitizeError,
   sanitizeErrorParams,
@@ -50,6 +57,13 @@ import { memoryMinExceedsMax, memoryMinExceedsMaxFields } from "../utils/memory.
 import { setSteamSessionCredentials } from "../services/steamSessionCredentials.js";
 import { KNOWN_HOSTS_SETTING } from "../services/sftpHostKeys.js";
 import { SFTP_PASSWORD_REQUIRED_MESSAGE, sftpTargetOf } from "../utils/sftpSavedTarget.js";
+import {
+  hasSftpConnection,
+  settingsForServer,
+  SFTP_CONNECTION_KEYS,
+  SftpServerChangedError,
+  unassignedConnectionView,
+} from "../utils/sftpConnections.js";
 import { untrustedFolderReason } from "../utils/untrustedFolder.js";
 import { isExtensionOrigin, normalizeExtensionOrigin } from "../utils/extensionOrigin.js";
 
@@ -59,20 +73,10 @@ const SFTP_TARGET_SETTING_KEYS = [
   "panelBridgeSftpUsername",
 ];
 
-// The server the saved SFTP bridge was set up for (utils/bridgeOwner.js).
+// The server whose connection GET /app-settings answered with, sent apart from
+// the settings (utils/sftpConnections.js).
 const SFTP_SERVER_ID_KEY = "panelBridgeSftpServerId";
-
-// Pointing the SFTP bridge somewhere else, or turning it on, sets it up for
-// the active server. A resent, unchanged value does not.
-async function setsUpSftpBridge(entries) {
-  for (const [key, value] of entries) {
-    if (key === "panelBridgeSftpEnabled" ? value !== true
-      : key !== "panelBridgeSftpBridgePath" && !SFTP_TARGET_SETTING_KEYS.includes(key)) continue;
-    const stored = await getSetting(key);
-    if (String(stored ?? "") !== String(value ?? "")) return true;
-  }
-  return false;
-}
+const isSftpKey = (key) => SFTP_CONNECTION_KEYS.includes(key);
 
 // SECURITY (2026-10-20): the saved SFTP password belongs to the saved host,
 // port and username (utils/sftpSavedTarget.js). A save that moves any of them
@@ -436,13 +440,35 @@ export function appSettingsViewFor(settings, capabilities) {
 // Get application settings
 router.get("/app-settings", async (req, res) => {
   try {
+    // The SFTP settings are the active server's own (utils/sftpConnections.js).
+    const activeServer = await getActiveServer();
+    const allSettings = await getAllSettings();
     const settings = Object.fromEntries(
-      Object.entries((await getAllSettings()) || {}).filter(
+      Object.entries(settingsForServer(allSettings, activeServer)).filter(
         ([key]) => !SERVER_MANAGED_SETTINGS.has(key),
       ),
     );
-    const view = appSettingsViewFor(settings, await capabilitiesOf(req.user));
-    res.json({ settings: maskSensitiveSettings(view) });
+    const capabilities = await capabilitiesOf(req.user);
+    const view = appSettingsViewFor(settings, capabilities);
+    // Hosts, account names and folders: for whoever sees them in the settings.
+    const unassigned =
+      activeServer && (capabilities.has("panel.settings") || capabilities.has("bridge.setup"))
+        ? unassignedConnectionView(allSettings)
+        : null;
+    res.json({
+      settings: maskSensitiveSettings(view),
+      sftpServerId: activeServer?.id ?? null,
+      // One whose server isn't known, and the servers it can be given to
+      // (POST /panel-bridge/sftp/assign).
+      ...(unassigned
+        ? {
+            sftpUnassigned: unassigned,
+            sftpAssignableServerIds: (await getServers())
+              .map((server) => server.id)
+              .filter((id) => !hasSftpConnection(allSettings, id)),
+          }
+        : {}),
+    });
   } catch (error) {
     log.error(`Failed to get app settings: ${error.message}`);
     res.status(500).json({ error: sanitizeError(error.message) });
@@ -455,7 +481,7 @@ router.get("/app-settings", async (req, res) => {
 // account must not be able to write it.
 router.put("/app-settings", requirePermission("panel.settings"), async (req, res) => {
   try {
-    const { settings } = req.body || {};
+    const { settings, sftpServerId } = req.body || {};
     log.info(
       `PUT /app-settings — updating ${settings ? Object.keys(settings).length : 0} keys: [${settings ? Object.keys(settings).join(", ") : ""}]`,
     );
@@ -463,6 +489,18 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
     if (!settings || typeof settings !== "object") {
       return res.status(400).json({ error: "Settings are required", code: ErrorCode.CONFIG_APP_SETTINGS_REQUIRED });
     }
+
+    // Read once: the SFTP settings are judged against, and saved to, this
+    // server's connection, even when another one becomes active meanwhile.
+    // sftpServerId is the server the form was filled in for.
+    const sftpServer = Object.keys(settings).some(isSftpKey) ? await getActiveServer() : null;
+    if (Object.keys(settings).some(isSftpKey) && sftpServerId !== undefined
+      && String(sftpServerId ?? "") !== String(sftpServer?.id ?? "")) {
+      const changed = new SftpServerChangedError();
+      return res.status(changed.status).json({ error: changed.message, code: changed.code });
+    }
+    const storedSetting = async (key) =>
+      isSftpKey(key) ? settingsForServer(await getAllSettings(), sftpServer)[key] : getSetting(key);
 
     // Fields whose validation only matters while a companion feature flag
     // is on -- built as ONE table, not N copies of "if (key === X &&
@@ -514,7 +552,7 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
           flagKey,
           Object.prototype.hasOwnProperty.call(settings, flagKey)
             ? Promise.resolve(Boolean(settings[flagKey]))
-            : getSetting(flagKey).then(Boolean),
+            : storedSetting(flagKey).then(Boolean),
         );
       }
       return effectiveFlagCache.get(flagKey);
@@ -525,7 +563,7 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
     const entriesToValidate = Object.entries(settings);
     for (const [key, flag] of Object.entries(FEATURE_GATED_FIELDS)) {
       if (settings[flag] === true && !Object.hasOwn(settings, key)) {
-        const stored = await getSetting(key);
+        const stored = await storedSetting(key);
         if (stored != null) entriesToValidate.push([key, stored]);
         else if (key === "httpsPort") entriesToValidate.push([key, 3443]);
       }
@@ -1043,7 +1081,9 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
     const touchesGovernedKey = filtered.some(
       ([key]) => key in SETTINGS_KEY_CAPABILITY,
     );
-    const currentSettings = touchesGovernedKey ? await getAllSettings() : null;
+    const currentSettings = touchesGovernedKey
+      ? settingsForServer(await getAllSettings(), sftpServer)
+      : null;
     const missingCapabilities = [];
     let callerCapabilities = null;
     for (const [key, value] of filtered) {
@@ -1142,6 +1182,13 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
       }
     }
 
+    // First: a server deleted meanwhile refuses the save before anything is stored.
+    const sftpEntries = filtered.filter(([key]) => isSftpKey(key));
+    if (sftpEntries.length > 0 && !(await saveServerSftpConnection(sftpServer?.id, Object.fromEntries(sftpEntries)))) {
+      const changed = new SftpServerChangedError();
+      return res.status(changed.status).json({ error: changed.message, code: changed.code });
+    }
+
     const steamSessionIdEntry = filtered.find(
       ([key]) => key === "steamSessionId",
     );
@@ -1155,12 +1202,9 @@ router.put("/app-settings", requirePermission("panel.settings"), async (req, res
       );
     }
 
-    if (await setsUpSftpBridge(filtered)) {
-      await setSetting(SFTP_SERVER_ID_KEY, (await getActiveServer())?.id ?? null);
-    }
-
     for (const [key, value] of filtered) {
       if (
+        isSftpKey(key) ||
         key === "modCheckInterval" ||
         key === "steamSessionId" ||
         key === "steamLoginSecure"
