@@ -147,7 +147,7 @@ export default function Setup() {
       description={`${t('description')} ${t('cardDescription')}`}
       footer={
         <span className="inline-flex items-start gap-1.5 text-start">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning/80" aria-hidden="true" />
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
           <span>{t('footer')}</span>
         </span>
       }

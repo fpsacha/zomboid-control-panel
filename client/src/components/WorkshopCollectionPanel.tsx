@@ -511,9 +511,9 @@ export function WorkshopCollectionPanel({ onServerModsChanged }: WorkshopCollect
       description={
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           <span className="font-mono">{collectionId || '—'}</span>
-          <span className="text-muted-foreground/60" aria-hidden="true">·</span>
+          <span className="text-muted-foreground" aria-hidden="true">·</span>
           <span>{t('autoSyncLabel')} <strong className={autoSync ? 'text-success' : 'text-muted-foreground'}>{autoSync ? t('on') : t('off')}</strong></span>
-          <span className="text-muted-foreground/60" aria-hidden="true">·</span>
+          <span className="text-muted-foreground" aria-hidden="true">·</span>
           <span>{t('refreshedAgo', { ago: formatAgo(diffCheckedAt, t, i18n.language) })}</span>
           {!credsConfigured && (
             <span className="inline-flex items-center gap-1 text-warning">
@@ -711,7 +711,7 @@ export function WorkshopCollectionPanel({ onServerModsChanged }: WorkshopCollect
             <span className="font-medium text-foreground">
               {t('selectedCount', { count: selected.size })}
             </span>
-            <span className="text-muted-foreground/60">·</span>
+            <span className="text-muted-foreground">·</span>
             <Button
               size="sm"
               variant="ghost"
@@ -988,7 +988,7 @@ function Row({
             {item.name || <span className="font-mono text-muted-foreground">{item.workshopId}</span>}
             <ExternalLink className="w-2.5 h-2.5 opacity-50 shrink-0" />
           </a>
-          <div className="flex items-center gap-2 text-[10px] text-muted-foreground/80 font-mono">
+          <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono">
             <span>{item.workshopId}</span>
             <span>·</span>
             <span className={item.inTracked ? '' : 'opacity-50'}>{item.inTracked ? t('tracked') : t('notTracked')}</span>

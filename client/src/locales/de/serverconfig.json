@@ -320,6 +320,7 @@
     "legacyBadge": "nur Build 41",
     "on": "An",
     "off": "Aus",
+    "defaultEmpty": "Standard: leer",
     "defaultValue": "Standard: {{value}}",
     "rangeMinMax": "{{min}} – {{max}}",
     "rangeMin": "min: {{min}}",

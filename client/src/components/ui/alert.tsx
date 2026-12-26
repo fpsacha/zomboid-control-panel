@@ -10,11 +10,11 @@ const alertVariants = cva(
       variant: {
         default: "bg-background text-foreground",
         destructive:
-          "border-destructive/50 text-destructive dark:border-destructive [&>svg]:text-destructive",
+          "border-destructive/40 bg-destructive/10 text-foreground [&>svg]:text-destructive",
         success:
-          "border-green-500/50 text-green-700 dark:text-green-400 dark:border-green-500 [&>svg]:text-green-600 dark:[&>svg]:text-green-400",
+          "border-success/40 bg-success/10 text-foreground [&>svg]:text-success",
         warning:
-          "border-yellow-500/50 text-yellow-700 dark:text-yellow-400 dark:border-yellow-500 [&>svg]:text-yellow-600 dark:[&>svg]:text-yellow-400",
+          "border-warning/40 bg-warning/10 text-foreground [&>svg]:text-warning",
       },
     },
     defaultVariants: {

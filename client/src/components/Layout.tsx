@@ -761,7 +761,7 @@ export default function Layout({ children }: LayoutProps) {
             aria-disabled="true"
           >
             <Icon className="h-[15px] w-[15px] shrink-0 text-muted-foreground/50" />
-            <span className={cn('truncate text-muted-foreground/70', remote && 'line-through decoration-muted-foreground/30')}>{label}</span>
+            <span className={cn('truncate text-muted-foreground', remote && 'line-through decoration-muted-foreground/30')}>{label}</span>
             {remote && (
               <Badge variant="outline" className="ms-auto px-1 py-0 text-[10px] uppercase tracking-wider">
                 {t('nav.localBadge')}
@@ -790,7 +790,7 @@ export default function Layout({ children }: LayoutProps) {
               )}
             >
               {active && <span className={cn('absolute start-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-s-full', tone.bar)} aria-hidden />}
-              <Icon className={cn('h-[15px] w-[15px] shrink-0', active ? tone.iconActive : 'text-muted-foreground/80 group-hover:text-foreground')} />
+              <Icon className={cn('h-[15px] w-[15px] shrink-0', active ? tone.iconActive : 'text-muted-foreground group-hover:text-foreground')} />
             </Link>
           </TooltipTrigger>
           <TooltipContent side="right">{fullTitle}</TooltipContent>
@@ -812,7 +812,7 @@ export default function Layout({ children }: LayoutProps) {
         )}
       >
         {active && <span className={cn('absolute start-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-s-full', tone.bar)} aria-hidden />}
-        <Icon className={cn('h-[15px] w-[15px] shrink-0 transition-colors', active ? tone.iconActive : 'text-muted-foreground/80 group-hover:text-foreground')} />
+        <Icon className={cn('h-[15px] w-[15px] shrink-0 transition-colors', active ? tone.iconActive : 'text-muted-foreground group-hover:text-foreground')} />
         <span className="truncate">{label}</span>
         {rowBadge(route, active)}
       </Link>
@@ -877,7 +877,7 @@ export default function Layout({ children }: LayoutProps) {
           <div className="flex items-center gap-1.5">
             <span className="label-micro">{t('activeServer.label')}</span>
             <span className="ms-1 inline-block h-px flex-1 bg-gradient-to-r rtl:bg-gradient-to-l from-border/40 to-transparent" aria-hidden />
-            <ChevronDown className="h-3 w-3 text-muted-foreground/60 transition-transform duration-200 group-data-[state=open]:rotate-180" />
+            <ChevronDown className="h-3 w-3 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180" />
           </div>
           <div className="mt-1.5 flex items-center gap-2">
             <span className="active-server-strip__dot relative h-2.5 w-2.5 shrink-0 rounded-full" aria-hidden>
@@ -896,7 +896,7 @@ export default function Layout({ children }: LayoutProps) {
               </Badge>
             )}
             {activeServer?.isRemote && (
-              <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px] uppercase tracking-wider text-muted-foreground/80" title={t('activeServer.remoteTitle')}>
+              <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px] uppercase tracking-wider text-muted-foreground" title={t('activeServer.remoteTitle')}>
                 {t('activeServer.remoteBadge')}
               </Badge>
             )}
@@ -944,7 +944,7 @@ export default function Layout({ children }: LayoutProps) {
               </div>
               <span className="truncate flex-1 font-medium">{server.name}</span>
               {server.isRemote && (
-                <Badge variant="outline" className="px-1.5 py-0 text-[10px] uppercase tracking-wider text-muted-foreground/80" title={t('activeServer.remoteTitle')}>
+                <Badge variant="outline" className="px-1.5 py-0 text-[10px] uppercase tracking-wider text-muted-foreground" title={t('activeServer.remoteTitle')}>
                   {t('activeServer.remoteBadgeFull')}
                 </Badge>
               )}
@@ -1078,9 +1078,9 @@ export default function Layout({ children }: LayoutProps) {
                   </span>
                   <span className="brand-led" aria-hidden title={t('panelStatus.online')} />
                 </div>
-                <div className="flex items-center gap-1.5 text-micro font-medium uppercase leading-none tracking-[0.2em] text-muted-foreground/80">
+                <div className="flex items-center gap-1.5 text-micro font-medium uppercase leading-none tracking-[0.2em] text-muted-foreground">
                   <span className="shell-brand-subtitle truncate uppercase">{t('brand.shortSubtitle')}</span>
-                  <span className="brand-strip__version font-mono normal-case tracking-normal text-muted-foreground/55">
+                  <span className="brand-strip__version font-mono normal-case tracking-normal text-muted-foreground">
                     v{panelVersion || (typeof __PANEL_VERSION__ !== 'undefined' ? __PANEL_VERSION__ : '0')}
                   </span>
                 </div>
@@ -1344,11 +1344,11 @@ export default function Layout({ children }: LayoutProps) {
                     components={{ b: <span className="font-medium text-foreground" /> }}
                   />
                   {updateInfo.latest.description && (
-                    <span className="text-muted-foreground/70"> · {updateInfo.latest.description}</span>
+                    <span className="text-muted-foreground"> · {updateInfo.latest.description}</span>
                   )}
                 </span>
                 <span className="font-mono text-[11px] tabular-nums text-foreground/85">
-                  b{updateInfo.installed.buildId} <span className="text-muted-foreground/60">→</span> b{updateInfo.latest.buildId}
+                  b{updateInfo.installed.buildId} <span className="text-muted-foreground">→</span> b{updateInfo.latest.buildId}
                 </span>
               </div>
               <div className="ms-auto flex items-center gap-1">

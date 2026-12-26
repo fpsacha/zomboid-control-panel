@@ -100,7 +100,7 @@ const DialogHeader = ({
     // pe-8 keeps a long, wrapping title out from under the absolute close
     // button (end-4 top-4, plus its focus ring) that every DialogContent draws.
     className={cn(
-      "flex flex-col space-y-1.5 pe-8 text-center sm:text-start",
+      "flex flex-col space-y-1.5 pe-8 text-start",
       className
     )}
     {...props}
@@ -140,7 +140,7 @@ const DialogFooter = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      "flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2",
+      "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
       className
     )}
     {...props}

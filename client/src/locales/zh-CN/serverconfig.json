@@ -320,6 +320,7 @@
     "legacyBadge": "仅限 Build 41",
     "on": "开",
     "off": "关",
+    "defaultEmpty": "默认值：空",
     "defaultValue": "默认值：{{value}}",
     "rangeMinMax": "{{min}} – {{max}}",
     "rangeMin": "最小值：{{min}}",

@@ -1375,7 +1375,7 @@ export default function Console() {
                           compact
                         />
                       ) : (
-                        <EmptyState type="serverOffline" title={t('serverLog.notFoundTitle')} description={t('serverLog.notFoundDesc')} compact />
+                        <EmptyState type="noFile" title={t('serverLog.notFoundTitle')} description={t('serverLog.notFoundDesc')} action={{ label: t('actions.editServer'), to: '/servers' }} compact />
                       )}
                     </div>
                   ) : (

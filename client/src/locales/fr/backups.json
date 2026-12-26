@@ -155,8 +155,11 @@
   },
   "restoreDialog": {
     "title": "Restaurer la sauvegarde",
-    "description": "Restore <1>{{name}}</1> onto <3>{{serverName}}</3>. This will <2>replace</2> the current world data.",
-    "unknownServerFallback": "the currently active server",
+    "description": "Restaurer <1>{{name}}</1> sur <3>{{serverName}}</3>. Cela <2>remplacera</2> les données du monde actuel.",
+    "unknownServerFallback": "le serveur actuellement actif",
+    "runningTitle": "Le serveur est en cours d'exécution",
+    "runningDescription": "Il doit être arrêté avant une restauration. L'arrêt sauvegarde d'abord le monde, puis déconnecte tous les joueurs.",
+    "stopServer": "Arrêter le serveur",
     "bulletStopServer": "Arrêtez d'abord le serveur.",
     "bulletSafetyBackup": "Le panneau créera une sauvegarde de sécurité avant de restaurer.",
     "bulletUndoRequiresRestore": "Pour annuler cela plus tard, il faudra restaurer cette sauvegarde de sécurité vous-même — cela ne se fait pas automatiquement.",
@@ -183,8 +186,8 @@
     "confirm": "Supprimer les anciennes sauvegardes"
   },
   "toasts": {
-    "serverChangedSinceLoadTitle": "Active server changed",
-    "serverChangedSinceLoadDesc": "The active server just changed. Refreshing -- try again once the list updates, so this action targets the right server.",
+    "serverChangedSinceLoadTitle": "Le serveur actif a changé",
+    "serverChangedSinceLoadDesc": "Le serveur actif vient de changer. La liste s'actualise ; réessayez une fois qu'elle est à jour.",
     "backupCreatedTitle": "Instantané du refuge créé",
     "backupCreatedDesc": "{{name}} enregistré en {{seconds}} s",
     "backupFailedTitle": "Échec de la sauvegarde",

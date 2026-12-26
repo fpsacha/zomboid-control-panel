@@ -140,7 +140,7 @@ export function ConnectionStatus({ className, showLabel = false }: ConnectionSta
             <p className="text-muted-foreground mt-1.5">{status.hint}</p>
           )}
           {status.technicalDetail && (
-            <p className="text-muted-foreground/70 font-mono text-xs mt-1.5 break-all">
+            <p className="text-muted-foreground font-mono text-xs mt-1.5 break-all">
               {status.technicalDetail}
             </p>
           )}

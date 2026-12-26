@@ -9,6 +9,7 @@
   },
   "fetchError": {
     "title": "Mod-Daten konnten nicht geladen werden",
+    "description": "Das Panel konnte die Mod-Liste nicht lesen. Prüfe, ob das Panel noch läuft, und versuche es dann erneut.",
     "retry": "Erneut versuchen"
   },
   "pageHeader": {

@@ -174,8 +174,11 @@
   },
   "restoreDialog": {
     "title": "Retabli Kopi Sovgad",
-    "description": "Restore <1>{{name}}</1> onto <3>{{serverName}}</3>. This will <2>replace</2> the current world data.",
-    "unknownServerFallback": "the currently active server",
+    "description": "Restore <1>{{name}}</1> sou <3>{{serverName}}</3>. Sa ap <2>ranplase</2> done mond aktyèl la.",
+    "unknownServerFallback": "sèvè ki aktif kounye a",
+    "runningTitle": "Sèvè a ap fonksyone",
+    "runningDescription": "Li dwe sispann anvan yon restorasyon. Lè w sispann li, mond lan anrejistre anvan, epi tout jwè sou entènèt yo dekonekte.",
+    "stopServer": "Sispann sèvè a",
     "bulletStopServer": "Sispann sèvè a anvan.",
     "bulletSafetyBackup": "Panèl la ap kreye yon kopi sovgad sekirite anvan li retabli.",
     "bulletUndoRequiresRestore": "Pou anile sa a pita, w ap bezwen retabli kopi sovgad sekirite a ou menm — sa pa fèt otomatikman.",
@@ -202,8 +205,8 @@
     "confirm": "Efase ansyen kopi sovgad"
   },
   "toasts": {
-    "serverChangedSinceLoadTitle": "Active server changed",
-    "serverChangedSinceLoadDesc": "The active server just changed. Refreshing -- try again once the list updates, so this action targets the right server.",
+    "serverChangedSinceLoadTitle": "Sèvè aktif la chanje",
+    "serverChangedSinceLoadDesc": "Sèvè aktif la fèk chanje. Lis la ap aktyalize; eseye ankò lè li fini.",
     "backupCreatedTitle": "Enstantane Kay Sekirize Kreye",
     "backupCreatedDesc": "Estoke {{name}} nan {{seconds}}s",
     "backupFailedTitle": "Kopi Sovgad Echwe",

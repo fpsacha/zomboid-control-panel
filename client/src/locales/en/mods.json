@@ -9,6 +9,7 @@
   },
   "fetchError": {
     "title": "Mod data could not be loaded",
+    "description": "The panel could not read the mod list. Check that the panel is still running, then try again.",
     "retry": "Retry"
   },
   "pageHeader": {

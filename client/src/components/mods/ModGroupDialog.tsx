@@ -347,7 +347,7 @@ export function ModGroupDialog({
                       onDragEnd={() => setDragIndex(null)}
                       className={cn('flex items-center gap-2 py-0.5 ps-1.5 pe-1', dragIndex === index && 'opacity-40')}
                     >
-                      <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-muted-foreground/60" aria-hidden="true" />
+                      <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-muted-foreground" aria-hidden="true" />
                       <span className="w-5 shrink-0 text-end text-[11px] tabular-nums text-muted-foreground">{index + 1}</span>
                       <div className={`min-w-0 flex-1 ${absent ? 'opacity-60' : ''}`}>
                         <div className="flex min-w-0 items-center gap-2">

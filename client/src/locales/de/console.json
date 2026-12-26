@@ -60,7 +60,7 @@
     "retry": "Erneut versuchen",
     "notFoundTitle": "Serverkonsolenprotokoll nicht gefunden",
     "unavailableTitle": "Serverkonsolenprotokoll nicht verfügbar",
-    "notFoundDesc": "Stelle sicher, dass der Server läuft.",
+    "notFoundDesc": "Das Protokoll erscheint, sobald der Server gestartet ist. Läuft er bereits, prüfe seinen Datenordner auf der Seite „Alle Server“.",
     "streamLabel": "Stream",
     "paused": "Pausiert",
     "live": "Live",

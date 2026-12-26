@@ -2643,7 +2643,7 @@ export default function ChunkCleaner() {
                   onOpenChange={setShowCustomPath}
                 >
                   <CollapsibleTrigger asChild>
-                    <button className="flex items-center gap-1.5 w-full text-xs text-muted-foreground/70 hover:text-muted-foreground transition-colors pt-1">
+                    <button className="flex items-center gap-1.5 w-full text-xs text-muted-foreground hover:text-muted-foreground transition-colors pt-1">
                       <FolderOpen className="w-3 h-3" />
                       <span>
                         {showCustomPath
@@ -2676,7 +2676,7 @@ export default function ChunkCleaner() {
                         {t("save.load")}
                       </Button>
                     </div>
-                    <p className="text-xs text-muted-foreground/80 leading-snug">
+                    <p className="text-xs text-muted-foreground leading-snug">
                       <Trans
                         i18nKey={platformTranslationKey("save.customPathHint", runtimeInfo?.family)}
                         t={t}
@@ -2833,7 +2833,7 @@ export default function ChunkCleaner() {
                           )}
                       </div>
                       {(debugInfo?.hint || loadError) && (
-                        <p className="text-xs text-warning/90 pt-1 flex gap-1.5">
+                        <p className="text-xs text-warning pt-1 flex gap-1.5">
                           <AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" />
                           <span>{resolveDebugHint(debugInfo) || loadError}</span>
                         </p>
@@ -2851,7 +2851,7 @@ export default function ChunkCleaner() {
                           )}
                           {debugInfo.rejection.reason ===
                             "install-folder" && (
-                            <p className="text-xs text-destructive/90">
+                            <p className="text-xs text-destructive">
                               {t("canvas.installFolderHint")}
                             </p>
                           )}
@@ -3374,7 +3374,7 @@ export default function ChunkCleaner() {
                       </HelpTip>
                     </span>
                     <span
-                      className={`text-xs font-semibold tabular-nums ${selectedChunks.size > 0 ? "text-destructive" : "text-muted-foreground/70"}`}
+                      className={`text-xs font-semibold tabular-nums ${selectedChunks.size > 0 ? "text-destructive" : "text-muted-foreground"}`}
                     >
                       {selectedChunks.size > 0
                         ? `${selectedChunks.size} · ${formatSize(selectedSize)}`

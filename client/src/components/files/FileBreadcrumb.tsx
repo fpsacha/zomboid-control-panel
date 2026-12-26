@@ -64,7 +64,7 @@ export function FileBreadcrumb({ rootLabel, path, onNavigate, compact }: FileBre
       </button>
     )
 
-  const separator = <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70 rtl:-scale-x-100" aria-hidden="true" />
+  const separator = <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground rtl:-scale-x-100" aria-hidden="true" />
 
   return (
     <nav aria-label={t('list.breadcrumbLabel')} className="min-w-0">

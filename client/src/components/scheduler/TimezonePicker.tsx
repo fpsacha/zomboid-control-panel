@@ -206,7 +206,7 @@ export function TimezonePicker({ id, value, onChange, disabled }: TimezonePicker
         />
         <ChevronDown
           className={cn(
-            'pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground/60 motion-safe:transition-transform',
+            'pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground motion-safe:transition-transform',
             open && 'rotate-180'
           )}
           aria-hidden="true"
@@ -239,7 +239,7 @@ export function TimezonePicker({ id, value, onChange, disabled }: TimezonePicker
                       showing "UTC" as both a section header and the one
                       option under it is a redundant, not a clarifying, line. */}
                   {!(zones.length === 1 && zones[0] === group) && (
-                    <div className="sticky top-0 z-10 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70 bg-muted/70 backdrop-blur-sm">
+                    <div className="sticky top-0 z-10 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground bg-muted/70 backdrop-blur-sm">
                       {group}
                     </div>
                   )}

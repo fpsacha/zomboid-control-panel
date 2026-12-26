@@ -387,6 +387,7 @@
     "legacyBadge": "лише Build 41",
     "on": "Увімкнено",
     "off": "Вимкнено",
+    "defaultEmpty": "За замовчуванням: порожньо",
     "defaultValue": "Типове: {{value}}",
     "rangeMinMax": "{{min}} – {{max}}",
     "rangeMin": "мін.: {{min}}",

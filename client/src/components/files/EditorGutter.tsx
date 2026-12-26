@@ -23,7 +23,7 @@ export const EditorGutter = forwardRef<HTMLPreElement, EditorGutterProps>(({ lin
       ref={ref}
       aria-hidden="true"
       dir="ltr"
-      className="hidden select-none overflow-hidden border-e border-border/60 bg-muted/30 px-3 py-3 text-end font-mono text-[13px] leading-5 text-muted-foreground/70 sm:block"
+      className="hidden select-none overflow-hidden border-e border-border/60 bg-muted/30 px-3 py-3 text-end font-mono text-[13px] leading-5 text-muted-foreground sm:block"
     >
       {numbers}
     </pre>

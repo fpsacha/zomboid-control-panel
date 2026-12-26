@@ -127,10 +127,10 @@ export function CharacterCondition({
         </div>
       )}
       {(hasPosition || typeof health.temperature === 'number') && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground/85">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground">
           {hasPosition && (
             <span className="flex items-center gap-1.5">
-              <MapPin className="h-3.5 w-3.5 text-primary/70" aria-hidden="true" />
+              <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               <span className="sr-only">{t('character.summary.position')}</span>
               <bdi dir="ltr" className="tabular-nums">
                 {Math.round(summary.x as number)}, {Math.round(summary.y as number)}
@@ -140,7 +140,7 @@ export function CharacterCondition({
           )}
           {typeof health.temperature === 'number' && (
             <span className="flex items-center gap-1.5">
-              <Thermometer className="h-3.5 w-3.5 text-primary/70" aria-hidden="true" />
+              <Thermometer className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               <span className="sr-only">{t('character.condition.temperature')}</span>
               <span className="tabular-nums">{formatNumber(health.temperature, language, 1)}°</span>
             </span>
@@ -162,7 +162,7 @@ export function CharacterCondition({
             </span>
             <HelpTip label={t('character.condition.rawStatsLabel')}>{t('character.condition.rawStatsTip')}</HelpTip>
           </div>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground/85 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground sm:grid-cols-3">
             {raw.map(({ key, label, value }) => (
               <div key={key} className="flex items-center justify-between gap-2">
                 <span className="label-micro">{label}</span>

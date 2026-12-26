@@ -60,7 +60,7 @@
     "retry": "重試",
     "notFoundTitle": "未找到伺服器主控台日誌",
     "unavailableTitle": "伺服器主控台日誌無法使用",
-    "notFoundDesc": "確認伺服器正在執行",
+    "notFoundDesc": "伺服器啟動後才會出現記錄。如果伺服器已在執行，請在「伺服器列表」頁面檢查它的資料資料夾。",
     "streamLabel": "日誌流",
     "paused": "已暫停",
     "live": "即時",

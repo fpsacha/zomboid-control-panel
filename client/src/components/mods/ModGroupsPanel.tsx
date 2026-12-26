@@ -432,7 +432,7 @@ export function ModGroupsPanel({
                           <button
                             type="button"
                             onClick={() => onShowConflicts(group, conflicts)}
-                            className="inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:bg-warning/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+                            className="inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-[11px] [@media(pointer:coarse)]:min-h-7 font-medium text-foreground transition-colors hover:bg-warning/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
                             aria-label={t('panel.conflictsBadgeAria', { count: conflicts.internal + conflicts.external, name: group.name })}
                           >
                             <ShieldAlert className="h-3 w-3 text-warning" aria-hidden="true" />
@@ -450,7 +450,7 @@ export function ModGroupsPanel({
                       <p className="truncate text-xs text-muted-foreground">{group.description}</p>
                     )}
                     {missing.length > 0 && (
-                      <p className="truncate font-mono text-[11px] text-muted-foreground/80">
+                      <p className="truncate font-mono text-[11px] text-muted-foreground">
                         {t('panel.notOnServerList', { ids: describeIds(missing) })}
                       </p>
                     )}

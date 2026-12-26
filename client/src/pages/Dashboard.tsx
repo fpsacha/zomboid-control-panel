@@ -263,7 +263,7 @@ function formatEta(t: TFunction<'dashboard'>, iso: string): string | null {
 function eventStyle(t: TFunction<'dashboard'>, action: string) {
   switch (action) {
     case 'connect':    return { icon: <LogIn       className="h-3 w-3" />, tone: 'text-success',         verb: t('liveActivity.verbs.joined') }
-    case 'disconnect': return { icon: <LogOut      className="h-3 w-3" />, tone: 'text-destructive/85',  verb: t('liveActivity.verbs.left') }
+    case 'disconnect': return { icon: <LogOut      className="h-3 w-3" />, tone: 'text-destructive',  verb: t('liveActivity.verbs.left') }
     case 'death':      return { icon: <Skull       className="h-3 w-3" />, tone: 'text-warning',         verb: t('liveActivity.verbs.died') }
     case 'pvp_kill':   return { icon: <Sword       className="h-3 w-3" />, tone: 'text-warning',         verb: t('liveActivity.verbs.killed') }
     case 'ban':        return { icon: <ShieldAlert className="h-3 w-3" />, tone: 'text-destructive',     verb: t('liveActivity.verbs.banned') }
@@ -288,7 +288,7 @@ function ConnLine({
   : state === 'wait' ? 'bg-warning'
                      : 'bg-destructive/70'
   const valueTone =
-    state === 'on'   ? 'text-success/80'
+    state === 'on'   ? 'text-success'
   : state === 'wait' ? 'text-warning'
                      : 'text-muted-foreground'
   return (
@@ -1901,23 +1901,6 @@ export default function Dashboard() {
   if (online) {
     headerMenu.push(
       {
-        label: t('actions.forceStop'),
-        icon: Skull,
-        onSelect: () => {
-          if (!canControlServer || isRemote) return
-          setConfirmAction({
-            actionId: 'Force stop server',
-            title: t('confirm.forceStopServer.title'),
-            description: t('confirm.forceStopServer.description') + (players.length > 0 ? t('confirm.forceStopServer.descriptionPlayers', { count: players.length }) : ''),
-            action: serverApi.forceStop,
-            variant: 'destructive',
-          })
-        },
-        disabled: loading !== null || isRemote || !canControlServer || busyForceStop !== null,
-        reason: isRemote ? t('actions.notAvailableRemote') : !canControlServer ? t('actions.noPermissionControl') : busyForceStop ?? undefined,
-        hint: t('actions.forceStopTooltip'),
-      },
-      {
         label: t('actions.saveWorld'),
         icon: Save,
         onSelect: saveWorld,
@@ -1968,6 +1951,30 @@ export default function Dashboard() {
       icon: Wrench,
       onSelect: () => navigate('/settings?tab=bridge'),
     },
+  )
+  // Last in the menu, in red, beside Wipe: it can lose what the world
+  // hasn't saved yet, so it must not sit first above Save world.
+  if (online) {
+    headerMenu.push({
+      label: t('actions.forceStop'),
+      icon: Skull,
+      destructive: true,
+      onSelect: () => {
+        if (!canControlServer || isRemote) return
+        setConfirmAction({
+          actionId: 'Force stop server',
+          title: t('confirm.forceStopServer.title'),
+          description: t('confirm.forceStopServer.description') + (players.length > 0 ? t('confirm.forceStopServer.descriptionPlayers', { count: players.length }) : ''),
+          action: serverApi.forceStop,
+          variant: 'destructive',
+        })
+      },
+      disabled: loading !== null || isRemote || !canControlServer || busyForceStop !== null,
+      reason: isRemote ? t('actions.notAvailableRemote') : !canControlServer ? t('actions.noPermissionControl') : busyForceStop ?? undefined,
+      hint: t('actions.forceStopTooltip'),
+    })
+  }
+  headerMenu.push(
     {
       label: t('actions.wipeServer'),
       icon: Trash2,

@@ -25,7 +25,7 @@ const MARKER: Record<StepStatus, string> = {
   done: 'border-primary/50 bg-primary/15 text-primary',
   current: 'border-primary bg-primary text-primary-foreground',
   upcoming: 'border-border bg-background text-muted-foreground',
-  locked: 'border-border/60 bg-muted/40 text-muted-foreground/70',
+  locked: 'border-border/60 bg-muted/40 text-muted-foreground',
 }
 
 /**
