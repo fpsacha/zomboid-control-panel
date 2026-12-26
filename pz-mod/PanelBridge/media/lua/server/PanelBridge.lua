@@ -10021,6 +10021,10 @@ handlers.getVehiclesDetailed = function(args)
             local sirenLevel = vehicleSirenMode(v) or 0
             return {
                 id = get("getId"),
+                -- The car's row id in the save's vehicles.db (-1 until it is
+                -- first written): the panel matches it to the parked cars it
+                -- reads from there, so a car isn't shown twice.
+                sqlId = get("getSqlId"),
                 x = get("getX"),
                 y = get("getY"),
                 z = get("getZ"),

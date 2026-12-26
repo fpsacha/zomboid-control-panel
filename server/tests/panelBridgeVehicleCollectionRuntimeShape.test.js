@@ -75,6 +75,24 @@ function FakeCell:getVehicles() return FakeVehicleList end
     expect(result.data.vehicles.map((v) => v.id).sort()).toEqual([1, 2]);
   });
 
+  it("sends the car's row id in vehicles.db, and still sends the car when the game has no such method", () => {
+    const cell = `
+FakeCell = {}
+${fakeVehicleDecl('FakeVehicle1', 1, 100, 100)}
+function FakeVehicle1:getSqlId() return 4711 end
+${fakeVehicleDecl('FakeVehicle2', 2, 200, 200)}
+FakeVehicleList = { FakeVehicle1, FakeVehicle2 }
+function FakeVehicleList:size() return 2 end
+function FakeVehicleList:get(i) return self[i + 1] end
+function FakeCell:getVehicles() return FakeVehicleList end
+`;
+    const { data } = loadPanelBridge(LUA_PATH, worldStub(cell)).callHandler('getVehiclesDetailed', {});
+    const rows = new Map(data.vehicles.map((v) => [v.id, v.sqlId]));
+    expect(rows.get(1)).toBe(4711);
+    expect(rows.has(2)).toBe(true);
+    expect(rows.get(2) ?? null).toBe(null);
+  });
+
   it('Set-shaped (size works, get(i) does not exist at all, only iterator()): getVehiclesDetailed still returns every vehicle via the fallback', () => {
     const cell = `
 FakeCell = {}
