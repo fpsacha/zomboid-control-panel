@@ -246,3 +246,42 @@ describe('Settings > Updates: a Docker update refused because the world could no
     expect(toast.layout).toBeUndefined()
   })
 })
+
+describe('Settings > Updates: a Docker update that prepares the new image first', () => {
+  it('shows the progress, follows it, and keeps the button off meanwhile', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const preparing = { state: 'running' as const, phase: 'building' as const, version: '1.4.1' }
+      getAppSettings.mockResolvedValue({ settings: {} })
+      getStatus.mockResolvedValue(dockerStatus)
+      preflight.mockResolvedValue(preflightOk)
+      download.mockImplementation(async () => {
+        getStatus.mockResolvedValue({ ...dockerStatus, dockerUpdate: preparing })
+        return { success: true, preparing: true }
+      })
+
+      renderSettings()
+      const toast = await applyDockerUpdate()
+
+      expect(toast.description).toMatch(/keep running/)
+      expect(await screen.findByText('Updating to v1.4.1')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Applying Docker Update...' })).toBeDisabled()
+
+      getStatus.mockResolvedValue({ ...dockerStatus, dockerUpdate: { ...preparing, phase: 'stopping' } })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000)
+      })
+      expect(screen.getByText(/stopping the game server/)).toBeInTheDocument()
+
+      // The panel is away while its container is replaced: no error for it.
+      getStatus.mockRejectedValue(new ApiError('Network error', { isNetworkError: true }))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000)
+      })
+      expect(screen.queryByText('Network error')).toBeNull()
+      expect(screen.getByText('Updating to v1.4.1')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

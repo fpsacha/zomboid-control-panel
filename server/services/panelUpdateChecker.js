@@ -19,6 +19,7 @@ import { getSetting, setSetting } from "../database/init.js";
 import { getDataPaths } from "../utils/paths.js";
 import { restrictSecretFileSync } from "../utils/secretFileAcl.js";
 import { DockerUpdateProxy } from "./dockerUpdateProxy.js";
+import { DockerUpdateJob, describeControllerStatus } from "./dockerUpdateJob.js";
 import { isContainerized } from "../utils/dockerDetect.js";
 import { stageUpdateBundle } from "./updateBundle.js";
 
@@ -289,6 +290,8 @@ export class PanelUpdateChecker {
     this.lastCheck = null;
     this.lastError = null;
     this.dockerUpdateProxy = new DockerUpdateProxy();
+    this.dockerUpdateJob = new DockerUpdateJob();
+    this.controllerStatus = null;
     // Set when a Windows apply helper has been spawned (or Linux apply has
     // started). Prevents a second concurrent /api/panel/restart from
     // spawning a second helper that would race for the staged file.
@@ -693,7 +696,7 @@ export class PanelUpdateChecker {
         downloadProgress: this.downloadProgress,
       };
     }
-    if (this.isApplying) {
+    if (this.isApplying || this.dockerUpdateJob.active) {
       // Refuse to start a new download while a helper is mid-apply — that
       // could overwrite the staged file the helper is about to rename.
       return {
@@ -710,6 +713,38 @@ export class PanelUpdateChecker {
       };
     }
     return null;
+  }
+
+  /**
+   * Starts a Docker update that stops nothing until the new image is ready
+   * (the controller must have answered canPrepare). `stopServer` is called
+   * then; see DockerUpdateJob. Returns at once.
+   */
+  startDockerUpdate(stopServer) {
+    const refusal = this.getDownloadRefusal();
+    if (refusal) return refusal;
+    const { version } = this.latestRelease;
+    this.lastError = null;
+    void this.dockerUpdateJob.start({ proxy: this.dockerUpdateProxy, version, stopServer });
+    return { success: true, preparing: true, message: `Preparing the Docker update to v${version}` };
+  }
+
+  /**
+   * The Docker update that is under way or that ended last, or null: this
+   * panel's own while it has one, else what the controller says. A panel that
+   * came back after the swap, or after a rollback, only has the latter.
+   */
+  async getDockerUpdate() {
+    if (!this.dockerUpdateProxy.enabled) return null;
+    if (this.dockerUpdateJob.state) return this.dockerUpdateJob.state;
+    // Several open pages ask every few seconds: one question for all.
+    if (!this.controllerStatus || Date.now() - this.controllerStatus.at > 2000) {
+      this.controllerStatus = {
+        at: Date.now(),
+        answer: this.dockerUpdateProxy.readStatus().catch(() => null),
+      };
+    }
+    return describeControllerStatus(await this.controllerStatus.answer, this.currentVersion);
   }
 
   /**
@@ -2009,6 +2044,17 @@ export class PanelUpdateChecker {
         message:
           "Docker updates are applied by a separate update controller container. The panel does not run its own preflight checks (disk space, permissions, etc.) for this mode -- those are the controller's responsibility.",
       };
+      // This one is a real warning: it says what is wrong with this install,
+      // and it goes away once the operator has done what it says.
+      if (await this.dockerUpdateProxy.isOutdated?.()) {
+        addPreflightMessage(
+          warnings,
+          warningDetails,
+          "updates.preflight.dockerUpdaterOutdated",
+          {},
+          "The updater container is from an older release: it stops the panel and the game server before it builds the new version, which can take several minutes. Run bootstrap.sh on the Docker host once instead; that updates the panel and the updater, and later updates only need a short stop.",
+        );
+      }
       return { ok: true, blockers, warnings, blockerDetails, warningDetails, info };
     }
 

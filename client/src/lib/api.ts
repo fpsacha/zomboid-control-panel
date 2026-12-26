@@ -5157,8 +5157,24 @@ export interface PanelUpdateStatus {
   lastCheck: string | null;
   lastError: string | null;
   updateMode?: "binary" | "docker";
+  // The all-in-one container's update that is under way or ended last. Only
+  // for roles with panel.settings.
+  dockerUpdate?: DockerUpdateProgress | null;
   stagedUpdate: { version: string | null; path: string } | null;
   lastApplyResult: PanelUpdateApplyResult | null;
+}
+
+export interface DockerUpdateProgress {
+  state: "running" | "failed" | "success";
+  version: string;
+  phase?: "downloading" | "pulling" | "building" | "stopping" | "swapping" | null;
+  // With state "failed". `error` is English; `code` and `params` name its
+  // translation when the panel itself refused to go on.
+  error?: string;
+  code?: string;
+  params?: Record<string, string | number>;
+  serverStopped?: boolean;
+  at?: string;
 }
 
 export interface PanelUpdateApplyResult {
@@ -5233,6 +5249,9 @@ export interface RestartAssessment {
 
 export interface PanelUpdateActionResult {
   success: boolean;
+  // Docker: the new image is being prepared and nothing is stopped yet;
+  // PanelUpdateStatus.dockerUpdate tells how it goes on.
+  preparing?: boolean;
   message?: string;
   error?: string;
   preflight?: PanelUpdatePreflight;

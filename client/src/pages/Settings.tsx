@@ -61,6 +61,7 @@ import { NumberInput } from "@/components/NumberInput";
 import { Label } from "@/components/ui/label";
 import { HelpTip } from "@/components/HelpTip";
 import { AutoUpdateResultBanner } from "@/components/AutoUpdateResultBanner";
+import { DockerUpdateProgress } from "@/components/DockerUpdateProgress";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
@@ -979,6 +980,17 @@ export default function Settings() {
     panelUpdateStatus?.updateAvailable || panelUpdateStatus?.stagedUpdate,
   );
   const isDockerPanelUpdate = panelUpdateStatus?.updateMode === "docker";
+  const dockerUpdate = panelUpdateStatus?.dockerUpdate;
+  const dockerUpdateRunning = dockerUpdate?.state === "running";
+  // Follows a Docker update through its steps. The panel is gone while its
+  // container is replaced, so an answer that doesn't come is not an error.
+  useEffect(() => {
+    if (!dockerUpdateRunning) return;
+    const timer = setInterval(() => {
+      panelUpdateApi.getStatus().then(setPanelUpdateStatus, () => {});
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [dockerUpdateRunning]);
   const stagedPanelUpdatePath = panelUpdateStatus?.stagedUpdate?.path;
   const panelRestartAssessment = runtimeInfo?.restartAssessment;
   const updateRestartAssessment =
@@ -1505,13 +1517,15 @@ export default function Settings() {
       // POST /panel/update-download always responds non-2xx on failure, so
       // handleResponse() throws into the catch below -- this never sees
       // result.success === false.
-      await panelUpdateApi.download(isDockerPanelUpdate);
+      const result = await panelUpdateApi.download(isDockerPanelUpdate);
 
       if (!isDockerPanelUpdate) setPanelUpdateReady(true);
       // Translated text only: the server's result.message is English.
       toast({
         title: isDockerPanelUpdate ? t("toasts.dockerUpdateStarted.title") : t("toasts.updateDownloaded.title"),
-        description: isDockerPanelUpdate
+        description: result?.preparing
+          ? t("updates.dockerProgressPreparing")
+          : isDockerPanelUpdate
           ? t("toasts.updateDownloadedDescDocker")
           : t("toasts.updateDownloadedDescBinary"),
         variant: "success" as const,
@@ -3554,7 +3568,7 @@ export default function Settings() {
                     </div>
                   </div>
 
-                  {(downloadingPanelUpdate ||
+                  {!isDockerPanelUpdate && (downloadingPanelUpdate ||
                     panelUpdateStatus?.isDownloading) && (
                     <div className="space-y-2">
                       <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -3570,6 +3584,14 @@ export default function Settings() {
                         />
                       </div>
                     </div>
+                  )}
+
+                  {dockerUpdate && (
+                    <DockerUpdateProgress
+                      update={dockerUpdate}
+                      appliedAt={formatTimestamp(dockerUpdate.at ?? null)}
+                      onOpenDashboard={() => void navigate("/")}
+                    />
                   )}
 
                   {panelUpdateStatus?.lastError && (
@@ -3910,6 +3932,7 @@ export default function Settings() {
                               !panelUpdateStatus?.updateAvailable ||
                               checkingPanelUpdate ||
                               downloadingPanelUpdate ||
+                              dockerUpdateRunning ||
                               restarting ||
                               panelUpdatePreflight?.ok === false ||
                               user?.role !== "admin"
@@ -3925,12 +3948,12 @@ export default function Settings() {
                             title={user?.role !== "admin" ? t("permissions.adminOnly") : undefined}
                             className="gap-2"
                           >
-                            {downloadingPanelUpdate ? (
+                            {downloadingPanelUpdate || dockerUpdateRunning ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
                             ) : (
                               <Download className="w-4 h-4" />
                             )}
-                            {downloadingPanelUpdate
+                            {downloadingPanelUpdate || dockerUpdateRunning
                               ? t("updates.applyingDockerUpdate")
                               : t("updates.applyDockerUpdate")}
                           </Button>
@@ -3941,7 +3964,7 @@ export default function Settings() {
                               {t("updates.confirmDockerTitle")}
                             </AlertDialogTitle>
                             <AlertDialogDescription>
-                              {t("updates.confirmDockerDesc")}
+                              {t("updates.confirmDockerDesc", { setting: t("connection.autoStartLabel") })}
                             </AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>
