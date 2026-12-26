@@ -8,6 +8,7 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 ## [Unreleased]
 
 ### Added
+Restoring a backup: if the server is running, you can stop it right in the restore window.
 World Map: an admin can choose another map for a server with a modded world: a pzmap2dzi map, map tiles from a website, or a plain grid (#359).
 World Map says when the server's world isn't the Kentucky map.
 All-in-one Docker: Settings > Updates shows the progress of an update and why one failed, and checks the free disk space first.
@@ -18,6 +19,7 @@ A mod row on the load order page links to its Steam Workshop page.
 The PanelBridge folder now belongs to one server; a saved one that doesn't clearly match a server is ignored and has to be set up again.
 Each server has its own SFTP connection. With several remote servers, Settings > PanelBridge may ask once which one the saved connection belongs to; two servers that shared one each need their own.
 All-in-one Docker: updates prepare the new version first, so the panel and game server only stop for the swap, and a failed download or build stops nothing. Run `bootstrap.sh` once to get this.
+Dashboard: Force stop moved to the bottom of the More menu, next to Wipe.
 The 42.23 warning offers the restart or install that fixes the Local bridge, instead of only the Workshop.
 Hosted servers on 42.23 that upload PanelBridge by hand need it in two places; see the hosted guide.
 "Delete backups older than" goes by the date in the backup's name, so an old backup uploaded today counts as old.
@@ -27,6 +29,10 @@ The self-signed HTTPS certificate renews 30 days before it expires; browsers war
 The Events page no longer offers "Teleport self", which could never work from the panel.
 
 ### Fixed
+Backups, Scheduler, Mods and Players no longer look empty when they failed to load.
+Mods on a phone: full names in the load order, and tapping an active mod takes you to its details.
+Status colours and small grey text are easier to read, in the dark and light themes.
+Server settings: every field now has a name for screen readers.
 World Map no longer shows a loaded car a second time at its saved spot (needs the new PanelBridge).
 World Map is about three times faster with many players, vehicles and safehouses.
 PanelBridge works again on Project Zomboid 42.23 when the panel installs it, and players download nothing; restart the server once after updating (#350).
