@@ -23,14 +23,16 @@ vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
   return {
     ...actual,
-    panelBridgeApi: { ...actual.panelBridgeApi, getDelivery: vi.fn(), planDelivery: vi.fn(), applyDelivery: vi.fn() },
+    panelBridgeApi: { ...actual.panelBridgeApi, getDelivery: vi.fn(), installModAuto: vi.fn(), planDelivery: vi.fn(), applyDelivery: vi.fn() },
     serverApi: { ...actual.serverApi, restart: vi.fn() },
   }
 })
 const getDelivery = vi.mocked(panelBridgeApi.getDelivery)
 
 // The bridge is down: that is what the prompt is about.
-const blocked = makeLocalStatus({ looseRefused: true, live: null })
+const blocked = makeLocalStatus({ looseRefused: true, looseFix: 'workshop', live: null })
+const needsRestart = makeLocalStatus({ looseRefused: true, looseFix: 'restart', live: null })
+const needsInstall = makeLocalStatus({ looseRefused: true, looseFix: 'install', live: null })
 
 function renderPrompt(playerCount: number | null = 0) {
   return render(
@@ -66,6 +68,47 @@ describe('BridgeBlockedPrompt', () => {
 
     await waitFor(() => expect(serverApi.restart).toHaveBeenCalledWith(5))
     await waitFor(() => expect(screen.queryByTestId('bridge-blocked-strip')).toBeNull())
+  })
+
+  it.each([[0, 5], [3, 5], [null, 5]])('restarts with a warning when the server-only copy is in place (count: %s)', async (playerCount, minutes) => {
+    getDelivery.mockResolvedValue(needsRestart)
+    renderPrompt(playerCount)
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent(en.looseRefused.restartTitle)
+    expect(dialog).toHaveTextContent(en.action.restartWarningNote)
+    fireEvent.click(screen.getByText(en.action.restartNow, { selector: '[role="dialog"] button' }))
+    await waitFor(() => expect(serverApi.restart).toHaveBeenCalledWith(minutes))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByTestId('bridge-blocked-strip')).toBeNull()
+    expect(panelBridgeApi.applyDelivery).not.toHaveBeenCalled()
+  })
+
+  it('installs a missing copy, then offers the restart', async () => {
+    getDelivery.mockResolvedValue(needsInstall)
+    vi.mocked(panelBridgeApi.installModAuto).mockImplementation(async () => {
+      getDelivery.mockResolvedValue(needsRestart)
+      return { success: true } as never
+    })
+    renderPrompt()
+    expect(await screen.findByRole('dialog')).toHaveTextContent(en.looseRefused.installTitle)
+    fireEvent.click(screen.getByText(en.action.installNow, { selector: '[role="dialog"] button' }))
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent(en.looseRefused.restartTitle))
+    expect(panelBridgeApi.installModAuto).toHaveBeenCalledWith('srv-1')
+  })
+
+  it('offers the restart to someone who turned the Workshop down, but not without the permission to restart', async () => {
+    localStorage.setItem('zcp:bridgeBlockedPrompt:declined:srv-1', '1')
+    getDelivery.mockResolvedValue(needsRestart)
+    const view = renderPrompt()
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    view.unmount()
+
+    mockCan = (capability) => capability !== 'server.control'
+    getDelivery.mockClear()
+    const second = renderPrompt()
+    await waitFor(() => expect(getDelivery).toHaveBeenCalled())
+    await Promise.resolve()
+    expect(second.container).toBeEmptyDOMElement()
   })
 
   it('asks once, then leaves only the strip', async () => {

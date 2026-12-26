@@ -1,5 +1,5 @@
 {
-  "looseRefused": { "title": "Esta versión del juego bloquea el bridge local", "body": "Desde Project Zomboid 42.23, solo los mods pueden usar archivos. Cambia este servidor a la entrega por Workshop y reinícialo.", "note": "PanelBridge seguirá sin conexión hasta que hagas el cambio. Los jugadores lo reciben del Workshop al entrar. Verás cada cambio antes de que se aplique.", "notNow": "Ahora no" },
+  "looseRefused": { "title": "Esta versión del juego bloquea el bridge local", "body": "Desde Project Zomboid 42.23, solo los mods pueden usar archivos. El panel no pudo añadir aquí su copia solo para el servidor, o el juego también la rechazó. Cambia este servidor a la entrega por Workshop y reinícialo.", "note": "PanelBridge seguirá sin conexión hasta que hagas el cambio. Los jugadores lo reciben del Workshop al entrar. Verás cada cambio antes de que se aplique.", "notNow": "Ahora no", "restartTitle": "Reinicia el servidor para recuperar PanelBridge", "restartBody": "Desde Project Zomboid 42.23, solo los mods pueden usar archivos. El panel ha añadido una copia que funciona como mod solo en este servidor. Se activa en el próximo reinicio. Los jugadores no descargan nada.", "installTitle": "PanelBridge necesita una actualización para esta versión del juego", "installBody": "Desde Project Zomboid 42.23, solo los mods pueden usar archivos. Instala PanelBridge de nuevo para añadir una copia que funciona como mod solo en este servidor y luego reinicia el servidor. Los jugadores no descargan nada.", "installFailed": "La copia sigue sin estar en su sitio. Comprueba que el panel puede escribir en la carpeta mods de la carpeta de datos de Zomboid de este servidor; el registro del panel indica el motivo." },
   "sectionTitle": "Cómo se instala PanelBridge",
   "appliesTo": "Se aplica a {{server}}. Para cambiar otro servidor, actívalo en la página Mis servidores.",
   "serverChangedTitle": "Cambió el servidor activo",
@@ -18,7 +18,7 @@
   "con": "Inconveniente",
   "local": {
     "title": "Instalado por el panel",
-    "lead": "El panel copia PanelBridge en la carpeta del juego de este servidor y lo mantiene actualizado antes de cada inicio.",
+    "lead": "El panel copia PanelBridge en la carpeta del juego de este servidor y en la carpeta mods de su carpeta de datos, y mantiene ambas copias actualizadas antes de cada inicio.",
     "pro1": "Funciona con servidores que se inician sin Steam.",
     "pro2": "Las actualizaciones llegan con las del panel. Los jugadores no descargan nada.",
     "con1": "Los jugadores solo pueden entrar mientras la comprobación de integridad de Lua (DoLuaChecksum) esté desactivada.",
@@ -196,6 +196,7 @@
     "archiveFileUnrecognized": "Mover <code>{{file}}</code> fuera de la carpeta del juego (se guarda en la carpeta de datos del panel; no lo escribió este panel)",
     "installFile": "Copiar PanelBridge v{{version}} en <code>{{file}}</code>",
     "installFileNoVersion": "Copiar PanelBridge en <code>{{file}}</code>",
+    "removeCopy": "Eliminar la copia del panel solo para el servidor en <code>{{file}}</code>",
     "recordMethodWorkshop": "Dejar de copiar PanelBridge en esta carpeta del juego",
     "recordMethodLocal": "Copiar PanelBridge en esta carpeta del juego antes de cada inicio"
   },
@@ -213,6 +214,7 @@
     "toLocal": {
       "step1": "En <file>{{file}}</file>, quita estas entradas de PanelBridge de las líneas <code>Mods=</code> y <code>WorkshopItems=</code>:",
       "step2": "Sube <code>PanelBridge.lua</code> a <code>media/lua/server/</code> en la carpeta del juego del servidor.",
+      "step2b": "En Project Zomboid 42.23 o posterior, súbelo otra vez a <code>mods/ZCPB/common/media/lua/server/</code> en la carpeta de datos de Zomboid del servidor. Después crea allí el archivo de texto <code>mods/ZCPB/42/mod.info</code> con estas dos líneas. No añadas ZCPB a <code>Mods=</code>.",
       "step3": "Define <code>DoLuaChecksum=false</code> en <file>{{file}}</file>.",
       "step4": "Reinicia el servidor."
     },

@@ -39,6 +39,7 @@ import {
   getBlockReasonKey,
   getChecksumBlockerKey,
   getGuidedWorkshopManual,
+  getLooseRefusedView,
   getRestartWarning,
   getRunningVersionNote,
   getStateHintKey,
@@ -277,6 +278,28 @@ export function BridgeDeliveryPanel({ activeServerId, iniFileName, playerCount }
         )}
       </div>
     )
+
+  const renderLooseRefused = (s: DeliveryStatus) => {
+    const view = getLooseRefusedView(s)
+    // The switch has its own button on the Workshop option below, and the
+    // state callout may already offer the same thing (installing and updating
+    // are one request).
+    const offered = resolveStateView(s).actions
+    const offer =
+      view.action !== 'switchToWorkshop' &&
+      !offered.includes(view.action) &&
+      !(view.action === 'installNow' && offered.includes('updateNow'))
+    return (
+      <Alert className={WARNING_CALLOUT} data-testid="bridge-delivery-loose-refused">
+        <AlertTriangle className="h-4 w-4 text-warning" />
+        <AlertTitle className="text-warning">{t(view.titleKey)}</AlertTitle>
+        <AlertDescription className="space-y-2">
+          <p>{t(view.bodyKey)}</p>
+          {offer && renderActions([view.action])}
+        </AlertDescription>
+      </Alert>
+    )
+  }
 
   const renderStateCallout = (s: DeliveryStatus) => {
     const view = resolveStateView(s)
@@ -680,13 +703,7 @@ export function BridgeDeliveryPanel({ activeServerId, iniFileName, playerCount }
 
       {status && (
         <>
-          {status.looseRefused && (
-            <Alert className={WARNING_CALLOUT} data-testid="bridge-delivery-loose-refused">
-              <AlertTriangle className="h-4 w-4 text-warning" />
-              <AlertTitle className="text-warning">{t('looseRefused.title')}</AlertTitle>
-              <AlertDescription>{t('looseRefused.body')}</AlertDescription>
-            </Alert>
-          )}
+          {status.looseRefused && renderLooseRefused(status)}
           {renderStateCallout(status)}
           {renderBanners(status)}
           {renderChecksum(status)}

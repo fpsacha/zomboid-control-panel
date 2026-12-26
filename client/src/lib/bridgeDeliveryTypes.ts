@@ -86,6 +86,8 @@ export interface DeliveryStatus {
   steamReportsUnavailable: boolean
   // Project Zomboid 42.23+ refused the Local (non-mod) copy its files.
   looseRefused: boolean
+  // What gets it back; null when nothing was refused.
+  looseFix: 'restart' | 'install' | 'workshop' | null
   // Workshop method, not confirmed: the server runs the game without Steam
   // (its launch leaves -Dzomboid.steam=1 out, or its console says so).
   steamModeOff: boolean
@@ -98,6 +100,7 @@ export type DeliveryStep =
   | { kind: 'iniSet'; key: 'DoLuaChecksum'; value: 'false'; before: string | null; file: string; serverName: string }
   | { kind: 'archiveFile'; file: string; fileKind: LooseFileKind; recognized: boolean }
   | { kind: 'installFile'; file: string; version: string | null }
+  | { kind: 'removeCopy'; file: string }
   | { kind: 'recordMethod'; method: DeliveryMethod; servers: string[] }
 export interface DeliveryPlanRequest { serverId: string; method: DeliveryMethod; dryRun: boolean; expectedFrom?: DeliveryMethod }
 export interface DeliveryPlanResponse {

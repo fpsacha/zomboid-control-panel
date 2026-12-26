@@ -1,5 +1,5 @@
 {
-  "looseRefused": { "title": "此遊戲版本阻擋本機橋接", "body": "自 Project Zomboid 42.23 起，只有模組可以使用檔案。請將此伺服器改為透過工作坊發佈，然後重新啟動。", "note": "切換之前，PanelBridge 會一直處於離線狀態。玩家加入時會從工作坊取得它。每項變更在執行前都會先顯示給你。", "notNow": "暫時不要" },
+  "looseRefused": { "title": "此遊戲版本阻擋本機橋接", "body": "自 Project Zomboid 42.23 起，只有模組可以使用檔案。面板無法在此處加入僅供伺服器使用的副本，或者遊戲也拒絕了該副本。請將此伺服器改為透過工作坊發佈，然後重新啟動。", "note": "切換之前，PanelBridge 會一直處於離線狀態。玩家加入時會從工作坊取得它。每項變更在執行前都會先顯示給你。", "notNow": "暫時不要", "restartTitle": "重新啟動伺服器以恢復 PanelBridge", "restartBody": "自 Project Zomboid 42.23 起，只有模組可以使用檔案。面板已加入一個僅在此伺服器上以模組執行的副本，下次重新啟動後生效。玩家不需要下載任何內容。", "installTitle": "PanelBridge 需要針對此遊戲版本更新", "installBody": "自 Project Zomboid 42.23 起，只有模組可以使用檔案。請重新安裝 PanelBridge，以加入一個僅在此伺服器上以模組執行的副本，然後重新啟動伺服器。玩家不需要下載任何內容。", "installFailed": "副本仍未就位。請檢查面板能否寫入此伺服器 Zomboid 資料資料夾中的 mods 資料夾；原因請見面板日誌。" },
   "sectionTitle": "PanelBridge 安裝方式",
   "appliesTo": "適用於 {{server}}。要變更其他伺服器，請先在「我的伺服器」頁面將其設為使用中的伺服器。",
   "serverChangedTitle": "使用中的伺服器已變更",
@@ -18,7 +18,7 @@
   "con": "缺點",
   "local": {
     "title": "由面板安裝",
-    "lead": "面板會將 PanelBridge 複製到此伺服器的遊戲資料夾，並在每次啟動前保持更新。",
+    "lead": "面板會將 PanelBridge 複製到此伺服器的遊戲資料夾及其資料資料夾中的 mods 資料夾，並在每次啟動前保持兩者更新。",
     "pro1": "適用於不透過 Steam 啟動的伺服器。",
     "pro2": "隨面板更新一起更新。玩家不需要下載任何內容。",
     "con1": "只有在 Lua 完整性檢查（DoLuaChecksum）停用時，玩家才能加入。",
@@ -196,6 +196,7 @@
     "archiveFileUnrecognized": "將 <code>{{file}}</code> 移出遊戲資料夾（保存在面板的資料目錄中；該檔案不是由此面板寫入的）",
     "installFile": "將 PanelBridge v{{version}} 複製到 <code>{{file}}</code>",
     "installFileNoVersion": "將 PanelBridge 複製到 <code>{{file}}</code>",
+    "removeCopy": "移除 <code>{{file}}</code> 中面板的伺服器專用副本",
     "recordMethodWorkshop": "不再將 PanelBridge 複製到此遊戲資料夾",
     "recordMethodLocal": "每次啟動前將 PanelBridge 複製到此遊戲資料夾"
   },
@@ -213,6 +214,7 @@
     "toLocal": {
       "step1": "在 <file>{{file}}</file> 中，從 <code>Mods=</code> 和 <code>WorkshopItems=</code> 行中移除以下 PanelBridge 項目：",
       "step2": "將 <code>PanelBridge.lua</code> 上傳到伺服器遊戲資料夾的 <code>media/lua/server/</code> 中。",
+      "step2b": "若使用 Project Zomboid 42.23 或更新版本，請將它再次上傳到伺服器 Zomboid 資料資料夾的 <code>mods/ZCPB/common/media/lua/server/</code> 中，然後在那裡建立文字檔 <code>mods/ZCPB/42/mod.info</code>，寫入以下兩行。請勿將 ZCPB 加入 <code>Mods=</code>。",
       "step3": "在 <file>{{file}}</file> 中設定 <code>DoLuaChecksum=false</code>。",
       "step4": "重新啟動伺服器。"
     },

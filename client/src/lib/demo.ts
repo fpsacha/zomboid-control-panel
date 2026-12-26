@@ -815,6 +815,7 @@ export function getDemoBridgeDelivery(): DeliveryStatus {
     lastStartFailure: null,
     steamReportsUnavailable: false,
     looseRefused: false,
+    looseFix: null,
     steamModeOff: false,
     modAutoRestart: false,
     bundledVersion: null,

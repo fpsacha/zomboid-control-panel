@@ -1,5 +1,5 @@
 {
-  "looseRefused": { "title": "Vèsyon jwèt sa a bloke bridge lokal la", "body": "Depi Project Zomboid 42.23, se sèlman mod ki ka sèvi ak fichye. Chanje sèvè sa a pou livrezon Workshop, epi redemare li.", "note": "PanelBridge ap rete san koneksyon jiskaske ou chanje. Jwè yo ap jwenn li nan Workshop la lè yo antre. Ou ap wè chak chanjman anvan li fèt.", "notNow": "Pa kounye a" },
+  "looseRefused": { "title": "Vèsyon jwèt sa a bloke bridge lokal la", "body": "Depi Project Zomboid 42.23, se sèlman mod ki ka sèvi ak fichye. Panèl la pa t ka mete kopi ki pou sèvè a sèlman isit la, oswa jwèt la te refize l tou. Chanje sèvè sa a pou livrezon Workshop, epi redemare li.", "note": "PanelBridge ap rete san koneksyon jiskaske ou chanje. Jwè yo ap jwenn li nan Workshop la lè yo antre. Ou ap wè chak chanjman anvan li fèt.", "notNow": "Pa kounye a", "restartTitle": "Redemare sèvè a pou PanelBridge retounen", "restartBody": "Depi Project Zomboid 42.23, se sèlman mod ki ka sèvi ak fichye. Panèl la mete yon kopi ki mache kòm mod sou sèvè sa a sèlman. L ap pran larelèv nan pwochen redemaraj la. Jwè yo pa telechaje anyen.", "installTitle": "PanelBridge bezwen yon mizajou pou vèsyon jwèt sa a", "installBody": "Depi Project Zomboid 42.23, se sèlman mod ki ka sèvi ak fichye. Enstale PanelBridge ankò pou mete yon kopi ki mache kòm mod sou sèvè sa a sèlman, epi redemare sèvè a. Jwè yo pa telechaje anyen.", "installFailed": "Kopi a poko an plas. Tcheke si panèl la ka ekri nan dosye mods ki nan dosye done Zomboid sèvè sa a; jounal panèl la bay rezon an." },
   "sectionTitle": "Kijan PanelBridge enstale",
   "appliesTo": "Sa aplike pou {{server}}. Pou chanje yon lòt sèvè, fè l aktif nan paj Sèvè m yo.",
   "serverChangedTitle": "Sèvè aktif la chanje",
@@ -18,7 +18,7 @@
   "con": "Dezavantaj",
   "local": {
     "title": "Panèl la enstale l",
-    "lead": "Panèl la kopye PanelBridge nan dosye jwèt sèvè sa a epi li mete l ajou anvan chak demaraj.",
+    "lead": "Panèl la kopye PanelBridge nan dosye jwèt sèvè sa a ak nan dosye mods ki nan dosye done li, epi li mete toude ajou anvan chak demaraj.",
     "pro1": "Mache ak sèvè ki demare san Steam.",
     "pro2": "Mizajou yo vini ak mizajou panèl la. Jwè yo pa telechaje anyen.",
     "con1": "Jwè yo ka antre sèlman lè verifikasyon entegrite Lua a (DoLuaChecksum) dezaktive.",
@@ -196,6 +196,7 @@
     "archiveFileUnrecognized": "Deplase <code>{{file}}</code> soti nan dosye jwèt la (kenbe nan dosye done panèl la; se pa panèl sa a ki te ekri l)",
     "installFile": "Kopye PanelBridge v{{version}} nan <code>{{file}}</code>",
     "installFileNoVersion": "Kopye PanelBridge nan <code>{{file}}</code>",
+    "removeCopy": "Retire kopi panèl la ki pou sèvè a sèlman nan <code>{{file}}</code>",
     "recordMethodWorkshop": "Sispann kopye PanelBridge nan dosye jwèt sa a",
     "recordMethodLocal": "Kopye PanelBridge nan dosye jwèt sa a anvan chak demaraj"
   },
@@ -213,6 +214,7 @@
     "toLocal": {
       "step1": "Nan <file>{{file}}</file>, retire antre PanelBridge sa yo nan liy <code>Mods=</code> ak <code>WorkshopItems=</code>:",
       "step2": "Voye <code>PanelBridge.lua</code> nan <code>media/lua/server/</code> nan dosye jwèt sèvè a.",
+      "step2b": "Sou Project Zomboid 42.23 oswa pi nouvo, voye l yon dezyèm fwa nan <code>mods/ZCPB/common/media/lua/server/</code> nan dosye done Zomboid sèvè a. Apre sa, kreye fichye tèks <code>mods/ZCPB/42/mod.info</code> la avèk de liy sa yo. Pa mete ZCPB nan <code>Mods=</code>.",
       "step3": "Mete <code>DoLuaChecksum=false</code> nan <file>{{file}}</file>.",
       "step4": "Redemare sèvè a."
     },

@@ -1003,3 +1003,24 @@ describe('BridgeDeliveryPanel: a modified Workshop download', () => {
     expect(screen.queryByTestId('bridge-delivery-item-modified')).toBeNull()
   })
 })
+
+describe('BridgeDeliveryPanel: Project Zomboid refused the bridge its files', () => {
+  it.each([
+    ['restart', en.looseRefused.restartBody, en.action.restartNow],
+    ['install', en.looseRefused.installBody, en.action.installNow],
+    ['workshop', en.looseRefused.body, null],
+  ] as const)('says what gets it back: %s', async (looseFix, body, button) => {
+    renderPanel(makeLocalStatus({ looseRefused: true, looseFix, live: null }))
+    await panelReady()
+    const alert = screen.getByTestId('bridge-delivery-loose-refused')
+    expect(alert).toHaveTextContent(body)
+    if (button) expect(within(alert).getByRole('button', { name: button })).toBeEnabled()
+    else expect(within(alert).queryByRole('button')).toBeNull()
+  })
+
+  it('does not offer the install twice', async () => {
+    renderPanel(makeLocalStatus({ looseRefused: true, looseFix: 'install', live: null, state: 'local-not-installed' }))
+    await panelReady()
+    expect(screen.getAllByRole('button', { name: en.action.installNow })).toHaveLength(1)
+  })
+})

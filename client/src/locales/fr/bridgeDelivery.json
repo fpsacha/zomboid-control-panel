@@ -1,5 +1,5 @@
 {
-  "looseRefused": { "title": "Cette version du jeu bloque le bridge local", "body": "Depuis Project Zomboid 42.23, seuls les mods peuvent utiliser des fichiers. Passez ce serveur à la distribution Workshop, puis redémarrez-le.", "note": "PanelBridge reste hors ligne jusqu’au changement. Les joueurs le reçoivent depuis le Workshop en rejoignant le serveur. Vous verrez chaque modification avant qu’elle soit faite.", "notNow": "Pas maintenant" },
+  "looseRefused": { "title": "Cette version du jeu bloque le bridge local", "body": "Depuis Project Zomboid 42.23, seuls les mods peuvent utiliser des fichiers. Le panneau n’a pas pu ajouter ici sa copie réservée au serveur, ou le jeu l’a refusée elle aussi. Passez ce serveur à la distribution Workshop, puis redémarrez-le.", "note": "PanelBridge reste hors ligne jusqu’au changement. Les joueurs le reçoivent depuis le Workshop en rejoignant le serveur. Vous verrez chaque modification avant qu’elle soit faite.", "notNow": "Pas maintenant", "restartTitle": "Redémarrez le serveur pour rétablir PanelBridge", "restartBody": "Depuis Project Zomboid 42.23, seuls les mods peuvent utiliser des fichiers. Le panneau a ajouté une copie qui s’exécute comme un mod sur ce serveur uniquement. Elle prend le relais au prochain redémarrage. Les joueurs ne téléchargent rien.", "installTitle": "PanelBridge doit être mis à jour pour cette version du jeu", "installBody": "Depuis Project Zomboid 42.23, seuls les mods peuvent utiliser des fichiers. Installez de nouveau PanelBridge pour ajouter une copie qui s’exécute comme un mod sur ce serveur uniquement, puis redémarrez le serveur. Les joueurs ne téléchargent rien.", "installFailed": "La copie n’est toujours pas en place. Vérifiez que le panneau peut écrire dans le dossier mods du dossier de données Zomboid de ce serveur ; le journal du panneau en donne la raison." },
   "sectionTitle": "Mode d'installation de PanelBridge",
   "appliesTo": "S'applique à {{server}}. Pour modifier un autre serveur, rendez-le actif sur la page Mes serveurs.",
   "serverChangedTitle": "Serveur actif changé",
@@ -18,7 +18,7 @@
   "con": "Inconvénient",
   "local": {
     "title": "Installé par le panneau",
-    "lead": "Le panneau copie PanelBridge dans le dossier du jeu de ce serveur et le tient à jour avant chaque démarrage.",
+    "lead": "Le panneau copie PanelBridge dans le dossier du jeu de ce serveur et dans le dossier mods de son dossier de données, et tient les deux à jour avant chaque démarrage.",
     "pro1": "Fonctionne avec les serveurs lancés sans Steam.",
     "pro2": "Les mises à jour arrivent avec celles du panneau. Les joueurs ne téléchargent rien.",
     "con1": "Les joueurs ne peuvent se connecter que si la vérification d'intégrité Lua (DoLuaChecksum) est désactivée.",
@@ -196,6 +196,7 @@
     "archiveFileUnrecognized": "Déplacer <code>{{file}}</code> hors du dossier du jeu (conservé dans le dossier de données du panneau ; non écrit par ce panneau)",
     "installFile": "Copier PanelBridge v{{version}} dans <code>{{file}}</code>",
     "installFileNoVersion": "Copier PanelBridge dans <code>{{file}}</code>",
+    "removeCopy": "Supprimer la copie du panneau réservée au serveur dans <code>{{file}}</code>",
     "recordMethodWorkshop": "Ne plus copier PanelBridge dans ce dossier du jeu",
     "recordMethodLocal": "Copier PanelBridge dans ce dossier du jeu avant chaque démarrage"
   },
@@ -213,6 +214,7 @@
     "toLocal": {
       "step1": "Dans <file>{{file}}</file>, retirez ces entrées PanelBridge des lignes <code>Mods=</code> et <code>WorkshopItems=</code> :",
       "step2": "Envoyez <code>PanelBridge.lua</code> dans <code>media/lua/server/</code> du dossier du jeu du serveur.",
+      "step2b": "Avec Project Zomboid 42.23 ou une version ultérieure, envoyez-le une deuxième fois dans <code>mods/ZCPB/common/media/lua/server/</code> du dossier de données Zomboid du serveur. Créez-y ensuite le fichier texte <code>mods/ZCPB/42/mod.info</code> avec ces deux lignes. N’ajoutez pas ZCPB à <code>Mods=</code>.",
       "step3": "Définissez <code>DoLuaChecksum=false</code> dans <file>{{file}}</file>.",
       "step4": "Redémarrez le serveur."
     },
