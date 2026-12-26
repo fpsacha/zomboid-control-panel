@@ -523,12 +523,24 @@ export function generateStartBat() {
   // failure path -- a real lost/corrupted backup still trips
   // [rollback_failed] exactly as before.
   return `@echo off
-setlocal ENABLEDELAYEDEXPANSION
+setlocal DISABLEDELAYEDEXPANSION
 title Zomboid Control Panel
 cd /d "%~dp0"
+set "INSTALL_DIR=%~dp0"
+
+rem Delayed expansion, which the rest of this file needs, removes every
+rem exclamation mark from a path: the panel would look in another folder.
+if not "%INSTALL_DIR:!=%"=="%INSTALL_DIR%" (
+  echo ERROR: The panel can't start from a folder with an exclamation mark in its path:
+  echo   "%INSTALL_DIR%"
+  echo Rename that folder, or move the panel to another one, then run Start.bat again.
+  pause
+  exit /b 1
+)
+
+setlocal ENABLEDELAYEDEXPANSION
 
 set "PANEL_SUPERVISOR_V=2"
-set "INSTALL_DIR=%~dp0"
 set "MARKER=%INSTALL_DIR%.update-pending"
 set "APPLYING=%INSTALL_DIR%.update-applying"
 set "JOURNAL=%INSTALL_DIR%update-bundle.json"
@@ -1342,6 +1354,9 @@ MIN_STABLE_SECONDS="\${PANEL_SUPERVISOR_MIN_STABLE_SECONDS:-60}"
 BACKOFF_BASE_SECONDS="\${PANEL_SUPERVISOR_BACKOFF_BASE_SECONDS:-2}"
 BACKOFF_CAP_SECONDS="\${PANEL_SUPERVISOR_BACKOFF_CAP_SECONDS:-30}"
 RECLAIM_TIMEOUT_SECONDS="\${PANEL_SUPERVISOR_RECLAIM_TIMEOUT_SECONDS:-15}"
+# Below systemd's default TimeoutStopSec (90 s), so this script ends by itself.
+STOP_TIMEOUT_SECONDS="\${PANEL_SUPERVISOR_STOP_TIMEOUT_SECONDS:-30}"
+OWNS_PIDFILE=0
 
 # Presence-based update-rollback net (god's dispatch, 2026-09-08,
 # "harden-updater" Q3): mirrors Start.bat's \`.update-applying\`-presence
@@ -1362,6 +1377,33 @@ stop_panel() {
 
 trap 'stop_panel TERM' TERM
 trap 'stop_panel INT' INT
+# The trapped signal ends the main loop's wait at once, while the panel is
+# still shutting down. Leaving then would let systemd start a second panel next
+# to it, so wait for it to be gone, for a bounded time.
+wait_for_panel_exit() {
+  local waited=0
+  while kill -0 "$PANEL_PID" 2>/dev/null && [ "$waited" -lt "$STOP_TIMEOUT_SECONDS" ]; do
+    sleep 1
+    waited=$((waited + 1))
+  done
+  if kill -0 "$PANEL_PID" 2>/dev/null; then
+    echo "WARNING: the panel (PID $PANEL_PID) is still shutting down after $STOP_TIMEOUT_SECONDS seconds; the next start will wait for it."
+  fi
+}
+
+# Only this run's own record, and only once its panel is gone: a panel that is
+# still alive (this run's, or the one a refused start just named) must stay
+# findable for the next launch's guard.
+remove_pidfile() {
+  if [ "$OWNS_PIDFILE" != "1" ]; then
+    return 0
+  fi
+  if [ -n "$PANEL_PID" ] && kill -0 "$PANEL_PID" 2>/dev/null; then
+    return 0
+  fi
+  rm -f "$SUPERVISOR_PIDFILE"
+}
+
 # Deliberately NOT trapping in reclaim_or_refuse_if_already_running() or the
 # main loop's own logic -- this fires on every ordinary exit (explicit
 # "exit N", or falling off the end), cleaning up SUPERVISOR_PIDFILE so a
@@ -1372,7 +1414,7 @@ trap 'stop_panel INT' INT
 # survives, so the next invocation's guard can still find and reclaim the
 # orphaned child it left running. A trap that fired unconditionally would
 # erase the one piece of evidence that made reclaiming possible.
-trap 'rm -f "$SUPERVISOR_PIDFILE"' EXIT
+trap remove_pidfile EXIT
 
 # 2026-09-08, god's dispatch (Q6, generateStartSh() enumeration): KillMode=process
 # in the bundled unit is deliberate and correct -- it exists so systemd's own
@@ -1592,14 +1634,17 @@ while true; do
   setsid ./ZomboidControlPanel &
   PANEL_PID=$!
   echo "$PANEL_PID" > "$SUPERVISOR_PIDFILE"
+  OWNS_PIDFILE=1
   wait "$PANEL_PID"
   EXIT_CODE=$?
-  PANEL_PID=""
-  PANEL_RUNTIME=$(($(date +%s) - PANEL_STARTED_AT))
 
   if [ "$STOPPING" = "1" ]; then
+    wait_for_panel_exit
     exit 0
   fi
+
+  PANEL_PID=""
+  PANEL_RUNTIME=$(($(date +%s) - PANEL_STARTED_AT))
 
   # A clean exit is an operator-requested stop. Exit code 75 is the explicit
   # updater hand-off; non-zero exits are restarted with a bounded backoff.

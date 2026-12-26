@@ -38,6 +38,19 @@ LOCAL_UPDATER_IMAGE="zomboid-panel-updater:latest"
 PUBLISHED_PANEL_IMAGE="${PANEL_IMAGE_SOURCE:-$REGISTRY/zomboid-panel:aio-$VERSION}"
 PUBLISHED_UPDATER_IMAGE="${UPDATER_IMAGE_SOURCE:-$REGISTRY/zomboid-panel:updater-$VERSION}"
 
+# An update from the panel runs as root and used to leave the source folder
+# root-owned, so the rm further down failed halfway through the install. Check
+# before anything is changed.
+if [ -d "$SOURCE_DIR" ]; then
+  locked_dir="$(find "$SOURCE_DIR" -type d -exec sh -c 'for dir do [ -w "$dir" ] || echo "$dir"; done' sh {} + 2>/dev/null | head -n 1 || true)"
+  if [ -n "$locked_dir" ]; then
+    echo "Can't replace $SOURCE_DIR: this user can't write to $locked_dir (an update from the panel may have left it owned by root). Nothing was changed." >&2
+    echo "Give the folder back to this user, then run this script again as this user (not with sudo, which would start a second installation):" >&2
+    echo "  sudo chown -R $(id -u):$(id -g) \"$SOURCE_DIR\"" >&2
+    exit 1
+  fi
+fi
+
 mkdir -p "$CONTEXT_DIR"
 
 detected_lan_ip="${PANEL_LAN_IP:-}"

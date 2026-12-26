@@ -11,7 +11,9 @@ async function recreatePanelContainer(panelContainer, composeArgs, runCommand) {
     return;
   }
 
-  await runCommand("docker", ["stop", "-t", "60", panelContainer]);
+  // The compose file's stop_grace_period: the panel may take 90 s to save and
+  // quit the game servers, and is killed with them when this runs out.
+  await runCommand("docker", ["stop", "-t", "120", panelContainer]);
   await runCommand("docker", ["rm", panelContainer]);
   await runCommand("docker", ["compose", ...composeArgs]);
 }

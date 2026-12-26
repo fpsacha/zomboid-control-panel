@@ -1,4 +1,6 @@
 @echo off
+rem "Run as administrator" starts in System32, not in this folder.
+cd /d "%~dp0"
 title Zomboid Control Panel (Source)
 echo ============================================
 echo   ZOMBOID CONTROL PANEL - Run from Source
@@ -37,5 +39,6 @@ echo Starting server...
 echo (the panel will print the URL to open once it is ready)
 echo ============================================
 echo.
-npm start
+rem Without call, cmd never comes back here and the window closes on an error.
+call npm start
 pause
