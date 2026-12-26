@@ -696,5 +696,14 @@
   "FOLDER_NETWORK_SHARE_REFUSED": "Esta carpeta está en un recurso compartido de red o es una ruta de dispositivo de Windows. Elige una carpeta de este equipo, o asigna primero el recurso compartido a una letra de unidad.",
   "PANEL_DATA_FOLDER_REFUSED": "La carpeta de datos del panel no puede ser su carpeta de programa, una carpeta dentro de ella (salvo su propia carpeta de datos), una carpeta que la contenga ni una carpeta que el panel sirve a los navegadores web. Elige otra carpeta.",
   "PANEL_PATHS_FIXED_IN_CONTAINER": "En Docker, los volúmenes del contenedor del panel deciden dónde se guardan sus datos y registros. Una carpeta elegida aquí se perdería al recrear el contenedor, algo que hace cada actualización del panel. Asigna en su lugar otra carpeta del equipo anfitrión a /app/data o /app/logs.",
-  "PANEL_RESTART_NOT_SUPERVISED": "El panel se ejecuta desde el código fuente, así que nada lo volvería a iniciar al detenerse. Sigue en marcha. Para reiniciarlo, detenlo y vuelve a iniciarlo donde lo iniciaste."
+  "PANEL_RESTART_NOT_SUPERVISED": "El panel se ejecuta desde el código fuente, así que nada lo volvería a iniciar al detenerse. Sigue en marcha. Para reiniciarlo, detenlo y vuelve a iniciarlo donde lo iniciaste.",
+  "MAP_SOURCE_INVALID_URL": "Escribe una dirección completa que empiece por https://. Una dirección de teselas también necesita {z}, {x} e {y} después del nombre del sitio.",
+  "MAP_SOURCE_PRIVATE_ADDRESS": "Esta dirección pertenece a una red privada o local. Usa una dirección pública o pon el mapa en la carpeta custom-maps del panel.",
+  "MAP_SOURCE_UNREACHABLE": "El panel no pudo conectar con esa dirección. Compruébala e inténtalo de nuevo.",
+  "MAP_SOURCE_REDIRECTS": "Esa dirección redirige a otra. Escribe la dirección final.",
+  "MAP_SOURCE_NOT_A_MAP": "El panel no encontró allí ningún mapa que pueda leer. Comprueba la dirección y el tipo de mapa elegido.",
+  "MAP_SOURCE_INVALID_NUMBERS": "Estos números no encajan entre sí. Comprueba los niveles de zoom, el tamaño de tesela y el tamaño del mundo.",
+  "MAP_SOURCE_FOLDER_NOT_FOUND": "No hay ningún mapa hecho con pzmap2dzi en esa carpeta. Elige otra carpeta.",
+  "MAP_SOURCE_CREDIT_REQUIRED": "Indica quién hizo este mapa. El panel lo muestra en el mapa.",
+  "MAP_SOURCE_SERVER_CHANGED": "El servidor activo ha cambiado. Comprueba los ajustes del mapa y guarda de nuevo."
 }

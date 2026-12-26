@@ -76,11 +76,8 @@ export function configForSource(source: MapSource | null): MapConfig | null {
 }
 
 export function customTileUrl(template: string, floor: number, level: number, col: number, row: number): string {
-  return template
-    .replaceAll('{f}', String(floor))
-    .replaceAll('{z}', String(level))
-    .replaceAll('{x}', String(col))
-    .replaceAll('{y}', String(row))
+  const values: Record<string, number> = { '{f}': floor, '{z}': level, '{x}': col, '{y}': row }
+  return template.replace(/\{[fzxy]\}/g, (name) => String(values[name]))
 }
 
 /** Tiles kept by the panel need the page's sign-in; the others are images on another website. */

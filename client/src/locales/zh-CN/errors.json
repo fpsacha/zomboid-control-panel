@@ -694,5 +694,14 @@
   "FOLDER_NETWORK_SHARE_REFUSED": "此文件夹位于网络共享上，或是 Windows 设备路径。请选择这台电脑上的文件夹，或先将该共享映射为驱动器号。",
   "PANEL_DATA_FOLDER_REFUSED": "面板的数据文件夹不能是其程序文件夹、程序文件夹内的文件夹（其自身的数据文件夹除外）、包含程序文件夹的文件夹，也不能是面板向网页浏览器提供的文件夹。请选择其他文件夹。",
   "PANEL_PATHS_FIXED_IN_CONTAINER": "在 Docker 中，面板的数据和日志位置由其容器的卷决定。在此设置的文件夹会在重新创建容器时丢失，而每次面板更新都会重新创建容器。请改为将主机上的其他文件夹映射到 /app/data 或 /app/logs。",
-  "PANEL_RESTART_NOT_SUPERVISED": "面板是从源代码运行的，停止后不会自动重新启动。面板仍在运行。要重启面板，请在启动它的地方将其停止，然后重新启动。"
+  "PANEL_RESTART_NOT_SUPERVISED": "面板是从源代码运行的，停止后不会自动重新启动。面板仍在运行。要重启面板，请在启动它的地方将其停止，然后重新启动。",
+  "MAP_SOURCE_INVALID_URL": "请输入以 https:// 开头的完整网址。图块网址在网站名称之后还需要包含 {z}、{x} 和 {y}。",
+  "MAP_SOURCE_PRIVATE_ADDRESS": "此网址属于私有或本地网络。请使用公开网址，或将地图放入面板的 custom-maps 文件夹。",
+  "MAP_SOURCE_UNREACHABLE": "面板无法访问该网址。请检查后重试。",
+  "MAP_SOURCE_REDIRECTS": "该网址会跳转到另一个网址。请输入最终网址。",
+  "MAP_SOURCE_NOT_A_MAP": "面板在那里没有找到可读取的地图。请检查网址和所选的地图类型。",
+  "MAP_SOURCE_INVALID_NUMBERS": "这些数字互相不匹配。请检查缩放级别、图块大小和世界大小。",
+  "MAP_SOURCE_FOLDER_NOT_FOUND": "该文件夹中没有用 pzmap2dzi 制作的地图。请选择其他文件夹。",
+  "MAP_SOURCE_CREDIT_REQUIRED": "请填写此地图的作者。面板会将其显示在地图上。",
+  "MAP_SOURCE_SERVER_CHANGED": "活动服务器已更改。请检查地图设置并重新保存。"
 }

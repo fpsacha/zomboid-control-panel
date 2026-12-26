@@ -696,5 +696,14 @@
   "FOLDER_NETWORK_SHARE_REFUSED": "Esta pasta está em um compartilhamento de rede ou é um caminho de dispositivo do Windows. Escolha uma pasta neste computador ou mapeie antes o compartilhamento para uma letra de unidade.",
   "PANEL_DATA_FOLDER_REFUSED": "A pasta de dados do painel não pode ser a pasta do programa, uma pasta dentro dela (exceto a própria pasta de dados), uma pasta que a contenha nem uma pasta que o painel entrega aos navegadores web. Escolha outra pasta.",
   "PANEL_PATHS_FIXED_IN_CONTAINER": "No Docker, os volumes do contêiner do painel definem onde ficam os dados e os logs. Uma pasta definida aqui seria perdida quando o contêiner fosse recriado, o que toda atualização do painel faz. Em vez disso, mapeie outra pasta do host para /app/data ou /app/logs.",
-  "PANEL_RESTART_NOT_SUPERVISED": "O painel está sendo executado a partir do código-fonte, então nada o iniciaria de novo depois de parar. Ele continua em execução. Para reiniciá-lo, pare-o e inicie-o de novo onde você o iniciou."
+  "PANEL_RESTART_NOT_SUPERVISED": "O painel está sendo executado a partir do código-fonte, então nada o iniciaria de novo depois de parar. Ele continua em execução. Para reiniciá-lo, pare-o e inicie-o de novo onde você o iniciou.",
+  "MAP_SOURCE_INVALID_URL": "Digite um endereço completo que comece com https://. Um endereço de tiles também precisa de {z}, {x} e {y} depois do nome do site.",
+  "MAP_SOURCE_PRIVATE_ADDRESS": "Este endereço pertence a uma rede privada ou local. Use um endereço público ou coloque o mapa na pasta custom-maps do painel.",
+  "MAP_SOURCE_UNREACHABLE": "O painel não conseguiu acessar esse endereço. Verifique-o e tente novamente.",
+  "MAP_SOURCE_REDIRECTS": "Esse endereço redireciona para outro. Digite o endereço final.",
+  "MAP_SOURCE_NOT_A_MAP": "O painel não encontrou nenhum mapa que consiga ler ali. Verifique o endereço e o tipo de mapa escolhido.",
+  "MAP_SOURCE_INVALID_NUMBERS": "Esses números não combinam. Verifique os níveis de zoom, o tamanho do tile e o tamanho do mundo.",
+  "MAP_SOURCE_FOLDER_NOT_FOUND": "Não há nenhum mapa feito com o pzmap2dzi nessa pasta. Escolha outra pasta.",
+  "MAP_SOURCE_CREDIT_REQUIRED": "Informe quem fez este mapa. O painel mostra isso no mapa.",
+  "MAP_SOURCE_SERVER_CHANGED": "O servidor ativo mudou. Verifique as configurações do mapa e salve novamente."
 }

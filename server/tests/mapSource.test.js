@@ -77,7 +77,9 @@ describe("addresses the panel may read", () => {
     for (const bad of [
       "0.0.0.0", "10.1.2.3", "100.64.0.1", "127.0.0.1", "169.254.169.254", "172.16.0.1", "172.31.255.255",
       "192.168.1.1", "198.18.0.1", "224.0.0.1", "255.255.255.255", "::", "::1", "fe80::1", "fd00::1",
-      "::ffff:127.0.0.1", "::ffff:8.8.8.8", "64:ff9b::7f00:1", "2002:7f00:1::", "2001:db8::1", "example.com", "",
+      "::ffff:127.0.0.1", "::ffff:7f00:1", "0:0:0:0:0:ffff:c0a8:101", "::ffff:8.8.8.8", "::127.0.0.1", "0:0:0:0:0:0:0:1",
+      "64:ff9b::7f00:1", "2002:7f00:1::", "2001:0:7f00:1::", "2001:db8::1", "fc00::1", "fec0::1", "ff02::1", "fe80::1%eth0",
+      "example.com", "",
     ]) {
       expect(isPublicAddress(bad), bad).toBe(false);
     }
@@ -92,6 +94,11 @@ describe("addresses the panel may read", () => {
       ["https://127.0.0.1/", "private"],
       ["https://2130706433/", "private"],
       ["https://0x7f.1/", "private"],
+      ["https://0177.0.0.1/", "private"],
+      ["https://169.254.169.254/latest/meta-data/", "private"],
+      ["https://[fd00::1]/", "private"],
+      ["https://[fe80::1]/", "private"],
+      ["https://[::ffff:127.0.0.1]/", "private"],
       ["https://[::1]/", "private"],
       ["https://[::ffff:10.0.0.1]/", "private"],
     ]) {
@@ -132,6 +139,105 @@ describe("addresses the panel may read", () => {
     await expect(get("/big")).rejects.toMatchObject({ reason: "too-large" });
     expect((await get("/ok")).body.toString()).toBe("fine");
     await new Promise((resolve) => upstream.close(resolve));
+  });
+});
+
+// The whole way from the admin's request to the socket. The stand-in for
+// https.get asks the request's own lookup for addresses, as a socket does,
+// then talks to a local server over plain http.
+describe("checking a web address before it is saved", () => {
+  let upstream;
+  let files;
+  let asked;
+  let dnsAnswers;
+  beforeEach(async () => {
+    asked = [];
+    files = {
+      "/usa/base_top/map_info.json": { body: JSON.stringify(TOP_INFO) },
+      "/usa/base_top/layer0.dzi": { body: dzi(19968, 16128, 256) },
+      "/usa/base_top/layer0_files/8/0_0.png": { body: PNG, type: "image/png" },
+    };
+    upstream = http.createServer((req, res) => {
+      asked.push(req.url);
+      const file = files[req.url];
+      res.writeHead(file ? file.status || 200 : 404, { "Content-Type": file?.type || "text/plain", ...file?.headers });
+      res.end(file?.body);
+    });
+    await new Promise((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+    dnsAnswers = () => ["1.1.1.1"];
+    let lookups = 0;
+    vi.spyOn(dns, "lookup").mockImplementation((_host, _opts, cb) =>
+      cb(null, dnsAnswers(lookups++).map((address) => ({ address, family: address.includes(":") ? 6 : 4 }))),
+    );
+    vi.spyOn(https, "get").mockImplementation((url, options, cb) =>
+      http.get({
+        host: url.hostname,
+        port: upstream.address().port,
+        path: url.pathname,
+        agent: false,
+        signal: options.signal,
+        lookup: (host, opts, done) =>
+          options.lookup(host, opts, (err) => {
+            if (err) return done(err);
+            return opts.all ? done(null, [{ address: "127.0.0.1", family: 4 }]) : done(null, "127.0.0.1", 4);
+          }),
+      }, cb),
+    );
+  });
+  afterEach(() => new Promise((resolve) => upstream.close(resolve)));
+
+  const save = async () => {
+    const { status, body } = await put({ kind: "url", url: "https://maps.example/usa/", credit: "Someone" });
+    return status === 200 ? "saved" : body.code;
+  };
+
+  it("saves a real map, with the pictures' address for the browser", async () => {
+    expect(await save()).toBe("saved");
+    expect(activeServer.mapSource).toMatchObject({ kind: "url", credit: "Someone" });
+    const shown = await (await fetch(`${base}/source`)).json();
+    expect(shown.top.tiles).toBe("https://maps.example/usa/base_top/layer{f}_files/{z}/{x}_{y}.png");
+  });
+
+  it("refuses a name whose address turns private between two requests, and never reaches it", async () => {
+    dnsAnswers = (n) => (n < 1 ? ["1.1.1.1"] : ["127.0.0.1"]);
+    expect(await save()).toBe("MAP_SOURCE_PRIVATE_ADDRESS");
+    expect(asked.length).toBeLessThanOrEqual(1);
+    expect(activeServer.mapSource).toBeUndefined();
+  });
+
+  it("refuses names with a private address in IPv4 or IPv6, also next to a public one", async () => {
+    for (const addresses of [["10.0.0.8"], ["::1"], ["fd12::1"], ["::ffff:192.168.0.1"], ["1.1.1.1", "::1"], ["2606:4700::1111", "127.0.0.1"]]) {
+      dnsAnswers = () => addresses;
+      expect(await save(), addresses.join()).toBe("MAP_SOURCE_PRIVATE_ADDRESS");
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("refuses redirects without following them", async () => {
+    for (const status of [301, 302, 303, 307, 308]) {
+      asked.length = 0;
+      for (const name of ["/usa/base/map_info.json", "/usa/base_top/map_info.json"]) {
+        files[name] = { status, headers: { Location: "/secret" }, body: "" };
+      }
+      expect(await save(), String(status)).toBe("MAP_SOURCE_REDIRECTS");
+      expect(asked).not.toContain("/secret");
+    }
+  });
+
+  it("refuses answers that are too large or not a map picture", async () => {
+    const good = files["/usa/base_top/layer0_files/8/0_0.png"];
+    for (const [name, bad] of [
+      ["/usa/base_top/map_info.json", { body: JSON.stringify(TOP_INFO) + " ".repeat(40 * 1024 * 1024) }],
+      ["/usa/base_top/layer0_files/8/0_0.png", { body: "<html>Sign in</html>", type: "image/png" }],
+      ["/usa/base_top/layer0_files/8/0_0.png", { body: '<svg xmlns="http://www.w3.org/2000/svg"/>', type: "image/svg+xml" }],
+    ]) {
+      const before = files[name];
+      files[name] = bad;
+      expect(await save(), name).toBe("MAP_SOURCE_NOT_A_MAP");
+      files[name] = before;
+    }
+    expect(files["/usa/base_top/layer0_files/8/0_0.png"]).toBe(good);
+    expect(activeServer.mapSource).toBeUndefined();
   });
 });
 

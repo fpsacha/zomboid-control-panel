@@ -65,7 +65,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { chunksApi, serversApi, panelBridgeApi, mapApi, ApiError, BRIDGE_SLOW_ENUMERATION_TIMEOUT_MS } from "@/lib/api";
+import { chunksApi, serversApi, panelBridgeApi, mapApi, ApiError, BRIDGE_SLOW_ENUMERATION_TIMEOUT_MS, type MapSource } from "@/lib/api";
+import { customTileUrl, isPanelTile } from "./worldMapSource";
 import { buildTileQuery } from "./worldMapTileUrl";
 import { getUserErrorMessage } from "@/lib/errorMessage";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -151,7 +152,15 @@ const B42_DZI_TILE_PX = 256; // DZI tile size in pixels
 const B42_DZI_MAX_LEVEL = 15; // ceil(log2(max(W,H)))
 // B42: 1 PZ cell = 256 tiles, pzmap2dzi renders 256 px/cell → 1 tile = 1 DZI px
 // B42 chunks are 8×8 tiles → 8 DZI px per B42 chunk (native coords, no B41 conversion)
-const B42_CHUNK_TO_DZI_PX = 8;
+const VANILLA_TOP_VIEW = {
+  width: B42_DZI_FULL_W,
+  height: B42_DZI_FULL_H,
+  tileSize: B42_DZI_TILE_PX,
+  maxLevel: B42_DZI_MAX_LEVEL,
+  squarePx: 1,
+  originX: 0,
+  originY: 0,
+};
 
 // Known PZ city / landmark positions.
 // Coordinates are stored in B41 chunk space (game-tile ÷ 10). For B42 saves,
@@ -327,6 +336,7 @@ function findLastRenderableChunkIndex(
 
 export default function ChunkCleaner() {
   const { t, i18n } = useTranslation("chunkCleaner");
+  const { t: tMap } = useTranslation("worldMap");
   const { formatDate } = useDateFormat();
   const runtimeInfo = useRuntimeInfo();
   const { theme } = useTheme();
@@ -1228,6 +1238,35 @@ export default function ChunkCleaner() {
       cancelled = true;
     };
   }, []);
+  // The map an admin chose for this server on World Map, if it isn't the
+  // game's own. This page needs one seen from above; without it, the chunks
+  // are drawn on the plain grid instead of on Kentucky.
+  const [mapSource, setMapSource] = useState<MapSource | null>(null);
+  const customMap = mapSource && mapSource.kind !== "vanilla" ? mapSource : null;
+  const customTilesRef = useRef<string | null>(null);
+  customTilesRef.current = customMap?.top?.tiles ?? null;
+  useEffect(() => {
+    let current = 0;
+    const load = () => {
+      const run = ++current;
+      mapApi.source().then(
+        (source) => {
+          if (run !== current) return;
+          dziCacheRef.current = {};
+          setMapSource(source);
+        },
+        () => {
+          if (run === current) setMapSource(null);
+        },
+      );
+    };
+    load();
+    socket?.on("activeServerChanged", load);
+    return () => {
+      current = -1;
+      socket?.off("activeServerChanged", load);
+    };
+  }, [socket]);
   const loadDziTile = useCallback((level: number, col: number, row: number) => {
     const key = `dzi_${level}_${col}_${row}`;
     if (key in dziCacheRef.current) return;
@@ -1236,10 +1275,11 @@ export default function ChunkCleaner() {
       const toRemove = keys.slice(0, keys.length - MAX_TILE_CACHE + 64);
       for (const k of toRemove) delete dziCacheRef.current[k];
     }
-    dziCacheRef.current[key] = null;
+    const cache = dziCacheRef.current;
+    cache[key] = null;
     const img = new window.Image();
     img.onload = () => {
-      dziCacheRef.current[key] = img;
+      cache[key] = img;
       // Schedule a redraw so the new tile appears without user interaction.
       if (drawRequestRef.current === 0) {
         drawRequestRef.current = requestAnimationFrame(() => {
@@ -1249,7 +1289,7 @@ export default function ChunkCleaner() {
       }
     };
     img.onerror = () => {
-      dziCacheRef.current[key] = false;
+      cache[key] = false;
       // Redraw so the "no imagery here" fill appears now instead of only
       // on the next unrelated interaction.
       if (drawRequestRef.current === 0) {
@@ -1259,6 +1299,22 @@ export default function ChunkCleaner() {
         });
       }
     };
+    if (customTilesRef.current) {
+      const url = customTileUrl(customTilesRef.current, 0, level, col, row);
+      img.referrerPolicy = "no-referrer";
+      if (!isPanelTile(url)) {
+        img.src = url;
+        return;
+      }
+      const missing = () => img.onerror?.(new Event("error"));
+      mapApi.panelTile(url).then((blob) => {
+        if (!blob) return missing();
+        const objectUrl = URL.createObjectURL(blob);
+        img.addEventListener("load", () => URL.revokeObjectURL(objectUrl));
+        img.src = objectUrl;
+      }).catch(missing);
+      return;
+    }
     img.src = `${B42_DZI_CDN}/${level}/${col}_${row}.webp${buildTileQuery(0, b42DirRef.current)}`;
   }, []);
 
@@ -1320,45 +1376,48 @@ export default function ChunkCleaner() {
         ctx.save();
         ctx.globalAlpha = 0.6;
 
-        if (isB42Save) {
-          // ── B42 DZI tiles from b42map.com ──
+        const picture = customMap ? customMap.top : isB42Save ? VANILLA_TOP_VIEW : null;
+        if (picture) {
+          // ── B42 DZI tiles from pzmap.org, or the server's own map ──
+          // A chunk is 8×8 squares in B42, 10×10 in B41.
+          const chunkPx = (isB42Save ? 8 : 10) * picture.squarePx;
           // Choose DZI level: want ~1 DZI pixel ≈ 1 screen pixel
           // 1 B41-equiv chunk on screen = `scale` px; 1 B41-equiv chunk = B42_CHUNK_TO_DZI_PX full DZI px
           // At level L, levelScale = 2^(maxLevel-L), so 1 DZI pixel at level L = levelScale full-res px
           // Ideal: levelScale = B42_CHUNK_TO_DZI_PX / scale
           const idealLevel =
-            B42_DZI_MAX_LEVEL -
-            Math.log2(B42_CHUNK_TO_DZI_PX / Math.max(scale, 0.01));
+            picture.maxLevel -
+            Math.log2(chunkPx / Math.max(scale, 0.01));
           const level = Math.max(
             0,
-            Math.min(B42_DZI_MAX_LEVEL, Math.round(idealLevel)),
+            Math.min(picture.maxLevel, Math.round(idealLevel)),
           );
-          const levelScale = Math.pow(2, B42_DZI_MAX_LEVEL - level);
+          const levelScale = Math.pow(2, picture.maxLevel - level);
 
-          const levelW = Math.ceil(B42_DZI_FULL_W / levelScale);
-          const levelH = Math.ceil(B42_DZI_FULL_H / levelScale);
-          const numCols = Math.ceil(levelW / B42_DZI_TILE_PX);
-          const numRows = Math.ceil(levelH / B42_DZI_TILE_PX);
+          const levelW = Math.ceil(picture.width / levelScale);
+          const levelH = Math.ceil(picture.height / levelScale);
+          const numCols = Math.ceil(levelW / picture.tileSize);
+          const numRows = Math.ceil(levelH / picture.tileSize);
 
           // Convert visible chunk bounds → DZI pixel bounds at this level
-          const pixMinX = (visMinX * B42_CHUNK_TO_DZI_PX) / levelScale;
-          const pixMinY = (visMinY * B42_CHUNK_TO_DZI_PX) / levelScale;
-          const pixMaxX = (visMaxX * B42_CHUNK_TO_DZI_PX) / levelScale;
-          const pixMaxY = (visMaxY * B42_CHUNK_TO_DZI_PX) / levelScale;
+          const pixMinX = (picture.originX + visMinX * chunkPx) / levelScale;
+          const pixMinY = (picture.originY + visMinY * chunkPx) / levelScale;
+          const pixMaxX = (picture.originX + visMaxX * chunkPx) / levelScale;
+          const pixMaxY = (picture.originY + visMaxY * chunkPx) / levelScale;
 
-          const colMin = Math.max(0, Math.floor(pixMinX / B42_DZI_TILE_PX));
+          const colMin = Math.max(0, Math.floor(pixMinX / picture.tileSize));
           const colMax = Math.min(
             numCols - 1,
-            Math.floor(pixMaxX / B42_DZI_TILE_PX),
+            Math.floor(pixMaxX / picture.tileSize),
           );
-          const rowMin = Math.max(0, Math.floor(pixMinY / B42_DZI_TILE_PX));
+          const rowMin = Math.max(0, Math.floor(pixMinY / picture.tileSize));
           const rowMax = Math.min(
             numRows - 1,
-            Math.floor(pixMaxY / B42_DZI_TILE_PX),
+            Math.floor(pixMaxY / picture.tileSize),
           );
 
           // Chunks covered by one DZI pixel at this level
-          const chunkPerDziPx = levelScale / B42_CHUNK_TO_DZI_PX;
+          const chunkPerDziPx = levelScale / chunkPx;
 
           for (let row = rowMin; row <= rowMax; row++) {
             for (let col = colMin; col <= colMax; col++) {
@@ -1366,16 +1425,16 @@ export default function ChunkCleaner() {
               const img = dziCacheRef.current[`dzi_${level}_${col}_${row}`];
               if (img || img === false) {
                 // This DZI tile starts at chunk coordinate:
-                const tileChunkX = col * B42_DZI_TILE_PX * chunkPerDziPx;
-                const tileChunkY = row * B42_DZI_TILE_PX * chunkPerDziPx;
+                const tileChunkX = col * picture.tileSize * chunkPerDziPx - picture.originX / chunkPx;
+                const tileChunkY = row * picture.tileSize * chunkPerDziPx - picture.originY / chunkPx;
                 // Actual tile pixel dimensions (last tile in row/col may be smaller)
                 const actualTileW = Math.min(
-                  B42_DZI_TILE_PX,
-                  levelW - col * B42_DZI_TILE_PX,
+                  picture.tileSize,
+                  levelW - col * picture.tileSize,
                 );
                 const actualTileH = Math.min(
-                  B42_DZI_TILE_PX,
-                  levelH - row * B42_DZI_TILE_PX,
+                  picture.tileSize,
+                  levelH - row * picture.tileSize,
                 );
                 const chunkW = actualTileW * chunkPerDziPx;
                 const chunkH = actualTileH * chunkPerDziPx;
@@ -1461,7 +1520,7 @@ export default function ChunkCleaner() {
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
 
-        for (const lm of PZ_LANDMARKS) {
+        for (const lm of customMap ? [] : PZ_LANDMARKS) {
           // B42-only towns don't exist on the B41 map.
           if (lm.b42Only && !isB42Save) continue;
           // Landmarks are in B41 chunk coords; for B42, convert to B42 chunk space (×1.25)
@@ -1890,6 +1949,7 @@ export default function ChunkCleaner() {
     showMap,
     loadMapTile,
     loadDziTile,
+    customMap,
     isB42Save,
     showVehicles,
     showSafehouses,
@@ -3024,7 +3084,7 @@ export default function ChunkCleaner() {
             ) : (
               <div
                 ref={containerRef}
-                className="h-full w-full overflow-hidden"
+                className="relative h-full w-full overflow-hidden"
               >
                 {canvasSize.width > 0 && (
                   <canvas
@@ -3053,6 +3113,11 @@ export default function ChunkCleaner() {
                     onWheel={handleWheel}
                     onContextMenu={handleContextMenu}
                   />
+                )}
+                {showMap && customMap?.top && customMap.credit && (
+                  <p className="pointer-events-none absolute bottom-0 start-0 max-w-[60%] truncate rounded-se bg-background/70 px-1.5 text-[0.6875rem] leading-4 text-muted-foreground">
+                    {tMap("source.credit", { name: customMap.credit })}
+                  </p>
                 )}
               </div>
             )}

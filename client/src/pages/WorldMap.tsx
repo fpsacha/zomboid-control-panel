@@ -170,6 +170,7 @@ interface AirdropMarker {
 
 interface MapVehicle {
   id: number
+  sqlId?: number
   x: number
   y: number
   persisted?: boolean
@@ -309,7 +310,7 @@ const B42_KNOWN_ORIGINS: Record<
   '42.20.0': { x0: 1040384, y0: -139296, sqr: 128, scale: 1 },
 }
 
-function b42ConfigFor(info: {
+export function b42ConfigFor(info: {
   tileSize: number
   width: number
   height: number
@@ -726,9 +727,9 @@ export default function WorldMap() {
   const { t } = useTranslation('worldMap')
   const { theme } = useTheme()
   const socket = useSocket()
-  const { can, user } = useAuth()
+  const { can, user, authEnabled } = useAuth()
   // Which map is shown is the admin's to choose (PUT /api/map/source).
-  const canChooseMap = user?.role === 'admin'
+  const canChooseMap = !authEnabled || user?.role === 'admin'
   // 2026-08-27 bug-hunt capability trace: most of this page's actions go
   // through POST /panelBridge/command, gated ONLY bridge.command server-side
   // regardless of what the action name implies -- teleport/vehicle-tool/
