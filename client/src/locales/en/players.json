@@ -683,6 +683,7 @@
     "invalidJsonDesc": "The character data is not valid JSON format",
     "characterImportedTitle": "Character Imported",
     "characterImportedDesc": "Applied {{perks}} skills and {{items}} items to {{player}}",
+    "characterImportedTruncated": "The item limit was reached, so some items are missing.",
     "characterImportedTitleNoneApplied": "Import Applied Nothing",
     "characterImportedDescNoneApplied": "None of the submitted skills or items were applied to {{player}}. The data may not match this server's mods or item definitions.",
     "importFailedTitle": "Import Failed",

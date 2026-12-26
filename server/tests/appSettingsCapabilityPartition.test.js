@@ -50,8 +50,13 @@ const setSetting = vi.fn();
 const setSteamSessionCredentials = vi.fn();
 
 vi.mock("../database/init.js", () => ({
+  getActiveServer: vi.fn(async () => null),
   getAllSettings,
   setSetting,
+  saveServerSftpConnection: vi.fn(async (_serverId, patch) => {
+    for (const [key, value] of Object.entries(patch)) await setSetting(key, value);
+    return true;
+  }),
   getRoleByName,
 }));
 

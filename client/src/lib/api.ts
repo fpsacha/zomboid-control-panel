@@ -919,6 +919,8 @@ export interface CharacterImportResponse {
       perks: number;
       items: number;
     };
+    /** The item limit was reached: some of the submitted items are missing. */
+    truncated?: boolean;
   };
   error?: string;
 }
@@ -2583,11 +2585,26 @@ export const chunksApi = {
     }>("/chunks/save-path", { path: p }),
 };
 
+/** The id of a server; null when there is no server. */
+export type ServerId = string | number | null;
+
+/** A saved SFTP connection whose server isn't known (GET /config/app-settings). */
+export interface UnassignedSftpConnection {
+  panelBridgeSftpHost?: string;
+  panelBridgeSftpPort?: string | number;
+  panelBridgeSftpUsername?: string;
+  panelBridgeSftpBridgePath?: string;
+  panelBridgeSftpConfigPath?: string;
+  panelBridgeSftpLogPath?: string;
+}
+
 // Config API
 export const configApi = {
   getAppSettings: () => apiGet("/config/app-settings"),
-  updateAppSettings: (settings: Record<string, unknown>) =>
-    apiPut("/config/app-settings", { settings }),
+  // sftpServerId: the server the SFTP values were loaded for. The panel refuses
+  // to save them (SFTP_SERVER_CHANGED) when another server is active by then.
+  updateAppSettings: (settings: Record<string, unknown>, sftpServerId?: ServerId) =>
+    apiPut("/config/app-settings", { settings, ...(sftpServerId === undefined ? {} : { sftpServerId }) }),
   getCorsDiagnostics: () =>
     apiGet("/config/cors-debug") as Promise<{
       diagnostics: {
@@ -3822,7 +3839,14 @@ export const panelBridgeApi = {
       error?: string;
     }>,
 
+  // The SFTP connection an older version saved for all servers.
+  assignSftpConnection: (serverId: string | number) =>
+    apiPost("/panel-bridge/sftp/assign", { serverId }) as Promise<{ success: boolean }>,
+  deleteUnassignedSftpConnection: () =>
+    apiDelete("/panel-bridge/sftp/unassigned") as Promise<{ success: boolean }>,
+
   configureSftp: (config: {
+    serverId?: ServerId;
     host: string;
     port: string;
     username: string;
@@ -3836,6 +3860,7 @@ export const panelBridgeApi = {
   }>,
 
   listSftpLogs: (config: {
+    serverId?: ServerId;
     host?: string;
     port?: string;
     username?: string;
@@ -3848,6 +3873,7 @@ export const panelBridgeApi = {
   }>,
 
   listSftpConfigFiles: (config: {
+    serverId?: ServerId;
     host?: string;
     port?: string;
     username?: string;
@@ -3860,6 +3886,7 @@ export const panelBridgeApi = {
   }>,
 
   tailSftpLog: (config: {
+    serverId?: ServerId;
     name: string;
     maxBytes?: number;
     host?: string;
@@ -3877,6 +3904,7 @@ export const panelBridgeApi = {
   }>,
 
   testSftp: (config: {
+    serverId?: ServerId;
     host: string;
     port: string;
     username: string;
@@ -5157,8 +5185,24 @@ export interface PanelUpdateStatus {
   lastCheck: string | null;
   lastError: string | null;
   updateMode?: "binary" | "docker";
+  // The all-in-one container's update that is under way or ended last. Only
+  // for roles with panel.settings.
+  dockerUpdate?: DockerUpdateProgress | null;
   stagedUpdate: { version: string | null; path: string } | null;
   lastApplyResult: PanelUpdateApplyResult | null;
+}
+
+export interface DockerUpdateProgress {
+  state: "running" | "failed" | "success";
+  version: string;
+  phase?: "downloading" | "pulling" | "building" | "stopping" | "swapping" | null;
+  // With state "failed". `error` is English; `code` and `params` name its
+  // translation when the panel itself refused to go on.
+  error?: string;
+  code?: string;
+  params?: Record<string, string | number>;
+  serverStopped?: boolean;
+  at?: string;
 }
 
 export interface PanelUpdateApplyResult {
@@ -5233,6 +5277,9 @@ export interface RestartAssessment {
 
 export interface PanelUpdateActionResult {
   success: boolean;
+  // Docker: the new image is being prepared and nothing is stopped yet;
+  // PanelUpdateStatus.dockerUpdate tells how it goes on.
+  preparing?: boolean;
   message?: string;
   error?: string;
   preflight?: PanelUpdatePreflight;
@@ -5262,7 +5309,58 @@ export const updateApi = {
     apiPost("/server/update-check/auto-update-result/dismiss"),
 };
 
+// One picture of a map: where square 0,0 sits in it, how large a square is,
+// and the address of its tiles ({f} floor, {z} level, {x} column, {y} row).
+export interface MapSourceView {
+  type: "iso" | "top";
+  tileSize: number;
+  width: number;
+  height: number;
+  maxLevel: number;
+  squarePx: number;
+  originX: number;
+  originY: number;
+  minFloor: number;
+  maxFloor: number;
+  tiles: string;
+}
+
+// What an admin can choose for a server (server/services/mapSource.js):
+// the game's own map, a pzmap2dzi map on a website or in the panel's data
+// folder, plain z/x/y tiles, or no picture.
+export type MapSourceKind = "vanilla" | "url" | "folder" | "tiles" | "grid";
+
+export interface MapSourceChoice {
+  serverId: string | number | null;
+  kind: MapSourceKind;
+  credit?: string;
+  url?: string;
+  folder?: string;
+  maxZoom?: number;
+  squareZoom?: number;
+  tileSize?: number;
+  worldWidth?: number;
+  worldHeight?: number;
+}
+
+export interface MapSource extends MapSourceChoice {
+  // false: the server's Map= line has no Kentucky in it. null: unknown.
+  vanillaWorld: boolean | null;
+  iso?: MapSourceView;
+  top?: MapSourceView;
+}
+
 export const mapApi = {
+  source: (): Promise<MapSource> => apiGet("/map/source", undefined, 0),
+  saveSource: (choice: MapSourceChoice): Promise<MapSource> => apiPut("/map/source", choice),
+  sourceFolders: (): Promise<{ path: string; folders: string[] }> => apiGet("/map/source/folders"),
+  // A tile of a map in the panel's own folder; null when the map has none there.
+  panelTile: async (path: string): Promise<Blob | null> => {
+    const response = await fetch(path, withAuth());
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.blob();
+  },
   // The B42 map build the backend resolved: its geometry, which the client
   // needs to address tiles at all, plus enough to build direct-to-upstream
   // tile URLs and load them from the browser instead of through this

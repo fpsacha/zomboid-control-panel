@@ -76,6 +76,10 @@ function requestJson(method, urlString, token, payload, timeoutMs = REQUEST_TIME
   });
 }
 
+// An updater from an older release has no /prepare: it can only be told to do
+// everything at once, with the panel down while it builds.
+const canPrepare = (status) => Array.isArray(status?.features) && status.features.includes("prepare");
+
 function postJson(urlString, token, payload) {
   return requestJson("POST", urlString, token, payload);
 }
@@ -99,8 +103,8 @@ export class DockerUpdateProxy {
    * Whether the update controller would take an update right now, asked
    * before the game server is saved and stopped for it: it must answer on
    * /health, accept the panel's token on /status and not be running an update
-   * already. Changes nothing. Resolves { ok: true }, or { ok: false, error,
-   * code? } with a message that says nothing was stopped.
+   * already. Changes nothing. Resolves { ok: true, canPrepare }, or
+   * { ok: false, error, code? } with a message that says nothing was stopped.
    */
   async checkReady() {
     if (!this.enabled) {
@@ -144,7 +148,29 @@ export class DockerUpdateProxy {
         code: "apply_in_progress",
       };
     }
-    return { ok: true };
+    return canPrepare(status) ? { ok: true, canPrepare: true } : { ok: true };
+  }
+
+  /** The update controller's /status. Rejects when it can't be read. */
+  async readStatus() {
+    return requestJson("GET", `${this.url}/status`, this.token, undefined, READINESS_TIMEOUT_MS);
+  }
+
+  /**
+   * Whether the updater container is from a release that can only stop the
+   * panel first and build afterwards. False when that can't be told.
+   */
+  async isOutdated() {
+    try {
+      return !canPrepare(await this.readStatus());
+    } catch {
+      return false;
+    }
+  }
+
+  /** Has the controller get the new image ready. Stops nothing. */
+  async prepare(version) {
+    await postJson(`${this.url}/prepare`, this.token, { version });
   }
 
   async apply(version) {
@@ -173,12 +199,10 @@ export class DockerUpdateProxy {
       // mean the update completed. The controller has its own
       // success/failed/rollback state machine (docker/all-in-one/updater's
       // own server.js) and can fail and roll itself back well after this
-      // call already returned; this process has no way to learn which one
-      // happened, since polling the controller's own /status endpoint for
-      // that answer is a separate, not-yet-built feature (a one-shot check
-      // at the NEW container's next boot, since THIS process is what gets
-      // torn down mid-update -- it cannot poll for its own answer). Until
-      // that exists, the message must never claim more than "started".
+      // call already returned, with this process gone by then. The panel
+      // that starts next reads the outcome from the controller (see
+      // describeControllerStatus in dockerUpdateJob.js); this message must
+      // never claim more than "started".
       return {
         success: true,
         message: `${result.message || `Docker update to v${version} started`} — the panel cannot confirm this Docker update completed; check the panel container's own status or logs.`,

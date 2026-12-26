@@ -14,7 +14,7 @@
   "setupToken": {
     "label": "Token de configuração",
     "placeholder": "Cole o token do log de inicialização",
-    "help": "Exibido no log de inicialização do painel ou na saída do console na primeira vez que ele é executado, para provar que é você quem está fazendo a configuração. Reinicie o painel para exibi-lo de novo se você o perdeu."
+    "help": "Exibido no log de inicialização do painel ou na saída do console na primeira vez que ele é executado, para provar que é você quem está fazendo a configuração. Reinicie o painel para exibi-lo de novo se você o perdeu. No Docker, execute “docker logs zomboid-panel”; em um serviço Linux, “journalctl -u zomboid-panel”."
   },
   "username": {
     "label": "Nome de usuário",

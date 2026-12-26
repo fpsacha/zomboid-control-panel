@@ -273,13 +273,14 @@ describe("support bundle", () => {
   });
 
   it("reports the last failed SFTP attempt of the active server only", async () => {
-    db.getAllSettings.mockResolvedValue({ panelBridgeSftpEnabled: true, panelBridgeSftpServerId: "s1" });
+    const connection = { panelBridgeSftpEnabled: true, panelBridgeSftpHost: "h" };
+    db.getAllSettings.mockResolvedValue({ sftpConnections: { byServer: { s1: connection }, unassigned: null } });
     panelBridge.lastSftpStatus = { type: "sftp", running: false, lastError: "connect refused" };
     expect(await bundleFile("sftp-diagnostics.json")).toMatchObject({
       fellBackToLocal: true, lastSftpTransport: { lastError: "connect refused" },
     });
-    db.getAllSettings.mockResolvedValue({ panelBridgeSftpEnabled: true, panelBridgeSftpServerId: "other" });
-    expect(await bundleFile("sftp-diagnostics.json")).toMatchObject({ forActiveServer: false, fellBackToLocal: false });
+    db.getAllSettings.mockResolvedValue({ sftpConnections: { byServer: { other: connection }, unassigned: connection } });
+    expect(await bundleFile("sftp-diagnostics.json")).toMatchObject({ configured: false, host: null, waitingForItsServer: true, fellBackToLocal: false });
   });
 
   it("reads <data folder>/Server when the record has no config folder", async () => {

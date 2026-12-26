@@ -162,6 +162,34 @@ describe("Docker deployment guidance", () => {
     expect(verifier).toContain("release-manifest.json client file inventory differs");
   });
 
+  // `docker compose logs` takes the service name: with the container's name it
+  // fails with "no such service", at the step that shows the setup token.
+  it("reads the setup token with the Compose service name", () => {
+    const docs = readRepoFile("docs/install/docker.md");
+    for (const file of ["docker-compose.yml", "docker-compose.install.yml"]) {
+      expect(readRepoFile(file), file).toMatch(/^services:\r?\n {2}panel:/m);
+    }
+
+    const commands = docs.match(/docker compose [^\n]*\blogs [^\n]*/g) ?? [];
+    expect(commands).toHaveLength(2);
+    for (const command of commands) expect(command).toContain(" logs panel ");
+  });
+
+  it("hands CORS_ORIGINS from .env to the panel in every Compose file", () => {
+    expect(readRepoFile("docker-compose.yml")).toMatch(/^ {6}- CORS_ORIGINS=\$\{CORS_ORIGINS:-\}\r?$/m);
+    expect(readRepoFile("docker-compose.install.yml")).toMatch(/^ {6}CORS_ORIGINS: \$\{CORS_ORIGINS:-\}\r?$/m);
+    expect(readRepoFile("docker/all-in-one/docker-compose.yml")).toMatch(/^ {6}CORS_ORIGINS: \$\{CORS_ORIGINS:/m);
+  });
+
+  // The README has the general statement; no guide may still claim that the
+  // panel-installed bridge cannot work there, or that the item is missing.
+  it("says that both PanelBridge methods work on current game versions", () => {
+    expect(readRepoFile("README.md")).toContain("both ways below work on every Build 42 version");
+    for (const file of fs.readdirSync(new URL("../../docs/install/", import.meta.url))) {
+      expect(readRepoFile(`docs/install/${file}`), file).not.toMatch(/must come from the Steam Workshop|Game versions that still allow it|Not available yet: the PanelBridge/);
+    }
+  });
+
   it("keeps the generic installer explicitly panel-only", () => {
     const compose = readRepoFile("docker-compose.install.yml");
 
@@ -178,7 +206,9 @@ describe("Docker deployment guidance", () => {
     expect(compose).toContain("PANEL_DOCKER_CONTROL_ENABLED");
     expect(compose).toContain("group_add:");
     expect(docs).toContain("zomboid-panel.managed: \"true\"");
-    expect(docs).toContain("docker update --label-add zomboid-panel.managed=true");
+    // `docker update` has no option for labels: the container is recreated.
+    expect(docs).toContain("--label zomboid-panel.managed=true");
+    expect(docs).not.toContain("--label-add");
     expect(docs).toContain("PANEL_DOCKER_CONTROL_ENABLED=true");
     expect(docs).toContain("/var/run/docker.sock");
     expect(docs).toContain("--group-add=281");

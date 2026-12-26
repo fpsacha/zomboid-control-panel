@@ -464,6 +464,8 @@
   "SFTP_PATH_OCCUPIED": "{{detail}} Lösung: Entferne oder benenne das Verzeichnis um, das diesen Brückendateipfad belegt, und führe „SFTP überprüfen und vorbereiten“ erneut aus.",
   "SFTP_HOST_KEY_MISMATCH": "{{detail}} Lösung: Der SSH-Hostschlüssel dieses Servers ist nicht der, den das Panel bei der ersten Verbindung gespeichert hat. Wenn du den Server neu aufgesetzt oder neu installiert hast, bestätige den neuen Schlüssel bei deinem Hoster und nutze dann „Neuem Hostschlüssel vertrauen“ unter Einstellungen › PanelBridge › SFTP. Wenn sich am Server nichts geändert hat, vertraue ihm nicht: Jemand könnte die Verbindung abfangen.",
   "SFTP_HOST_KEY_NOT_PRESENTED": "Dieser Server legt diesen Hostschlüssel nicht mehr vor, daher wurde nichts als vertrauenswürdig gespeichert. Verbinde dich erneut und vergleiche dann den Schlüssel, den das Panel anzeigt, bevor du ihm vertraust.",
+  "SFTP_SERVER_CHANGED": "Der aktive Server oder seine SFTP-Einrichtung hat sich inzwischen geändert, daher wurde nichts gespeichert. Prüfe, welcher Server aktiv ist, lade die Seite neu und versuche es erneut.",
+  "SFTP_CONNECTION_NOT_ASSIGNED": "Es wurde nichts geändert: Dieser Server hat bereits eine eigene SFTP-Verbindung, oder die gespeicherte ist nicht mehr vorhanden.",
   "SFTP_PASSWORD_REQUIRED": "Gib das SFTP-Passwort für diesen Host ein. Das gespeicherte Passwort wird nur mit dem gespeicherten Host, Port und Benutzernamen verwendet.",
   "SFTP_UNREACHABLE": "{{detail}} Lösung: Überprüfe SFTP-Host, Port und Firewall und stelle sicher, dass der Hosting-Anbieter SFTP von diesem Panel-Computer aus zulässt.",
   "SFTP_UNKNOWN": "{{detail}} Lösung: Führe „SFTP überprüfen und vorbereiten“ erneut aus. Schlägt es weiterhin fehl, lade ein Support-Paket herunter und füge sftp-diagnostics.json bei.",
@@ -552,7 +554,7 @@
   "SERVERS_ACTION_ACTIVE_SERVER": "{{name}} ist der aktive Server: Nutze Starten, Stoppen und Neustarten direkt im Dashboard.",
   "SERVERS_ACTION_REMOTE_REFUSED": "{{name}} läuft auf einem anderen Rechner, daher kann das Panel ihn nicht über die Serverliste starten, stoppen oder neu starten. Zeige ihn im Dashboard an, um ihn über RCON zu stoppen.",
   "SERVERS_ACTION_STATE_UNKNOWN": "Das Panel kann nicht feststellen, ob {{name}} läuft, und hat daher nichts getan. Versuche es gleich noch einmal.",
-  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} wurde noch nie gestartet und hat kein Admin-Passwort, daher würde Project Zomboid an einer Konsolenabfrage danach hängen bleiben, die das Panel nicht beantworten kann. Lege unter Meine Server ein Admin-Passwort dafür fest und starte ihn dann erneut.",
+  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} wurde noch nie gestartet und hat kein Admin-Passwort, daher würde Project Zomboid an einer Konsolenabfrage danach hängen bleiben, die das Panel nicht beantworten kann. Lege unter Alle Server ein Admin-Passwort dafür fest und starte ihn dann erneut.",
   "SERVERS_STOP_RCON_UNAVAILABLE": "RCON von {{name}} antwortet nicht, daher kann das Panel seine Welt nicht speichern und ihn nicht stoppen. Wenn er hängt, zeige ihn im Dashboard an und nutze dort „Sofort stoppen“.",
   "SERVERS_STOP_SAVE_FAILED": "Die Welt von {{name}} konnte nicht gespeichert werden ({{reason}}), daher läuft er weiter. Wenn er hängt, zeige ihn im Dashboard an und nutze dort „Sofort stoppen“.",
   "CONFIG_CORS_DIAGNOSTICS_UNAVAILABLE": "CORS-Diagnose ist nicht verfügbar",
@@ -694,5 +696,14 @@
   "FOLDER_NETWORK_SHARE_REFUSED": "Dieser Ordner liegt auf einer Netzwerkfreigabe oder ist ein Windows-Gerätepfad. Wähle einen Ordner auf diesem Computer oder verbinde die Freigabe zuerst mit einem Laufwerksbuchstaben.",
   "PANEL_DATA_FOLDER_REFUSED": "Der Datenordner des Panels kann weder sein Programmordner sein noch ein Ordner darin (außer seinem eigenen Datenordner), ein Ordner, der ihn enthält, oder ein Ordner, den das Panel an Webbrowser ausliefert. Wähle einen anderen Ordner.",
   "PANEL_PATHS_FIXED_IN_CONTAINER": "In Docker bestimmen die Volumes des Panel-Containers, wo Daten und Protokolle liegen. Ein hier festgelegter Ordner ginge verloren, wenn der Container neu erstellt wird, was bei jedem Panel-Update passiert. Binde stattdessen einen anderen Host-Ordner unter /app/data oder /app/logs ein.",
-  "PANEL_RESTART_NOT_SUPERVISED": "Das Panel läuft aus dem Quellcode, deshalb würde es nach dem Beenden niemand wieder starten. Es läuft weiter. Beende es dort, wo du es gestartet hast, und starte es dort erneut."
+  "PANEL_RESTART_NOT_SUPERVISED": "Das Panel läuft aus dem Quellcode, deshalb würde es nach dem Beenden niemand wieder starten. Es läuft weiter. Beende es dort, wo du es gestartet hast, und starte es dort erneut.",
+  "MAP_SOURCE_INVALID_URL": "Gib eine vollständige Adresse ein, die mit https:// beginnt. Eine Kacheladresse braucht nach dem Namen der Website auch {z}, {x} und {y}.",
+  "MAP_SOURCE_PRIVATE_ADDRESS": "Diese Adresse gehört zu einem privaten oder lokalen Netzwerk. Nutze eine öffentliche Adresse oder lege die Karte in den Ordner custom-maps des Panels.",
+  "MAP_SOURCE_UNREACHABLE": "Das Panel konnte diese Adresse nicht erreichen. Überprüfe sie und versuche es erneut.",
+  "MAP_SOURCE_REDIRECTS": "Diese Adresse leitet auf eine andere weiter. Gib die endgültige Adresse ein.",
+  "MAP_SOURCE_NOT_A_MAP": "Das Panel hat dort keine lesbare Karte gefunden. Überprüfe die Adresse und die gewählte Kartenart.",
+  "MAP_SOURCE_INVALID_NUMBERS": "Diese Zahlen passen nicht zusammen. Überprüfe die Zoomstufen, die Kachelgröße und die Größe der Welt.",
+  "MAP_SOURCE_FOLDER_NOT_FOUND": "In diesem Ordner liegt keine mit pzmap2dzi erstellte Karte. Wähle einen anderen Ordner.",
+  "MAP_SOURCE_CREDIT_REQUIRED": "Gib an, wer diese Karte erstellt hat. Das Panel zeigt es auf der Karte an.",
+  "MAP_SOURCE_SERVER_CHANGED": "Der aktive Server hat gewechselt. Überprüfe die Karteneinstellungen und speichere erneut."
 }

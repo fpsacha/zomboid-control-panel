@@ -14,7 +14,7 @@
   "setupToken": {
     "label": "Token de configuración",
     "placeholder": "Pega el token del registro de inicio",
-    "help": "Se imprime en el registro de inicio del panel o en la salida de la consola la primera vez que se ejecuta, para demostrar que quien lo configura es quien corresponde. Reinicia el panel para volver a imprimirlo si se ha perdido."
+    "help": "Se imprime en el registro de inicio del panel o en la salida de la consola la primera vez que se ejecuta, para demostrar que quien lo configura es quien corresponde. Reinicia el panel para volver a imprimirlo si se ha perdido. Con Docker, ejecuta «docker logs zomboid-panel»; si es un servicio de Linux, «journalctl -u zomboid-panel»."
   },
   "username": {
     "label": "Nombre de usuario",

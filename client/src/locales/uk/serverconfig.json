@@ -42,8 +42,8 @@
     "title_many": "У цьому файлі конфігурації повторюються налаштування ({{count}}): {{keys}}"
   },
   "serverChangedBanner": {
-    "title": "Active server changed",
-    "desc": "The active server changed while this page was open. The settings below are still from the previous server -- reload before saving, or the save would overwrite the new active server's config."
+    "title": "Активний сервер змінено",
+    "desc": "Активний сервер змінився, поки ця сторінка була відкрита. Налаштування нижче досі належать попередньому серверу. Перезавантажте їх перед збереженням, інакше конфігурацію нового активного сервера буде перезаписано."
   },
   "pageHeader": {
     "title": "Конфігурація сервера",
@@ -186,10 +186,10 @@
   "sandboxTab": {
     "sectionLabel": "Пісочниця",
     "build42Body": "Значення пісочниці та формулювання параметрів у цьому редакторі узгоджені з типовими значеннями Project Zomboid Build 42.",
-    "liveRangesUnavailableTitle": "Showing built-in ranges",
-    "liveRangesUnavailableBody": "Couldn't reach a running server to confirm the real minimum/maximum for these settings, so the ranges shown are this panel's own built-in table and may be out of date. Start the server and retry for the exact bounds.",
-    "outOfRangeAllowedTitle": "Values outside the known range will still be saved",
-    "outOfRangeAllowedBody": "{{settings}} are outside the range this panel knows, but the range override in Settings is on, so Save will not block them."
+    "liveRangesUnavailableTitle": "Показано вбудовані діапазони",
+    "liveRangesUnavailableBody": "Не вдалося зв'язатися із запущеним сервером, щоб підтвердити справжній мінімум/максимум цих налаштувань, тому показані діапазони взято із вбудованої таблиці панелі й вони можуть бути застарілими. Запустіть сервер і повторіть спробу, щоб побачити точні межі.",
+    "outOfRangeAllowedTitle": "Значення поза відомим діапазоном усе одно буде збережено",
+    "outOfRangeAllowedBody": "{{settings}}: поза діапазоном, відомим цій панелі, але в «Налаштуваннях» дозволено значення поза діапазоном, тому «Зберегти» їх не блокуватиме."
   },
   "spawnPointsTab": {
     "sectionLabel": "Точки спавну",
@@ -387,6 +387,7 @@
     "legacyBadge": "лише Build 41",
     "on": "Увімкнено",
     "off": "Вимкнено",
+    "defaultEmpty": "За замовчуванням: порожньо",
     "defaultValue": "Типове: {{value}}",
     "rangeMinMax": "{{min}} – {{max}}",
     "rangeMin": "мін.: {{min}}",
@@ -4098,7 +4099,7 @@
       "label": "Додаткові"
     }
   },
-  "unrecognizedSandboxOptionWarning": "This server is currently set to {{value}}, which this panel does not recognize. The value is preserved and will not be changed unless you pick a different option here.",
+  "unrecognizedSandboxOptionWarning": "Зараз на цьому сервері встановлено {{value}}. Ця панель не розпізнає це значення. Воно зберігається і не зміниться, доки ви не виберете тут інший варіант.",
   "unrecognizedIniBooleanWarning": {
     "defaultOff": "Зараз на цьому сервері встановлено {{value}}. Гра не приймає це значення, тому використовує «Вимкнено» (типове значення), доки ви не зміните цей параметр.",
     "defaultOn": "Зараз на цьому сервері встановлено {{value}}. Гра не приймає це значення, тому використовує «Увімкнено» (типове значення), доки ви не зміните цей параметр."

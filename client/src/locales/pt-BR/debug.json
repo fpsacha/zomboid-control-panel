@@ -92,7 +92,7 @@
       "note": "Inicia o servidor dedicado usando a configuração ativa."
     },
     "serverActiveOrInstallPath": {
-      "label": "Abrir Meus servidores",
+      "label": "Abrir Servidores",
       "note": "Selecione ou configure um servidor ativo com um caminho de instalação válido."
     },
     "serverZomboidData": {
@@ -352,7 +352,7 @@
           "fail": {
             "label": "Nenhum servidor ativo",
             "message": "Configure um servidor para ativar a maioria dos recursos do painel.",
-            "hint": "Meus servidores → Adicionar servidor"
+            "hint": "Servidores → Adicionar servidor"
           },
           "ok": {
             "label": "Servidor ativo",
@@ -363,7 +363,7 @@
           "fail": {
             "label": "Caminho de instalação ausente",
             "message": "O servidor ativo não tem installPath configurado.",
-            "hint": "Meus servidores → Editar → Caminho de instalação",
+            "hint": "Servidores → Editar → Caminho de instalação",
             "netMount": {
               "label": "Caminho de instalação não encontrado",
               "message": "Compartilhamento de rede ou ponto de montagem inacessível. Verifique a VPN, a montagem ou a disponibilidade do compartilhamento.",
@@ -372,7 +372,7 @@
             "local": {
               "label": "Caminho de instalação não encontrado",
               "message": "O caminho de instalação configurado não existe ou não pode ser lido.",
-              "hint": "Verifique o caminho em Meus servidores → Editar"
+              "hint": "Verifique o caminho em Servidores → Editar"
             }
           },
           "ok": {
@@ -384,7 +384,7 @@
           "warn": {
             "label": "Caminho de dados do Zomboid não definido",
             "message": "Defina a pasta de dados de usuário do Zomboid para que os saves e a configuração possam ser encontrados.",
-            "hint": "Meus servidores → Editar → Caminho de dados do Zomboid"
+            "hint": "Servidores → Editar → Caminho de dados do Zomboid"
           },
           "ok": {
             "label": "Caminho de dados do Zomboid existe",
@@ -417,7 +417,7 @@
             "folderNotWritable": {
               "label": "Script de inicialização ausente",
               "message": "{{script}} não está na pasta de instalação, e o painel não consegue gravar nessa pasta. Toda inicialização vai parar com um erro até que ele consiga.",
-              "hint": "Dê à conta do painel permissão de escrita na pasta de instalação (no Docker, verifique PUID/PGID) ou, em Meus servidores → Editar, aponte este servidor para uma pasta em que o painel consiga gravar."
+              "hint": "Dê à conta do painel permissão de escrita na pasta de instalação (no Docker, verifique PUID/PGID) ou, em Servidores → Editar, aponte este servidor para uma pasta em que o painel consiga gravar."
             }
           },
           "ok": {
@@ -485,7 +485,7 @@
           "warn": {
             "label": "Senha RCON não definida",
             "message": "Nenhuma senha RCON configurada. Os comandos RCON vão falhar.",
-            "hint": "Meus servidores → Editar → Senha RCON (deve ser igual à do server.ini)"
+            "hint": "Servidores → Editar → Senha RCON (deve ser igual à do server.ini)"
           },
           "ok": {
             "label": "Senha RCON configurada",
@@ -651,7 +651,7 @@
         "skip": {
           "label": "Verificador de atualizações de mods",
           "message": "Aguardando a pasta da Workshop da Steam — o verificador começa depois que o caminho de instalação do servidor for configurado.",
-          "hint": "Meus servidores → Editar → Caminho de instalação"
+          "hint": "Servidores → Editar → Caminho de instalação"
         },
         "warn": {
           "label": "Verificador de atualizações de mods parado",
@@ -1142,7 +1142,7 @@
           "warn": {
             "label": "Nenhum servidor ativo",
             "message": "Nenhum servidor está ativo no painel. O mapa vai carregar os tiles, mas não pode mostrar jogadores, veículos ou bases.",
-            "hint": "Meus servidores → selecione um e clique em “Definir como ativo”."
+            "hint": "Servidores → selecione um e clique em “Definir como ativo”."
           }
         },
         "tiles": {
@@ -1281,7 +1281,7 @@
             "warn": {
               "label": "Nenhum caminho de dados do Zomboid definido",
               "message": "Não é possível localizar as pastas de save. A detecção automática de B41/B42 no mapa será pulada.",
-              "hint": "Meus servidores → Editar → Caminho de dados do Zomboid"
+              "hint": "Servidores → Editar → Caminho de dados do Zomboid"
             }
           }
         }

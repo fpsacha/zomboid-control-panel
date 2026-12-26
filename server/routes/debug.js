@@ -90,7 +90,7 @@ import { resolveObservedServerRunning } from "../utils/serverStatus.js";
 import { DEFAULT_GAME_PORT } from "../services/serverPortPlan.js";
 import { splitModIdList } from "../utils/modIni.js";
 import { bridgeFolderName } from "../utils/bridgeFolderName.js";
-import { sftpBridgeBelongsTo } from "../utils/bridgeOwner.js";
+import { settingsForServer, unassignedConnectionView } from "../utils/sftpConnections.js";
 import { modStorageBridgePath } from "../utils/modStoragePath.js";
 import {
   getLifecycleServiceName,
@@ -1627,16 +1627,16 @@ async function buildLeaderboardDiagnostics() {
 
 async function buildSftpDiagnostics(activeServer) {
   try {
-    const settings = await getAllSettings();
-    // Another server's SFTP bridge is not used here, so nothing fell back.
-    const forActiveServer = sftpBridgeBelongsTo(settings, activeServer, await getServers());
+    const allSettings = await getAllSettings();
+    const settings = settingsForServer(allSettings, activeServer);
     const status = panelBridgeService?.getStatus?.() || {};
     const configured = Boolean(settings?.panelBridgeSftpEnabled);
     // Not part of getStatus(): kept on the service after a failed attempt.
     const lastSftpTransport = panelBridgeService?.lastSftpStatus || null;
     return sanitizeForBundle({
+      // This and the rest: the active server's own connection.
       configured,
-      forActiveServer,
+      waitingForItsServer: Boolean(unassignedConnectionView(allSettings)),
       host: settings?.panelBridgeSftpHost || null,
       port: settings?.panelBridgeSftpPort || null,
       username: settings?.panelBridgeSftpUsername || null,
@@ -1647,7 +1647,6 @@ async function buildSftpDiagnostics(activeServer) {
       lastSftpTransport,
       fellBackToLocal:
         configured &&
-        forActiveServer &&
         status.transport?.type !== "sftp" &&
         Boolean(lastSftpTransport),
     });
@@ -3316,7 +3315,8 @@ export async function getServerProcessState(
 
   if (typeof serverManager.getServerProcessDetails === "function") {
     const details = await raceWithFallback(
-      Promise.resolve().then(() => serverManager.getServerProcessDetails()),
+      // Read-only diagnostics (both callers), so the last look may answer.
+      Promise.resolve().then(() => serverManager.getServerProcessDetails({ reuseRunning: true })),
       timeoutMs,
       null,
     );

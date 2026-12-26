@@ -11,6 +11,7 @@ const getAllSettings = vi.fn();
 const setSetting = vi.fn();
 
 vi.mock("../database/init.js", () => ({
+  getActiveServer: vi.fn(async () => null),
   getAllSettings,
   setSetting,
   getSetting: vi.fn(async () => null),

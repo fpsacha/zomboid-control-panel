@@ -232,7 +232,7 @@ function DashboardPerformanceCharts({
               TONE_CELL[tone],
             )}
           >
-            <span className="truncate font-mono text-[9px] font-medium uppercase tracking-[0.14em] text-muted-foreground/65">
+            <span className="truncate font-mono text-[9px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
               {m.label}
             </span>
 
@@ -273,14 +273,14 @@ function DashboardPerformanceCharts({
                   <bdi>{m.value}</bdi>
                 </span>
                 {m.unit && (
-                  <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground/55">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
                     {m.unit}
                   </span>
                 )}
               </span>
             </div>
 
-            <span className="text-end font-mono text-[11px] tabular-nums text-muted-foreground/50">
+            <span className="text-end font-mono text-[11px] tabular-nums text-muted-foreground">
               {m.key === 'pzMem' ? t('normal') : pct != null && m.unit !== '%' ? `${Math.round(pct)}%` : ''}
             </span>
           </div>

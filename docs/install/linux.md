@@ -122,9 +122,9 @@ sudo dnf install curl
 
 **If you skip this:** nothing crashes. The panel still runs and the World Map
 still works — it just falls back to a fixed, older map build and stops
-tracking new Project Zomboid map releases. **Debug > World Map** in the panel
-will flag this if it happens, so you can catch it later even if you skip this
-step now.
+tracking new Project Zomboid map releases. **Diagnostics → World Map** in the
+panel will flag this if it happens, so you can catch it later even if you skip
+this step now.
 
 ---
 
@@ -261,7 +261,7 @@ service journal when a command works in your terminal but not in the panel.
 ### The `ReadWritePaths` trap
 
 The bundled unit file locks the panel down with systemd sandboxing
-(`ProtectSystem=full`, etc.) and only grants write access to two folders:
+(`ProtectSystem=full`, etc.) and only grants write access to one folder:
 
 ```
 ReadWritePaths=/opt/zomboid-panel
@@ -298,25 +298,14 @@ the list.
 50` for the actual error. A permission-denied error mentioning a path outside
 `/opt/zomboid-panel` almost always means the `ReadWritePaths` trap above.
 
-**A separate trap this same sandboxing used to cause:** SteamCMD writes its
-*own* client state (login cache, depot/workshop staging, logs) to
-`$HOME/Steam` — a completely different location from wherever you point
-`+force_install_dir`. The bundled unit also sets `ProtectHome=read-only`,
-which blocks that write unconditionally, with no `ReadWritePaths` entry able
-to fix it (short of granting write access to your whole home directory,
-which isn't worth doing for this). This showed up as SteamCMD failing with
-"Missing file permissions" or "Missing configuration" (`exit code 8`) even
-when `/opt/zomboid-panel` itself had correct ownership and permissions — the
-error was real, it just wasn't about the path you'd been told to `chown`.
-The panel now redirects SteamCMD's `$HOME` to a `.steamhome` folder inside
-its own SteamCMD directory (already covered by whatever `ReadWritePaths`
-entry that directory needs anyway — see above), so this no longer requires
-any manual fix. If you're on an older panel version and still see this
-error, updating resolves it; there's nothing to change in the unit file.
 
 ---
 
 ## Phase 7: Install a PZ server through the panel wizard
+
+Install the 32-bit libraries from [Phase
+8](#phase-8-steamcmds-32-bit-library-dependencies) first: SteamCMD can't
+download the game without them.
 
 If you installed the service as in Phase 6, the panel runs as `pzuser` and
 can only write inside `/opt/zomboid-panel` (see the trap above). Point the
@@ -357,11 +346,10 @@ only join while `DoLuaChecksum=false` is set in the server's `.ini`. If it
 isn't, **Settings → PanelBridge** says *"Players can't join this server
 right now"* and offers **Turn the check off**; restart the server after
 that. A Build 42 server that runs with Steam can instead get PanelBridge
-from the Steam Workshop and keep the check on, once a panel release
-carries the Workshop item's ID; until then the option reads *"Not
-available yet"*. Choose it under **How PanelBridge is installed** on the
-same page; the [README](../../README.md#panelbridge-optional) compares
-the two.
+from the Steam Workshop and keep the check on. Choose it under **How
+PanelBridge is installed** on the same page; the
+[README](../../README.md#panelbridge-optional) compares the two and says
+which one your game version needs.
 
 ---
 
@@ -414,7 +402,9 @@ sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address
 sudo firewall-cmd --reload
 ```
 
-Players only need the game's ports. Keep RCON (default TCP `27015`) private.
+Players need the game's own ports, UDP `16261` and `16262` by default (`sudo
+ufw allow 16261:16262/udp`); on a home connection, forward them on the router
+too. Keep RCON (default TCP `27015`) private.
 If the panel runs on another machine, limit RCON to that host over a
 trusted network.
 

@@ -4,7 +4,7 @@ import { Check, Copy, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/components/ui/use-toast'
 import { copyText } from '@/lib/utils'
-import type { DeliveryMethod } from '@/lib/bridgeDeliveryTypes'
+import { BRIDGE_MOD_ID, type DeliveryMethod } from '@/lib/bridgeDeliveryTypes'
 import type { GuidedManual } from '@/lib/bridgeDeliveryView'
 
 interface GuidedStep {
@@ -40,6 +40,7 @@ function buildSteps(to: DeliveryMethod, manual: GuidedManual, file: string): Gui
       copy: [manual.modsEntry, manual.workshopItemsEntry].filter((v): v is string => Boolean(v)),
     },
     { key: 'guided.toLocal.step2', copy: [] },
+    { key: 'guided.toLocal.step2b', copy: ['name=Zomboid Control Panel Bridge', `id=${BRIDGE_MOD_ID}`] },
     { key: 'guided.toLocal.step3', values: { file }, copy: [] },
     { key: 'guided.toLocal.step4', copy: [] },
   ]

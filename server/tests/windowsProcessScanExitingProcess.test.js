@@ -122,7 +122,7 @@ describe("Win32_Process CSV parsing", () => {
     expect(parseWin32ProcessCsvRow('"1234","java -servername Tower')).toBeNull();
     expect(parseWin32ProcessCsvRow('"abc","java"')).toBeNull();
     expect(parseWin32ProcessCsvRow('"1","java"x,"1"')).toBeNull();
-    expect(parseWin32ProcessCsvRow('"1","a","2","3"')).toBeNull();
+    expect(parseWin32ProcessCsvRow('"1","a","2","3","4"')).toBeNull();
   });
 
   it("keeps a command line with a line break in it as one record", () => {

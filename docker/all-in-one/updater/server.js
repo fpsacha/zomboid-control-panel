@@ -19,6 +19,15 @@ const GITHUB_REPOSITORY = process.env.GITHUB_REPOSITORY || "fpsacha/zomboid-cont
 // release artifacts (checksums.txt) but not for source tarballs, so a
 // deployment that wants verification pins the expected archive hash here.
 const UPDATE_SHA256 = String(process.env.UPDATE_SHA256 || "").trim().toLowerCase();
+// CI publishes each release's all-in-one image here; bootstrap.sh installs from
+// the same place.
+const PUBLISHED_PANEL_REPOSITORY = `ghcr.io/${GITHUB_REPOSITORY.split("/")[0].toLowerCase()}/zomboid-panel`;
+const VERSION_LABEL = "org.opencontainers.image.version";
+// What /status tells the panel it can ask for. "prepare": POST /prepare gets
+// the new image ready while the panel and the game servers keep running, so
+// the panel stops them only for the swap. A panel that finds no such entry
+// (an updater from an older release) stops the game server first, as before.
+const FEATURES = ["prepare"];
 const HEALTH_TIMEOUT_MS = 120000;
 // curl has no timeout of its own. A download that stalled (a dropped
 // connection that never closes) left updateState "running" for good, and
@@ -30,9 +39,20 @@ const DOWNLOAD_CONNECT_TIMEOUT_SEC = 30;
 const DOWNLOAD_STALL_SEC = 60;
 const DOWNLOAD_STALL_BYTES_PER_SEC = 1024;
 const DOWNLOAD_MAX_SEC = 30 * 60;
+// Neither has a limit of its own, and one that hangs would refuse every later
+// update the same way.
+const PULL_MAX_MS = 30 * 60 * 1000;
+const BUILD_MAX_MS = 60 * 60 * 1000;
 
-let updateState = { status: "idle", version: null, message: null, startedAt: null, completedAt: null };
+const STAGED_SOURCE = `${SOURCE_DIR}.next`;
+const STAGED_IMAGE = siblingTag(PANEL_IMAGE, "next");
+const ROLLBACK_IMAGE = siblingTag(PANEL_IMAGE, "rollback");
 
+// status: idle, running, prepared (image ready, nothing stopped yet), success
+// or failed. phase, while running: downloading, pulling, building or swapping.
+let updateState = { status: "idle", phase: null, version: null, message: null, startedAt: null, completedAt: null };
+
+// `options` go to spawn(); its `timeout` ends the command after that many ms.
 function run(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], ...options });
@@ -43,18 +63,19 @@ function run(command, args, options = {}) {
     child.stdout.on("data", append);
     child.stderr.on("data", append);
     child.on("error", reject);
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
       if (code === 0) return resolve(output);
-      reject(new Error(`${command} exited with ${code}: ${output.trim()}`));
+      const ending = signal ? `was ended by ${signal}` : `exited with ${code}`;
+      reject(new Error(`${command} ${ending}: ${output.trim()}`));
     });
   });
 }
 
-function rollbackTag(image) {
+function siblingTag(image, tag) {
   const separator = image.lastIndexOf(":");
   return separator > image.lastIndexOf("/")
-    ? `${image.slice(0, separator)}:rollback`
-    : `${image}:rollback`;
+    ? `${image.slice(0, separator)}:${tag}`
+    : `${image}:${tag}`;
 }
 
 async function sha256File(filePath) {
@@ -108,19 +129,75 @@ async function waitForHealthy() {
   throw new Error("Timed out waiting for the updated panel container to become healthy");
 }
 
-async function update(version) {
-  const backupSource = `${SOURCE_DIR}.rollback`;
-  const rollbackImage = rollbackTag(PANEL_IMAGE);
-  let sourceSwapped = false;
-  let workDir = null;
-
-  // "running" before the first await: the request handler starts this
-  // without awaiting it, and a second request in the meantime must get 409.
-  updateState = { status: "running", version, message: "Downloading release source", startedAt: new Date().toISOString(), completedAt: null };
+async function imageId(image) {
   try {
-    // Inside the try: a BUILD_ROOT that is missing or not writable used to
-    // reject here, after the 202, as an unhandled rejection that left the
-    // state "running" (every later update refused) or killed the process.
+    return (await run("docker", ["image", "inspect", "--format", "{{.Id}}", image])).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+// The game servers write their worlds to this same disk while the image is
+// prepared, so it must not fill up. "/" in this container is a layer on the
+// disk Docker keeps its images on. Twice the current image covers the new one
+// plus its compressed download, or what a local build leaves behind.
+async function assertDiskSpace() {
+  let needed;
+  let free;
+  try {
+    needed = Number((await run("docker", ["image", "inspect", "--format", "{{.Size}}", PANEL_IMAGE])).trim()) * 2;
+    const disk = await fs.statfs("/");
+    free = disk.bavail * disk.bsize;
+  } catch (error) {
+    console.warn(`[updater] could not check the free disk space: ${error.message}`);
+    return;
+  }
+  if (!(needed > 0) || !(free >= 0) || free >= needed) return;
+  const megabytes = (bytes) => Math.round(bytes / 1024 / 1024);
+  throw new Error(
+    `Not enough free disk space for the new image: about ${megabytes(needed)} MB is needed where Docker keeps its images, ${megabytes(free)} MB is free. ` +
+      "Free some space on the Docker host (docker system df shows what Docker uses), then try again.",
+  );
+}
+
+// Leaves the new release's image as STAGED_IMAGE. The one CI published is
+// preferred: a local build takes minutes of CPU and memory the running game
+// server needs. A pinned UPDATE_SHA256 vouches for the source archive only,
+// so with a pin the image is always built from that archive.
+async function prepareImage(version, source) {
+  // One prepared earlier and never applied.
+  await run("docker", ["image", "rm", STAGED_IMAGE]).catch(() => {});
+  if (!UPDATE_SHA256) {
+    const published = `${PUBLISHED_PANEL_REPOSITORY}:aio-${version}`;
+    updateState.phase = "pulling";
+    updateState.message = "Downloading the new panel image";
+    try {
+      await run("docker", ["pull", published], { timeout: PULL_MAX_MS });
+      const label = (await run("docker", ["image", "inspect", "--format", `{{index .Config.Labels "${VERSION_LABEL}"}}`, published])).trim();
+      if (label !== version) throw new Error(`${published} is labelled version "${label}"`);
+      await run("docker", ["tag", published, STAGED_IMAGE]);
+      // Only the tag goes: kept, it would hold on to every release's image.
+      await run("docker", ["image", "rm", published]).catch(() => {});
+      return;
+    } catch (error) {
+      console.warn(`[updater] can't use the published image, building it here instead: ${error.message}`);
+    }
+  }
+  updateState.phase = "building";
+  updateState.message = "Building the new panel image";
+  await run("docker", ["build", "-t", STAGED_IMAGE, "-f", path.join(source, "docker", "all-in-one", "Dockerfile"), source], { timeout: BUILD_MAX_MS });
+}
+
+// Everything that can be done while the old panel and the game servers run:
+// the release source as STAGED_SOURCE and its image as STAGED_IMAGE. Nothing
+// in use changes, so a failure here costs nothing.
+async function stageRelease(version) {
+  let workDir = null;
+  try {
+    // Inside the try of its caller: a BUILD_ROOT that is missing or not
+    // writable used to reject after the 202, as an unhandled rejection that
+    // left the state "running" (every later update refused) or killed the
+    // process.
     workDir = await fs.mkdtemp(path.join(BUILD_ROOT, "update-"));
     const archivePath = path.join(workDir, "release.tar.gz");
     const extractedDir = path.join(workDir, "extract");
@@ -166,35 +243,10 @@ async function update(version) {
       console.warn(`[updater] could not give the new source the owner of ${BUILD_ROOT}: ${error.message}`);
     }
 
-    await fs.rm(backupSource, { recursive: true, force: true });
-    await fs.rename(SOURCE_DIR, backupSource);
-    await fs.rename(incomingSource, SOURCE_DIR);
-    sourceSwapped = true;
-
-    updateState.message = "Building and recreating panel container";
-    await run("docker", ["tag", PANEL_IMAGE, rollbackImage]);
-    await recreatePanelContainer(PANEL_CONTAINER, ["--env-file", path.join(BUILD_ROOT, "ctx", ".env"), "-f", COMPOSE_FILE, "up", "-d", "--build", "--no-deps", PANEL_SERVICE], run);
-    updateState.message = "Waiting for panel health check";
-    await waitForHealthy();
-
-    await fs.rm(backupSource, { recursive: true, force: true });
-    updateState = { status: "success", version, message: `Updated to v${version}`, startedAt: updateState.startedAt, completedAt: new Date().toISOString() };
-  } catch (error) {
-    if (sourceSwapped) {
-      try {
-        await fs.rm(SOURCE_DIR, { recursive: true, force: true });
-        await fs.rename(backupSource, SOURCE_DIR);
-        await run("docker", ["tag", rollbackImage, PANEL_IMAGE]);
-        await recreatePanelContainer(PANEL_CONTAINER, ["--env-file", path.join(BUILD_ROOT, "ctx", ".env"), "-f", COMPOSE_FILE, "up", "-d", "--no-build", "--no-deps", "--force-recreate", PANEL_SERVICE], run);
-      } catch (rollbackError) {
-        error.message = `${error.message}; rollback failed: ${rollbackError.message}`;
-      }
-    }
-    // The panel only learns that the update started, and /status needs the
-    // token, so the container log is where an operator finds out why it did
-    // not happen (a refused checksum, a failed build, a rollback).
-    console.error(`[updater] update to v${version} failed: ${error.message}`);
-    updateState = { status: "failed", version, message: error.message, startedAt: updateState.startedAt, completedAt: new Date().toISOString() };
+    await assertDiskSpace();
+    await prepareImage(version, incomingSource);
+    await fs.rm(STAGED_SOURCE, { recursive: true, force: true });
+    await fs.rename(incomingSource, STAGED_SOURCE);
   } finally {
     if (workDir) {
       await fs.rm(workDir, { recursive: true, force: true }).catch((error) => {
@@ -204,12 +256,115 @@ async function update(version) {
   }
 }
 
-// Starts an update without waiting for it. Anything update() still throws
-// ends the update as failed instead of becoming an unhandled rejection.
-function startUpdate(version) {
-  return update(version).catch((error) => {
+// The image a finished update made obsolete: the rollback image of the update
+// before it. Without this every update left one more old image on the disk.
+// Only its untagged id and our own release tags go; `docker image rm` without
+// --force refuses anything that is tagged otherwise or used by a container.
+async function removeObsoleteImage(id) {
+  if (!id) return;
+  try {
+    if (id === (await imageId(ROLLBACK_IMAGE)) || id === (await imageId(PANEL_IMAGE))) return;
+    const tags = (await run("docker", ["image", "inspect", "--format", "{{range .RepoTags}}{{println .}}{{end}}", id])).split("\n").map((tag) => tag.trim()).filter(Boolean);
+    if (tags.some((tag) => !tag.startsWith(`${PUBLISHED_PANEL_REPOSITORY}:aio-`))) return;
+    await run("docker", ["image", "rm", ...(tags.length > 0 ? tags : [id])]);
+  } catch (error) {
+    console.warn(`[updater] could not remove the old image ${id}: ${error.message}`);
+  }
+}
+
+// Swaps the staged release in: only here is the panel (and with it every game
+// server in its container) stopped. Puts the old release back on a failure.
+async function swapRelease(version) {
+  const backupSource = `${SOURCE_DIR}.rollback`;
+  const composeArgs = ["--env-file", path.join(BUILD_ROOT, "ctx", ".env"), "-f", COMPOSE_FILE, "up", "-d", "--no-build", "--no-deps"];
+  let sourceSwapped = false;
+  let recreating = false;
+  const obsoleteImage = await imageId(ROLLBACK_IMAGE);
+
+  updateState.phase = "swapping";
+  updateState.message = "Recreating the panel container";
+  // Before anything is replaced: without a rollback image there is no way back.
+  await run("docker", ["tag", PANEL_IMAGE, ROLLBACK_IMAGE]);
+  try {
+    await fs.rm(backupSource, { recursive: true, force: true });
+    await fs.rename(SOURCE_DIR, backupSource);
+    sourceSwapped = true;
+    await fs.rename(STAGED_SOURCE, SOURCE_DIR);
+    await run("docker", ["tag", STAGED_IMAGE, PANEL_IMAGE]);
+    recreating = true;
+    await recreatePanelContainer(PANEL_CONTAINER, [...composeArgs, PANEL_SERVICE], run);
+    updateState.message = "Waiting for panel health check";
+    await waitForHealthy();
+  } catch (error) {
+    try {
+      if (sourceSwapped) {
+        await fs.rm(SOURCE_DIR, { recursive: true, force: true });
+        await fs.rename(backupSource, SOURCE_DIR);
+      }
+      await run("docker", ["tag", ROLLBACK_IMAGE, PANEL_IMAGE]);
+      if (recreating) {
+        await recreatePanelContainer(PANEL_CONTAINER, [...composeArgs, "--force-recreate", PANEL_SERVICE], run);
+      }
+    } catch (rollbackError) {
+      error.message = `${error.message}; rollback failed: ${rollbackError.message}`;
+    }
+    throw error;
+  }
+
+  // The new panel is up: what is left is tidying, and can't fail the update.
+  await fs.rm(backupSource, { recursive: true, force: true }).catch((error) => {
+    console.warn(`[updater] could not remove ${backupSource}: ${error.message}`);
+  });
+  await removeObsoleteImage(obsoleteImage);
+}
+
+// Runs one step at a time and records how it ended. "running" is set before
+// the first await: the request handler starts this without awaiting it, and a
+// second request in the meantime must get 409.
+async function track(version, steps) {
+  // Ready from an earlier /prepare whose update was then not applied (the
+  // world could not be saved, say): not downloaded a second time.
+  const ready = updateState.status === "prepared" && updateState.version === version;
+  const startedAt = new Date().toISOString();
+  updateState = { status: "running", phase: "downloading", version, message: "Downloading release source", startedAt, completedAt: null };
+  try {
+    if (!ready || !(await imageId(STAGED_IMAGE))) await stageRelease(version);
+    const done = await steps();
+    updateState = { status: done.status, phase: null, version, message: done.message, startedAt, completedAt: new Date().toISOString() };
+  } catch (error) {
+    // The panel only learns that the update started, and an older one never
+    // asks /status, so the container log is where an operator finds out why
+    // it did not happen (a refused checksum, a failed build, a rollback).
     console.error(`[updater] update to v${version} failed: ${error.message}`);
-    updateState = { status: "failed", version, message: error.message, startedAt: updateState.startedAt, completedAt: new Date().toISOString() };
+    updateState = { status: "failed", phase: null, version, message: error.message, startedAt, completedAt: new Date().toISOString() };
+  }
+}
+
+function prepare(version) {
+  return track(version, async () => ({ status: "prepared", message: `v${version} is ready to be applied` }));
+}
+
+// Prepares the release first when /prepare has not: an older panel only knows
+// this one.
+function update(version) {
+  return track(version, async () => {
+    try {
+      await swapRelease(version);
+    } finally {
+      // The tag only: after a success the image is PANEL_IMAGE as well.
+      await run("docker", ["image", "rm", STAGED_IMAGE]).catch(() => {});
+    }
+    return { status: "success", message: `Updated to v${version}` };
+  });
+}
+
+// Starts an update (or only its preparation) without waiting for it. Anything
+// it still throws ends the update as failed instead of becoming an unhandled
+// rejection.
+function startUpdate(version, action = update) {
+  return action(version).catch((error) => {
+    console.error(`[updater] update to v${version} failed: ${error.message}`);
+    updateState = { status: "failed", phase: null, version, message: error.message, startedAt: updateState.startedAt, completedAt: new Date().toISOString() };
   });
 }
 
@@ -217,9 +372,10 @@ const server = http.createServer(async (request, response) => {
   if (request.method === "GET" && request.url === "/health") return reply(response, 200, { status: "ok" });
   if (request.method === "GET" && request.url === "/status") {
     if (!isAuthorized(request)) return reply(response, 401, { error: "Unauthorized" });
-    return reply(response, 200, updateState);
+    return reply(response, 200, { ...updateState, features: FEATURES });
   }
-  if (request.method !== "POST" || request.url !== "/update") return reply(response, 404, { error: "Not found" });
+  const action = { "/prepare": prepare, "/update": update }[request.url];
+  if (request.method !== "POST" || !action) return reply(response, 404, { error: "Not found" });
   if (!isAuthorized(request)) return reply(response, 401, { error: "Unauthorized" });
   if (updateState.status === "running") return reply(response, 409, { error: "An update is already in progress" });
 
@@ -231,7 +387,7 @@ const server = http.createServer(async (request, response) => {
     // Again after reading the body: another request may have started one
     // meanwhile (startUpdate sets "running" before it returns).
     if (updateState.status === "running") return reply(response, 409, { error: "An update is already in progress" });
-    void startUpdate(version);
+    void startUpdate(version, action);
     return reply(response, 202, { message: `Docker update to v${version} started` });
   } catch (error) {
     return reply(response, 400, { error: error.message });
@@ -246,4 +402,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { update, startUpdate, server, getUpdateState: () => updateState };
+module.exports = { prepare, update, startUpdate, server, getUpdateState: () => updateState };

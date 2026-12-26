@@ -3,6 +3,8 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { TemplatePreviewDialog } from '../TemplatePreviewDialog'
 import { serverApi, serversApi, templatesApi, type ServerInstance, type SimTemplate } from '@/lib/api'
 
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ can: () => true }) }))
+
 // 2026-09-08 (Angela's is-running enumeration, GH#114-shaped): this dialog's
 // Apply button (overwrites live INI/Sandbox config) was gated on
 // `running !== false` -- deliberately fail-closed, same convention as

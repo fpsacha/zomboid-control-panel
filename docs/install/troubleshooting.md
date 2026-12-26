@@ -12,8 +12,8 @@ for a phrase you're looking at and you'll land in the right place.
 
 Several sections below tell you to check the panel's log. If the default log
 isn't detailed enough to see what's actually happening, set
-`LOG_LEVEL=debug` (in a `.env` file next to the panel `.exe`, in your
-`docker-compose.yml`/`.env`, or in the service's environment on Linux) and
+`LOG_LEVEL=debug` (in a `.env` file next to the panel `.exe`, under
+`environment:` in `docker-compose.yml`, or in the service's environment on Linux) and
 restart the panel — this applies everywhere a section below says to check
 the log, not just one symptom.
 
@@ -53,8 +53,9 @@ network — the panel can't discover them for you.
    RCON-can't-reach features). It depends on how PanelBridge is installed,
    which you choose later in **Settings → PanelBridge → How PanelBridge is
    installed**:
-   - **Installed by the panel** (the default): it must be `false`, or
-     players can't join.
+   - **Installed by the panel** (the default; the
+     [README](../../README.md#panelbridge-optional) says whether your game
+     version allows it): it must be `false`, or players can't join.
    - **Steam Workshop** (Build 42 servers running with Steam): leave it
      `false` until that page confirms PanelBridge loaded from the Workshop.
      After that you can turn it back on.
@@ -95,15 +96,16 @@ one instead of binding somewhere you didn't expect — that's the case above.
 Stop that process, or change `PORT` (bare-metal) / the left-hand side of the
 port mapping in `docker-compose.yml` (Docker) to a free port, then restart.
 
-The same message and the same fix apply to `HTTPS port ... is already in
-use` if you've enabled `HTTPS=true`.
+`HTTPS port ... is already in use` is the same problem for the port set
+under **Settings → HTTPS**. The panel then runs over plain HTTP only until
+you free that port or pick another one there.
 
 ---
 
 ### Panel opens a new browser tab every time it starts or restarts
 
-**What you see:** every time the panel (the Windows/macOS/Linux `.exe`
-install, not Docker) starts up, it opens a new tab pointed at the panel's
+**What you see:** every time the panel (the Windows or Linux
+download, not Docker) starts up, it opens a new tab pointed at the panel's
 login page — including on a restart, so if something is restarting the panel
 repeatedly you end up with a pile of tabs to close by hand.
 
@@ -448,64 +450,22 @@ remote host and never claims otherwise.
 
 **What you see:** clicking Start fails almost instantly with `Server
 process exited immediately after starting (code=1, signal=none) —
-startup failed.` On Windows, `server-launch.log` for that server is
-either **missing entirely, or exists but is empty (0 bytes)** — that
-pairing (this exact error, plus no real log content) is the fingerprint
-of this specific bug, not a different startup failure.
+startup failed.`
 
-Occasionally you'll instead see the same error with a short extra line
-attached, something like `'...\ProjectZomboid' is not recognized as an
-internal or external command...`. That's still this bug — see below for
-why the log is sometimes empty and sometimes has that one line in it
-instead.
+**What it means:** the game's start script ran and ended at once.
 
-**Which versions this affects:** **v1.2.15**, the current release, on
-**Windows only** — v1.2.14 and earlier don't have this specific bug.
-v1.2.14 launched the server executable by its bare filename rather than
-its full path, so the install path itself never appeared on the command
-line handed to `cmd.exe` at all (that version had a different Windows
-bug of its own, since fixed, where a hardened system setting could stop
-that bare-filename launch from being found). v1.2.15 fixed that by
-launching with the full, absolute path instead — which is correct, but
-newly exposes that path (and the panel's own log path, below) to
-`cmd.exe`'s quote handling on the command line, which is what this bug
-is in.
-
-**What it means:** if the game server's install path, or the **panel's
-own** logs folder (wherever the panel itself is installed or configured
-to keep its data — not a per-server setting), contains a **space**
-anywhere, or one of the characters **`&` `(` `)` `^`**, `cmd.exe`'s quote
-handling on that command line breaks before the actual game server
-executable ever runs. `cmd.exe` exits with code 1 and nothing resembling
-the server starts — this is a bug in how v1.2.15 builds that command
-line, not anything wrong with your install, your path choice, or your
-server configuration.
-
-The log behaves differently depending on which character triggered it,
-which is why both symptoms above are the same bug: a bare **space** or
-**`&`**/**`^`** makes `cmd.exe`'s own output redirection fail before the
-log file is ever opened, so it's missing or stays at 0 bytes. A **`(`**
-in the path instead makes `cmd.exe` fail at looking up the command *after*
-redirection was already set up successfully, so the log exists and
-contains that one `is not recognized` line — but the game server still
-never ran, exactly as if the log were empty.
-
-**What to do (today, before the fix is released):** make sure both the
-game server's install folder and the panel's own install/data location
-are on a path with **no spaces and none of `&` `(` `)` `^`** — for
-example `D:\PZServer` rather than `D:\Program Files\PZ Server (x86)`.
-This is a workaround, not the intended fix; there is nothing else you
-need to change, and nothing about your server's own configuration
-(`.ini`, mods, RCON) is involved.
-
-**When does a real fix arrive:** the fix exists in this project's source
-today but **has not shipped in any released version yet** — v1.2.15 is
-still the latest release and still has this bug. Once a release contains
-it, you'll be able to use a path with spaces or these characters again
-without the workaround above; this page will be updated to name that
-version once it exists. Don't take "the code is fixed" to mean "my
-installed copy is fixed" — check your actual version against the
-release notes before assuming an upgrade already covers this.
+**What to do:**
+- Open `server-launch.log` in the panel's `logs` folder and read its last
+  lines. A missing Java library, a wrong path in a custom start
+  command, or a memory setting larger than the computer's free memory all
+  show there.
+- If the log is missing or empty on Windows and the panel is v1.2.15,
+  update the panel: that version couldn't start a server from a folder
+  with a space or one of `&` `(` `)` `^` in its path, such as Steam's own
+  default folder.
+- Run the server's own start script by hand in a terminal, from the
+  install folder. If it fails there too, the problem is in the game
+  install: use **Diagnostics → Checks & Fixes**, or verify the game files.
 
 ---
 
@@ -541,9 +501,9 @@ file and the error. Almost always the panel's account
 can't write to that folder: see
 [Permission denied on mounted PZ folders](#permission-denied-on-mounted-pz-folders)
 (on Docker, check `PUID` and `PGID`). Also check that the install path in
-**My Servers** still points at a folder that exists. Then press Start again.
+the **Servers** page still points at a folder that exists. Then press Start again.
 
-**Debug › Diagnostics** checks for this before you press Start. Its "Start
+**Diagnostics → Checks & Fixes** checks for this before you press Start. Its "Start
 script" row names the server's own script, not the stock one. "Start script
 missing" (a failure) means the script isn't there and the panel can't write
 to the folder. "Start script not written yet" (a warning) means the next
@@ -589,7 +549,7 @@ libraries.
    verify the game files with SteamCMD first.
 3. Start the server again.
 
-**Debug › Diagnostics** shows "Old game libraries in natives/" while that
+**Diagnostics → Checks & Fixes** shows "Old game libraries in natives/" while that
 folder is there and its libraries differ from `linux64/`, or "Older game
 libraries load first" when `ProjectZomboid64.json` puts `natives/` first.
 The panel log warns `Leftover native libraries from an older game build`
@@ -634,7 +594,7 @@ folder permissions to) an account that can read the path.
 ### PanelBridge shows disconnected
 
 **What you see:** the PanelBridge status badge reads **"Bridge offline"**
-(hint: *"Go to Settings → Bridge to configure"*) or **"Bridge waiting"**
+(hint: *"Go to Settings → PanelBridge to configure"*) or **"Bridge waiting"**
 (hint: *"Watching for PZ mod — start/restart the server"*).
 
 **What it means:**
@@ -645,14 +605,20 @@ folder permissions to) an account that can read the path.
   PanelBridge isn't configured/installed at all.
 
 **What to do:**
-1. Check **Settings → PanelBridge → How PanelBridge is installed**:
+1. If the panel shows **This game version blocks the Local bridge**, or
+   PanelBridge stopped working after a game update, switch the server to
+   **Steam Workshop** under **Settings → PanelBridge** and restart it. The
+   [README](../../README.md#panelbridge-optional) says which method your
+   game version needs. Otherwise check **Settings → PanelBridge → How
+   PanelBridge is installed**:
    - **Installed by the panel**: `PanelBridge.lua` must be in the server's
      `Install/media/lua/server/` folder. The panel copies it there for you
      (the block says *"PanelBridge isn't installed in this game folder
      yet."* and offers **Install now** if it isn't), unless you're on a
-     remote server without shared filesystem access — see the Indifferent
-     Broccoli / remote-SFTP guide, [hosted.md](hosted.md), for that path
-     instead.
+     remote server without shared filesystem access: see
+     [hosted.md](hosted.md) for that. Project Zomboid 42.23 and later also need the panel's copy in
+     `Zomboid/mods/ZCPB/` (see
+     [PanelBridge can't use its files on 42.23 or later](#panelbridge-cant-use-its-files-on-4223-or-later)).
    - **Steam Workshop**: the block says whether the server loaded it.
      *"Takes effect at the next start."* means the server hasn't started
      since the switch. For anything else, see
@@ -711,11 +677,39 @@ back to panel-installed doesn't fix that.
   both entries from the `.ini`, sets `DoLuaChecksum=false`, and starts the
   server. Try the Workshop again later. On a hosted server, **Switch to
   panel-installed** lists the same changes for you to make: remove the two
-  entries, upload `PanelBridge.lua` to `media/lua/server/`, set
-  `DoLuaChecksum=false`, and restart from your provider's dashboard.
+  entries, upload PanelBridge (see [hosted.md](hosted.md#option-b--upload-panelbridgelua)),
+  set `DoLuaChecksum=false`, and restart from your provider's dashboard.
 - **Steam couldn't be reached:** check the network, firewall or proxy of
   the machine that runs the server, then click **Start server** once Steam
   can be reached.
+
+---
+
+### PanelBridge can't use its files on 42.23 or later
+
+**What you see:** the panel says *"Restart the server to bring PanelBridge
+back"*, *"PanelBridge needs an update for this game version"* or *"This game
+version blocks the Local bridge"*. The server's console has
+`[PanelBridge] ERROR: could not write …` next to `… is only for mods, which
+get their own storage`.
+
+**What it means:** since 42.23, Project Zomboid only lets mods read and
+write files. The panel therefore keeps a second copy of PanelBridge in the
+server's Zomboid data folder, as `mods/ZCPB/`, and the file in the game
+folder runs that copy. It isn't in `Mods=`, so the game doesn't tell joining
+players about it and they download nothing.
+
+**What to do:**
+- Click **Restart now** (or **Install now**, then restart). The console then
+  shows `[PanelBridge] Running the server-only mod copy: …`.
+- Don't add `ZCPB` to `Mods=` for this: players would be told to have the
+  mod and refused without it. That line belongs to Workshop delivery only.
+- If the panel still offers only the Workshop, it couldn't use the `mods`
+  folder: a `ZCPB` folder it didn't make is already there, or it has no
+  write access. Delete or rename that folder, or fix the access, and restart
+  the server from the panel. The panel log names the reason.
+- On a hosted server you upload that copy yourself: see
+  [hosted.md](hosted.md#option-b--upload-panelbridgelua).
 
 ---
 
@@ -789,7 +783,7 @@ usual causes, most likely first:
   `media/lua/client/PanelBridgeClient.lua` next to the Workshop copy still
   gets players refused. Settings → PanelBridge lists them (*"Old
   PanelBridge files are still in the game folder: …"*), and so does
-  **Debug & Logs → Checks & Fixes** (*"Old PanelBridge files in the game
+  **Diagnostics → Checks & Fixes** (*"Old PanelBridge files in the game
   folder"*).
 - **A Linux server with Windows or Mac players.** Earlier game builds
   (41.77, 42.13–42.14) refused Windows and Mac players on Linux servers
@@ -915,8 +909,8 @@ player who joins can pick one that writes a death line for anyone.
   later."*) — the CDN is reachable, but doesn't have tiles for exactly this
   area/zoom yet. Zooming out usually resolves this immediately.
 
-**What to do:** for the two tile-related messages, check **Debug & Logs →
-Diagnostics → World Map** for the same signal in more detail — a `B42 tile
+**What to do:** for the two tile-related messages, check **Diagnostics →
+World Map** for the same signal in more detail — a `B42 tile
 CDN unreachable` finding there confirms it's the panel host's outbound
 HTTPS access, not something wrong with your server. Also watch for a `B42
 build auto-detect failed` warning: the panel normally detects the current
@@ -932,6 +926,27 @@ Linux tarball install might not) — without it, the map still works, it just
 never tracks a new PZ map release, and Diagnostics will flag it.
 
 ---
+
+### World Map on a server with another map
+
+World Map and Map Cleanup show the game's own Kentucky map. If the server's
+`Map=` line has no `Muldraugh, KY`, the positions are still right but the
+picture underneath is not. An admin can choose another one with **Choose map**
+on the World Map page:
+
+- **pzmap2dzi map on a website or on the panel's computer**: a map made with
+  [pzmap2dzi](https://github.com/cff29546/pzmap2dzi). On the panel's computer
+  it goes into its own folder in `custom-maps` in the panel's data folder, for
+  example `custom-maps/my-map/base_top/`. The top-down render is much smaller
+  than the isometric one, and Map Cleanup needs it.
+- **Map tiles on a website**: `{z}/{x}/{y}` picture tiles seen from above, with
+  square 0,0 in the top left corner.
+- **Squares only**: no picture, only a grid with coordinates.
+
+A website must be public and use https. The panel only checks the address when
+you save it; the pictures go straight from that website to each viewer's
+browser, so the website sees their IP addresses. Only use maps whose makers
+allow it. If the website is down, the grid and all markers stay.
 
 ### Mod conflict scan stopped early / incomplete
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import Scheduler from '../Scheduler'
@@ -168,6 +168,8 @@ describe('Scheduler.tsx: fetchData() retries on mount, but not on manual trigger
     })
     failTasks = false
     const countAfterMountFailed = tasksCallCount
+    // Until something loaded, the page shows only the alert and its Retry.
+    fireEvent.click(await screen.findByRole('button', { name: /retry/i }))
     const refreshButton = await screen.findByRole('button', { name: /refresh/i })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(15000)

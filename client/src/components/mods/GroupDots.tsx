@@ -55,7 +55,7 @@ export const NoteIndicator = memo(function NoteIndicator({ note, onOpen }: { not
       }}
       title={preview}
       aria-label={label}
-      className="inline-flex shrink-0 rounded p-0.5 text-info transition-colors hover:bg-info/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      className="inline-flex shrink-0 items-center justify-center rounded p-0.5 text-info [@media(pointer:coarse)]:min-h-7 [@media(pointer:coarse)]:min-w-7 transition-colors hover:bg-info/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       {icon}
     </button>

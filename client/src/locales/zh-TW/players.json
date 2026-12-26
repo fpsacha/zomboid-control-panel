@@ -683,6 +683,7 @@
     "invalidJsonDesc": "角色資料不是有效的 JSON 格式",
     "characterImportedTitle": "角色已匯入",
     "characterImportedDesc": "已為 {{player}} 套用 {{perks}} 項技能與 {{items}} 件物品",
+    "characterImportedTruncated": "已達到物品數量上限，部分物品缺失。",
     "characterImportedTitleNoneApplied": "匯入未套用任何內容",
     "characterImportedDescNoneApplied": "提交的技能或物品均未套用到 {{player}}。資料可能與此伺服器的模組或物品定義不匹配。",
     "importFailedTitle": "匯入失敗",

@@ -9,6 +9,7 @@
   },
   "fetchError": {
     "title": "無法載入模組資料",
+    "description": "面板無法讀取模組清單。請確認面板仍在執行，然後重試。",
     "retry": "重試"
   },
   "pageHeader": {

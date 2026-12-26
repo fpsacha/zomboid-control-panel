@@ -60,7 +60,7 @@
     "retry": "重试",
     "notFoundTitle": "未找到服务器控制台日志",
     "unavailableTitle": "服务器控制台日志不可用",
-    "notFoundDesc": "确认服务器正在运行",
+    "notFoundDesc": "服务器启动后才会出现日志。如果服务器已在运行，请在“服务器列表”页面检查它的数据文件夹。",
     "streamLabel": "日志流",
     "paused": "已暂停",
     "live": "实时",

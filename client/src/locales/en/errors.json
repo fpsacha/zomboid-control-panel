@@ -464,6 +464,8 @@
   "SFTP_PATH_OCCUPIED": "{{detail}} Fix: Remove or rename the directory occupying that bridge file path, then run Verify and prepare SFTP again.",
   "SFTP_HOST_KEY_MISMATCH": "{{detail}} Fix: This server's SSH host key is not the one the panel saved the first time it connected. If you rebuilt or reinstalled the server, confirm the new key with your host, then use “Trust new host key” in Settings › PanelBridge › SFTP. If nothing changed on the server, do not trust it: someone may be intercepting the connection.",
   "SFTP_HOST_KEY_NOT_PRESENTED": "This server is no longer presenting that host key, so nothing was trusted. Connect to it again, then compare the key the panel shows before trusting it.",
+  "SFTP_SERVER_CHANGED": "The active server or its SFTP setup changed in the meantime, so nothing was saved. Check which server is active, reload the page and try again.",
+  "SFTP_CONNECTION_NOT_ASSIGNED": "Nothing was changed: this server already has its own SFTP connection, or the saved one is no longer there.",
   "SFTP_PASSWORD_REQUIRED": "Enter the SFTP password for this host. The saved password is only used with the saved host, port and username.",
   "SFTP_UNREACHABLE": "{{detail}} Fix: Check the SFTP host, port, firewall, and that the hosting provider allows SFTP from this panel computer.",
   "SFTP_UNKNOWN": "{{detail}} Fix: Run Verify and prepare SFTP again. If it still fails, download a support bundle and include sftp-diagnostics.json.",
@@ -552,7 +554,7 @@
   "SERVERS_ACTION_ACTIVE_SERVER": "{{name}} is the active server: use the Dashboard's own Start, Stop and Restart.",
   "SERVERS_ACTION_REMOTE_REFUSED": "{{name}} runs on another machine, so the panel doesn't start, stop or restart it from the list of servers. Show it on the Dashboard to stop it over RCON.",
   "SERVERS_ACTION_STATE_UNKNOWN": "The panel can't tell whether {{name}} is running, so it did nothing. Try again in a moment.",
-  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} has never started before and has no admin password set, so Project Zomboid would stop at a console prompt for one that the panel can't answer. Set an admin password for it in My Servers, then start it again.",
+  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} has never started before and has no admin password set, so Project Zomboid would stop at a console prompt for one that the panel can't answer. Set an admin password for it in Servers, then start it again.",
   "SERVERS_STOP_RCON_UNAVAILABLE": "RCON on {{name}} doesn't answer, so the panel can't save its world and stop it. If it is stuck, show it on the Dashboard and use Force stop there.",
   "SERVERS_STOP_SAVE_FAILED": "{{name}}'s world could not be saved ({{reason}}), so it was left running. If it is stuck, show it on the Dashboard and use Force stop there.",
   "CONFIG_CORS_DIAGNOSTICS_UNAVAILABLE": "CORS diagnostics are not available",
@@ -694,5 +696,14 @@
   "FOLDER_NETWORK_SHARE_REFUSED": "This folder is on a network share or is a Windows device path. Choose a folder on this computer, or map the share to a drive letter first.",
   "PANEL_DATA_FOLDER_REFUSED": "The panel's data folder can't be its program folder, a folder inside it (other than its own data folder), a folder that holds it, or a folder the panel serves to web browsers. Choose another folder.",
   "PANEL_PATHS_FIXED_IN_CONTAINER": "In Docker, the volumes of the panel's container decide where its data and logs are kept. A folder set here would be lost when the container is recreated, which every panel update does. Map another host folder to /app/data or /app/logs instead.",
-  "PANEL_RESTART_NOT_SUPERVISED": "The panel runs from source, so nothing would start it again after it stops. It is still running. To restart it, stop it and start it again where you started it."
+  "PANEL_RESTART_NOT_SUPERVISED": "The panel runs from source, so nothing would start it again after it stops. It is still running. To restart it, stop it and start it again where you started it.",
+  "MAP_SOURCE_INVALID_URL": "Enter a full address that starts with https://. A tile address also needs {z}, {x} and {y} after the website's name.",
+  "MAP_SOURCE_PRIVATE_ADDRESS": "This address belongs to a private or local network. Use a public address, or put the map in the panel's custom-maps folder.",
+  "MAP_SOURCE_UNREACHABLE": "The panel couldn't reach that address. Check it and try again.",
+  "MAP_SOURCE_REDIRECTS": "That address forwards to another one. Enter the final address.",
+  "MAP_SOURCE_NOT_A_MAP": "The panel found no map it can read there. Check the address and the kind of map you chose.",
+  "MAP_SOURCE_INVALID_NUMBERS": "These numbers don't fit together. Check the zoom levels, the tile size and the size of the world.",
+  "MAP_SOURCE_FOLDER_NOT_FOUND": "There is no map made with pzmap2dzi in that folder. Choose another folder.",
+  "MAP_SOURCE_CREDIT_REQUIRED": "Enter who made this map. The panel shows it on the map.",
+  "MAP_SOURCE_SERVER_CHANGED": "The active server changed. Check the map settings and save again."
 }

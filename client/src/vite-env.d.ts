@@ -13,3 +13,9 @@ declare module '*.svg' {
   const content: string;
   export default content;
 }
+
+// client/vite/localeBundles.ts: language code -> address of each part.
+declare module 'virtual:locale-files' {
+  const urls: Record<string, Record<'boot' | 'app', string>>
+  export default urls
+}

@@ -60,6 +60,7 @@ const GAME_DATA_FOLDERS = new Set([
   "Lua",
   "db",
   "mods",
+  "mod_storage",
   "Workshop",
   "Sandbox Presets",
   "backups",

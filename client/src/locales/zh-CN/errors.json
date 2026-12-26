@@ -464,6 +464,8 @@
   "SFTP_PATH_OCCUPIED": "{{detail}} 修复方法：请删除或重命名占用该桥接文件路径的目录，然后重新运行“校验并准备 SFTP”。",
   "SFTP_HOST_KEY_MISMATCH": "{{detail}} 解决方法：此服务器的 SSH 主机密钥与面板首次连接时保存的不一致。如果你重建或重装了服务器，请先向服务商确认新密钥，然后在 设置 › PanelBridge › SFTP 中使用“信任新的主机密钥”。如果服务器没有任何变化，请不要信任它：可能有人正在拦截连接。",
   "SFTP_HOST_KEY_NOT_PRESENTED": "该服务器已不再提供这个主机密钥，因此未信任任何密钥。请重新连接，然后在信任之前核对面板显示的密钥。",
+  "SFTP_SERVER_CHANGED": "活动服务器或其 SFTP 设置在此期间已更改，因此未保存任何内容。请确认哪个服务器处于活动状态，重新加载页面后再试。",
+  "SFTP_CONNECTION_NOT_ASSIGNED": "未做任何更改：此服务器已有自己的 SFTP 连接，或已保存的连接不再存在。",
   "SFTP_PASSWORD_REQUIRED": "请输入此主机的 SFTP 密码。已保存的密码只会与已保存的主机、端口和用户名一起使用。",
   "SFTP_UNREACHABLE": "{{detail}} 修复方法：请检查 SFTP 主机、端口、防火墙设置，并确认托管服务商允许从此面板所在计算机访问 SFTP。",
   "SFTP_UNKNOWN": "{{detail}} 修复方法：请重新运行“校验并准备 SFTP”。如果仍然失败，请下载支持包并附上 sftp-diagnostics.json。",
@@ -552,7 +554,7 @@
   "SERVERS_ACTION_ACTIVE_SERVER": "{{name}} 是当前活动服务器：请使用仪表盘自身的启动、停止和重启。",
   "SERVERS_ACTION_REMOTE_REFUSED": "{{name}} 运行在另一台机器上，因此面板不会从服务器列表启动、停止或重启它。在仪表盘中显示它即可通过 RCON 停止。",
   "SERVERS_ACTION_STATE_UNKNOWN": "面板无法判断 {{name}} 是否在运行，因此未执行任何操作。请稍后再试。",
-  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} 从未启动过，且未设置管理员密码，Project Zomboid 会停在控制台提示输入密码处，而面板无法输入。请在“我的服务器”中为它设置管理员密码，然后重新启动。",
+  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} 从未启动过，且未设置管理员密码，Project Zomboid 会停在控制台提示输入密码处，而面板无法输入。请在“服务器列表”中为它设置管理员密码，然后重新启动。",
   "SERVERS_STOP_RCON_UNAVAILABLE": "{{name}} 的 RCON 没有响应，面板无法保存其世界并停止它。如果它已卡死，请在仪表盘中显示它，并在那里使用“强制停止”。",
   "SERVERS_STOP_SAVE_FAILED": "{{name}} 的世界无法保存（{{reason}}），因此它仍在运行。如果它已卡死，请在仪表盘中显示它，并在那里使用“强制停止”。",
   "CONFIG_CORS_DIAGNOSTICS_UNAVAILABLE": "CORS 诊断不可用",
@@ -694,5 +696,14 @@
   "FOLDER_NETWORK_SHARE_REFUSED": "此文件夹位于网络共享上，或是 Windows 设备路径。请选择这台电脑上的文件夹，或先将该共享映射为驱动器号。",
   "PANEL_DATA_FOLDER_REFUSED": "面板的数据文件夹不能是其程序文件夹、程序文件夹内的文件夹（其自身的数据文件夹除外）、包含程序文件夹的文件夹，也不能是面板向网页浏览器提供的文件夹。请选择其他文件夹。",
   "PANEL_PATHS_FIXED_IN_CONTAINER": "在 Docker 中，面板的数据和日志位置由其容器的卷决定。在此设置的文件夹会在重新创建容器时丢失，而每次面板更新都会重新创建容器。请改为将主机上的其他文件夹映射到 /app/data 或 /app/logs。",
-  "PANEL_RESTART_NOT_SUPERVISED": "面板是从源代码运行的，停止后不会自动重新启动。面板仍在运行。要重启面板，请在启动它的地方将其停止，然后重新启动。"
+  "PANEL_RESTART_NOT_SUPERVISED": "面板是从源代码运行的，停止后不会自动重新启动。面板仍在运行。要重启面板，请在启动它的地方将其停止，然后重新启动。",
+  "MAP_SOURCE_INVALID_URL": "请输入以 https:// 开头的完整网址。图块网址在网站名称之后还需要包含 {z}、{x} 和 {y}。",
+  "MAP_SOURCE_PRIVATE_ADDRESS": "此网址属于私有或本地网络。请使用公开网址，或将地图放入面板的 custom-maps 文件夹。",
+  "MAP_SOURCE_UNREACHABLE": "面板无法访问该网址。请检查后重试。",
+  "MAP_SOURCE_REDIRECTS": "该网址会跳转到另一个网址。请输入最终网址。",
+  "MAP_SOURCE_NOT_A_MAP": "面板在那里没有找到可读取的地图。请检查网址和所选的地图类型。",
+  "MAP_SOURCE_INVALID_NUMBERS": "这些数字互相不匹配。请检查缩放级别、图块大小和世界大小。",
+  "MAP_SOURCE_FOLDER_NOT_FOUND": "该文件夹中没有用 pzmap2dzi 制作的地图。请选择其他文件夹。",
+  "MAP_SOURCE_CREDIT_REQUIRED": "请填写此地图的作者。面板会将其显示在地图上。",
+  "MAP_SOURCE_SERVER_CHANGED": "活动服务器已更改。请检查地图设置并重新保存。"
 }

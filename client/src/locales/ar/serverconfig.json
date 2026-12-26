@@ -70,8 +70,8 @@
     "title_many": "عدد الإعدادات التي تظهر أكثر من مرة في ملف التهيئة هذا: {{count}} — {{keys}}"
   },
   "serverChangedBanner": {
-    "title": "Active server changed",
-    "desc": "The active server changed while this page was open. The settings below are still from the previous server -- reload before saving, or the save would overwrite the new active server's config."
+    "title": "تغيّر الخادم النشط",
+    "desc": "تغيّر الخادم النشط أثناء فتح هذه الصفحة. ما زالت الإعدادات أدناه تخص الخادم السابق. أعد التحميل قبل الحفظ، وإلا فستُستبدل تهيئة الخادم النشط الجديد."
   },
   "pageHeader": {
     "title": "تهيئة الخادم",
@@ -224,10 +224,10 @@
   "sandboxTab": {
     "sectionLabel": "Sandbox",
     "build42Body": "قيم Sandbox وصياغة الخيارات في هذا المحرر مطابقة للقيم الافتراضية في Project Zomboid Build 42.",
-    "liveRangesUnavailableTitle": "Showing built-in ranges",
-    "liveRangesUnavailableBody": "Couldn't reach a running server to confirm the real minimum/maximum for these settings, so the ranges shown are this panel's own built-in table and may be out of date. Start the server and retry for the exact bounds.",
-    "outOfRangeAllowedTitle": "Values outside the known range will still be saved",
-    "outOfRangeAllowedBody": "{{settings}} are outside the range this panel knows, but the range override in Settings is on, so Save will not block them."
+    "liveRangesUnavailableTitle": "تُعرض النطاقات المدمجة",
+    "liveRangesUnavailableBody": "تعذّر الوصول إلى خادم قيد التشغيل لتأكيد الحد الأدنى/الأقصى الفعلي لهذه الإعدادات، لذا فالنطاقات المعروضة مأخوذة من الجدول المدمج في هذه اللوحة وقد تكون قديمة. شغّل الخادم وأعد المحاولة لمعرفة الحدود الدقيقة.",
+    "outOfRangeAllowedTitle": "ستُحفظ القيم الواقعة خارج النطاق المعروف رغم ذلك",
+    "outOfRangeAllowedBody": "{{settings}}: خارج النطاق الذي تعرفه هذه اللوحة، لكن السماح بالقيم خارج النطاق مُفعَّل في «الإعدادات»، لذا لن يمنع «حفظ» ذلك."
   },
   "spawnPointsTab": {
     "sectionLabel": "نقاط الظهور",
@@ -435,6 +435,7 @@
     "legacyBadge": "Build 41 فقط",
     "on": "مُفعَّل",
     "off": "مُعطَّل",
+    "defaultEmpty": "الافتراضي: فارغ",
     "defaultValue": "الافتراضي: {{value}}",
     "rangeMinMax": "{{min}} – {{max}}",
     "rangeMin": "الحد الأدنى: {{min}}",
@@ -4146,7 +4147,7 @@
       "label": "متقدّم"
     }
   },
-  "unrecognizedSandboxOptionWarning": "This server is currently set to {{value}}, which this panel does not recognize. The value is preserved and will not be changed unless you pick a different option here.",
+  "unrecognizedSandboxOptionWarning": "هذا الخادم مضبوط حاليًا على {{value}}، وهي قيمة لا تتعرف عليها هذه اللوحة. تبقى القيمة محفوظة ولن تتغير ما لم تختر خيارًا آخر هنا.",
   "unrecognizedIniBooleanWarning": {
     "defaultOff": "هذا الخادم مضبوط حاليًا على {{value}}، وهي قيمة لا تقبلها اللعبة، لذا يستخدم «مُعطَّل» (القيمة الافتراضية) إلى أن تغيّر هذا الخيار.",
     "defaultOn": "هذا الخادم مضبوط حاليًا على {{value}}، وهي قيمة لا تقبلها اللعبة، لذا يستخدم «مُفعَّل» (القيمة الافتراضية) إلى أن تغيّر هذا الخيار."

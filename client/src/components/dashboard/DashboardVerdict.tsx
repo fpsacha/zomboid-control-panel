@@ -235,7 +235,7 @@ export interface WorkItem {
 
 const WORK_STATE_TONE: Record<'default' | 'good' | 'warning' | 'bad', string> = {
   default: 'text-muted-foreground',
-  good: 'text-success/80',
+  good: 'text-success',
   warning: 'text-warning',
   bad: 'text-destructive',
 }
@@ -269,7 +269,7 @@ export function WorkList({ items }: { items: WorkItem[] }) {
           )}
           <ChevronRight
             className={cn(
-              'h-3.5 w-3.5 shrink-0 text-muted-foreground/60 transition-colors group-hover:text-foreground rtl:-scale-x-100',
+              'h-3.5 w-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground rtl:-scale-x-100',
               !state && 'ms-auto',
             )}
             aria-hidden="true"

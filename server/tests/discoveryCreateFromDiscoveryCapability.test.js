@@ -77,7 +77,7 @@ describe("POST /api/servers/create-from-discovery: checks servers.manage, not se
       { name: "manager-only", capabilities: ["servers.manage"], isSeeded: false },
     ];
     discoverMounts.mockReturnValue([
-      { installPath: "/pz-server", dataPath: "/zomboid", serverNames: ["servertest"] },
+      { installPath: "/pz-server", dataPath: "/zcp-test-no-such-folder/zomboid", serverNames: ["servertest"] },
     ]);
     probeInstallPath.mockReturnValue({ valid: true, serverNames: [] });
     probeDataPath.mockReturnValue({ valid: true, serverNames: ["servertest"] });
@@ -92,7 +92,7 @@ describe("POST /api/servers/create-from-discovery: checks servers.manage, not se
 
   it("refuses a role holding ONLY servers.discover -- the bug: this used to be admitted", async () => {
     const response = await runCreate(
-      { installPath: "/pz-server", dataPath: "/zomboid", serverName: "servertest" },
+      { installPath: "/pz-server", dataPath: "/zcp-test-no-such-folder/zomboid", serverName: "servertest" },
       { role: "scanner-only" },
     );
 
@@ -102,7 +102,7 @@ describe("POST /api/servers/create-from-discovery: checks servers.manage, not se
 
   it("admits a role holding servers.manage even without servers.discover", async () => {
     const response = await runCreate(
-      { installPath: "/pz-server", dataPath: "/zomboid", serverName: "servertest" },
+      { installPath: "/pz-server", dataPath: "/zcp-test-no-such-folder/zomboid", serverName: "servertest" },
       { role: "manager-only" },
     );
 

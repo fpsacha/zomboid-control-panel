@@ -144,7 +144,7 @@ describe("getDb() recovery: a missing db.json beside an intact ring, and a corru
 
     // Existing, acceptable behaviour: no ring to recover from means a
     // fresh database -- this test is not challenging that half.
-    expect(restarted.data.settings).toEqual({});
+    expect(restarted.data.settings).toEqual({ sftpConnections: { byServer: {}, unassigned: null } });
     expect(restarted.data.servers).toEqual([]);
 
     // The actual fix under test: the original corrupt bytes must now be

@@ -76,7 +76,7 @@ function RowBadges({
 function FullType({ value }: { value?: string }) {
   if (!value) return null
   return (
-    <bdi dir="ltr" className="truncate font-mono text-[11px] text-muted-foreground/80">
+    <bdi dir="ltr" className="truncate font-mono text-[11px] text-muted-foreground">
       {value}
     </bdi>
   )
@@ -122,7 +122,7 @@ function TreeRows({
                 >
                   {open ? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />}
                 </Button>
-                <Backpack className="h-3.5 w-3.5 shrink-0 text-primary/70" aria-hidden="true" />
+                <Backpack className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
                 <span className="text-sm">{name}</span>
                 <FullType value={row.fullType} />
                 {typeof row.contentsWeight === 'number' && typeof row.capacity === 'number' && (
@@ -171,7 +171,7 @@ function TypeRows({ items, annotations }: { items: InventoryTypeAggregate[]; ann
     <ul className="divide-y divide-border/40">
       {items.map((item) => (
         <li key={item.key} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5">
-          <Package className="h-3.5 w-3.5 shrink-0 text-primary/70" aria-hidden="true" />
+          <Package className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
           <span className="text-sm">{item.name ?? item.fullType}</span>
           <FullType value={item.fullType} />
           <span className="font-mono text-xs tabular-nums text-foreground/85">{t('character.inventory.qty', { qty: formatNumber(item.qty, language) })}</span>

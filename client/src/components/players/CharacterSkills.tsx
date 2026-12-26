@@ -69,7 +69,7 @@ function SkillRow({ perk, gain }: { perk: CharacterPerk; gain?: { levels: number
           <Progress value={progress} aria-label={t('character.skills.xpAria')} className="h-1 w-32 bg-muted/60" />
         )}
         {typeof perk.xp === 'number' && (
-          <span className="font-mono text-[11px] tabular-nums text-muted-foreground/85">
+          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
             {level < MAX_LEVEL && typeof perk.nextLevelXp === 'number'
               ? t('character.skills.xpProgress', {
                   xp: formatNumber(perk.xp, language),

@@ -6,6 +6,17 @@
     This mod enables external control panel communication with the PZ server.
     Communication happens via JSON files in the server save folder.
 
+                v1.7.82 Changes:
+                - Fix: the panel-installed bridge works again on Project
+                    Zomboid 42.23, which gives file access only to mods
+                    (GitHub #350). The file in media/lua/server now runs the
+                    copy the panel keeps in the server's mods folder, which
+                    has the mod's own storage folder. The copy isn't in
+                    Mods=, so players aren't told about it and download
+                    nothing. status.json reports it as
+                    delivery.method "loose" with handOff = true. Older
+                    builds and the Workshop copy are unchanged.
+
                 v1.7.79 Changes:
                 - Fix: reading a large command no longer stalls the game
                     thread. Trimming a file took time growing with the
@@ -782,6 +793,41 @@
 -- may register an event or touch a file before it.
 if not (isServer and isServer()) then return end
 
+-- Build 42.23 gives file access only to mods: each mod gets its own storage folder, and a file
+-- that belongs to no mod (this one, when the panel copied it into the game's media/lua/server)
+-- gets an error from every getFileReader/getFileWriter. So the panel also puts the same bridge
+-- into the server's own mods folder as ZCPB, without listing it in Mods=: the game sends joining
+-- players the Mods= list and nothing else, so they are neither told about it nor asked for it.
+-- The loose file finds that copy with the game's getModInfoByID and runs it with reloadLuaFile
+-- (which the game's own metazoneHandler.lua uses for map files), then stops here. The copy runs
+-- as the mod it is, and can read and write in its own storage folder only.
+--
+-- ZCPB_HandOff is "loading" while the copy loads and "done" once it runs, so a reloadlua from
+-- the admin console can't start a second bridge. None of this applies on older builds (no
+-- getModStorage) or to a copy the game loaded through Mods= (it is the file it would find).
+if ZCPB_HandOff == "done" then return end
+if getModStorage and getModInfoByID and not ZCPB_HandOff then
+    local function here() end
+    local function clean(path) return (string.gsub(tostring(path), "\\", "/")) end
+    local info = getModInfoByID("ZCPB")
+    local dir = info and clean(info:getCommonDir())
+    local file = dir and (dir .. "/media/lua/server/PanelBridge.lua")
+    if file and string.lower(file) ~= string.lower(clean(getFilenameOfClosure(here))) and fileExists(file) then
+        ZCPB_HandOff = "loading"
+        -- A Lua error in the copy is logged by the game and comes back as nil.
+        local bridge = reloadLuaFile(file)
+        if type(bridge) == "table" and type(bridge.registerEvents) == "function" then
+            ZCPB_HandOff = "done"
+            -- Here and not in the copy: Events.*.Add does nothing while reloadLuaFile runs.
+            bridge.registerEvents()
+            print("[PanelBridge] Running the server-only mod copy: " .. file)
+            return bridge
+        end
+        ZCPB_HandOff = nil
+        print("[PanelBridge] ERROR: could not run the server-only mod copy: " .. file)
+    end
+end
+
 -- Forward declaration (referenced in log() before definition below)
 local json
 
@@ -1425,6 +1471,10 @@ local function kind_of(obj)
 end
 
 local function escape_str(s)
+    -- Nearly every name and key has nothing to escape. The eight passes below
+    -- for each of them made the text of a 2000-player leaderboard take close
+    -- to a second of the server's main thread.
+    if not s:find('[%z\1-\31"\\]') then return s end
     local in_char = {'\\', '"', '\b', '\f', '\n', '\r', '\t'}
     local out_char = {'\\', '"', 'b', 'f', 'n', 'r', 't'}
     for i, c in ipairs(in_char) do
@@ -2481,6 +2531,9 @@ function PanelBridge.ensureDirectory()
     end
 
     print("[PanelBridge] ERROR: could not write " .. initPath .. " in the Lua folder")
+    if getModStorage then
+        print("[PanelBridge] This version of the game gives file access only to mods. The panel puts a server-only copy in the mods folder of the server's data folder (mods/ZCPB): check Settings > PanelBridge in the panel, then restart the server.")
+    end
     -- The marker is only a convenience; keep running as long as writes work
     -- in general. Probe a dedicated throwaway name — NOT a real bridge file
     -- like status.json — since canWritePath actually writes its probe text,
@@ -10021,6 +10074,10 @@ handlers.getVehiclesDetailed = function(args)
             local sirenLevel = vehicleSirenMode(v) or 0
             return {
                 id = get("getId"),
+                -- The car's row id in the save's vehicles.db (-1 until it is
+                -- first written): the panel matches it to the parked cars it
+                -- reads from there, so a car isn't shown twice.
+                sqlId = get("getSqlId"),
                 x = get("getX"),
                 y = get("getY"),
                 z = get("getZ"),
@@ -11390,6 +11447,10 @@ function PanelBridge.detectDelivery()
         if wsid then
             d.method = "workshop"
             d.workshopId = wsid
+        elseif ZCPB_HandOff == "done" then
+            -- The panel-installed file ran this server-only copy (see the top of the file).
+            d.method = "loose"
+            d.handOff = true
         elseif string.find(src, "/mods/" .. string.lower(PanelBridge.MOD_ID) .. "/", 1, true) then
             d.method = "mod"
         else
@@ -11538,17 +11599,21 @@ function PanelBridge.onServerStarted()
 end
 
 -- Register events
-Events.OnServerStarted.Add(PanelBridge.onServerStarted)
--- Use OnTickEvenPaused so the bridge works even when no players are connected
-Events.OnTickEvenPaused.Add(PanelBridge.onTick)
--- OnCharacterDeath also counts the leaderboard's deaths (OnPlayerDeath only
--- fires for a local player, which a server never has).
-if Events.OnCharacterDeath and Events.OnCharacterDeath.Add then
-    Events.OnCharacterDeath.Add(PanelBridge.onCharacterDeath)
+function PanelBridge.registerEvents()
+    Events.OnServerStarted.Add(PanelBridge.onServerStarted)
+    -- Use OnTickEvenPaused so the bridge works even when no players are connected
+    Events.OnTickEvenPaused.Add(PanelBridge.onTick)
+    -- OnCharacterDeath also counts the leaderboard's deaths (OnPlayerDeath only
+    -- fires for a local player, which a server never has).
+    if Events.OnCharacterDeath and Events.OnCharacterDeath.Add then
+        Events.OnCharacterDeath.Add(PanelBridge.onCharacterDeath)
+    end
+    if Events.OnZombieDead and Events.OnZombieDead.Add then
+        Events.OnZombieDead.Add(onLeaderboardZombieDead)
+    end
 end
-if Events.OnZombieDead and Events.OnZombieDead.Add then
-    Events.OnZombieDead.Add(onLeaderboardZombieDead)
-end
+-- The loose file does it once this copy has loaded (see the hand-off at the top).
+if ZCPB_HandOff ~= "loading" then PanelBridge.registerEvents() end
 
 -- Exposes the handler table for the JS test harness (fengari) to call
 -- directly. Additive only: nothing in this file or on the panel side does

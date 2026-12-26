@@ -464,6 +464,8 @@
   "SFTP_PATH_OCCUPIED": "{{detail}} Ranje: Retire oswa chanje non dosye k ap okipe chemen fichye pon sa a, epi kouri “Verifye epi prepare SFTP” ankò.",
   "SFTP_HOST_KEY_MISMATCH": "{{detail}} Solisyon: Kle lame SSH sèvè sa a pa menm ak sa panèl la te sove premye fwa li te konekte. Si ou te rebati oswa reenstale sèvè a, konfime nouvo kle a ak ebèjè ou, epi itilize « Fè nouvo kle lame a konfyans » nan Paramèt › PanelBridge › SFTP. Si anyen pa t chanje sou sèvè a, pa fè l konfyans: yon moun ka ap entèsepte koneksyon an.",
   "SFTP_HOST_KEY_NOT_PRESENTED": "Sèvè sa a pa bay kle lame sa a ankò, kidonk okenn kle pa t resevwa konfyans. Konekte ankò, epi konpare kle panèl la montre a anvan ou fè l konfyans.",
+  "SFTP_SERVER_CHANGED": "Sèvè aktif la oswa konfigirasyon SFTP li te chanje pandan tan sa a, kidonk anyen pa anrejistre. Verifye ki sèvè ki aktif, rechaje paj la epi eseye ankò.",
+  "SFTP_CONNECTION_NOT_ASSIGNED": "Anyen pa chanje: sèvè sa a deja gen pwòp koneksyon SFTP li, oswa sa ki te anrejistre a pa la ankò.",
   "SFTP_PASSWORD_REQUIRED": "Antre modpas SFTP pou lame sa a. Modpas ki anrejistre a sèvi sèlman ak lame, pò ak non itilizatè ki anrejistre yo.",
   "SFTP_UNREACHABLE": "{{detail}} Ranje: Tcheke lame SFTP la, pò a, firewall la, epi konfime founisè èbèjman an pèmèt SFTP soti nan òdinatè panèl sa a.",
   "SFTP_UNKNOWN": "{{detail}} Ranje: Kouri “Verifye epi prepare SFTP” ankò. Si li kontinye echwe, telechaje yon pakè sipò epi enkli sftp-diagnostics.json.",
@@ -552,7 +554,7 @@
   "SERVERS_ACTION_ACTIVE_SERVER": "{{name}} se sèvè aktif la: itilize Demare, Sispann ak Redemare ki sou Tablo a menm.",
   "SERVERS_ACTION_REMOTE_REFUSED": "{{name}} ap mache sou yon lòt machin, kidonk panèl la pa demare l, pa sispann li, ni pa redemare l nan lis sèvè yo. Montre l sou Tablo a pou sispann li atravè RCON.",
   "SERVERS_ACTION_STATE_UNKNOWN": "Panèl la pa ka konnen si {{name}} ap mache, kidonk li pa fè anyen. Eseye ankò nan yon ti moman.",
-  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} pa janm demare epi li pa gen modpas admin, kidonk Project Zomboid ta rete bloke sou yon kesyon nan konsòl la ke panèl la pa ka reponn. Mete yon modpas admin pou li nan Sèvè m yo, epi demare l ankò.",
+  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} pa janm demare epi li pa gen modpas admin, kidonk Project Zomboid ta rete bloke sou yon kesyon nan konsòl la ke panèl la pa ka reponn. Mete yon modpas admin pou li nan Sèvè yo, epi demare l ankò.",
   "SERVERS_STOP_RCON_UNAVAILABLE": "RCON {{name}} pa reponn, kidonk panèl la pa ka sove mond li epi sispann li. Si li bloke, montre l sou Tablo a epi itilize “Fòse sispann” la.",
   "SERVERS_STOP_SAVE_FAILED": "Panèl la pa t kapab sove mond {{name}} ({{reason}}), kidonk li kontinye ap mache. Si li bloke, montre l sou Tablo a epi itilize “Fòse sispann” la.",
   "CONFIG_CORS_DIAGNOSTICS_UNAVAILABLE": "Dyagnostik CORS pa disponib",
@@ -694,5 +696,14 @@
   "FOLDER_NETWORK_SHARE_REFUSED": "Dosye sa a sou yon pataj rezo oswa se yon chemen aparèy Windows. Chwazi yon dosye sou òdinatè sa a, oswa konekte pataj la ak yon lèt disk anvan.",
   "PANEL_DATA_FOLDER_REFUSED": "Dosye done panèl la pa ka dosye pwogram li, yon dosye anndan li (eksepte pwòp dosye done li), yon dosye ki genyen li, oswa yon dosye panèl la bay navigatè entènèt yo. Chwazi yon lòt dosye.",
   "PANEL_PATHS_FIXED_IN_CONTAINER": "Nan Docker, se volim kontenè panèl la ki deside kote done ak jounal li yo ye. Yon dosye ou mete isit la ta pèdi lè kontenè a refèt, sa chak mizajou panèl la fè. Pito konekte yon lòt dosye sou òdinatè a ak /app/data oswa /app/logs.",
-  "PANEL_RESTART_NOT_SUPERVISED": "Panèl la ap mache apati kòd sous la, kidonk anyen pa t ap relanse l apre li kanpe. Li toujou ap mache. Pou redemare l, kanpe l epi relanse l kote ou te lanse l la."
+  "PANEL_RESTART_NOT_SUPERVISED": "Panèl la ap mache apati kòd sous la, kidonk anyen pa t ap relanse l apre li kanpe. Li toujou ap mache. Pou redemare l, kanpe l epi relanse l kote ou te lanse l la.",
+  "MAP_SOURCE_INVALID_URL": "Antre yon adrès konplè ki kòmanse ak https://. Yon adrès kawo bezwen {z}, {x} ak {y} tou apre non sit la.",
+  "MAP_SOURCE_PRIVATE_ADDRESS": "Adrès sa a se pou yon rezo prive oswa lokal. Sèvi ak yon adrès piblik, oswa mete kat la nan dosye custom-maps panèl la.",
+  "MAP_SOURCE_UNREACHABLE": "Panèl la pa t' kapab jwenn adrès sa a. Tcheke l epi eseye ankò.",
+  "MAP_SOURCE_REDIRECTS": "Adrès sa a voye sou yon lòt. Antre adrès final la.",
+  "MAP_SOURCE_NOT_A_MAP": "Panèl la pa jwenn okenn kat li ka li la. Tcheke adrès la ak kalite kat ou chwazi a.",
+  "MAP_SOURCE_INVALID_NUMBERS": "Nimewo sa yo pa mache ansanm. Tcheke nivo zoum yo, gwosè kawo a ak gwosè mond lan.",
+  "MAP_SOURCE_FOLDER_NOT_FOUND": "Pa gen kat ki fèt ak pzmap2dzi nan dosye sa a. Chwazi yon lòt dosye.",
+  "MAP_SOURCE_CREDIT_REQUIRED": "Antre moun ki fè kat sa a. Panèl la montre sa sou kat la.",
+  "MAP_SOURCE_SERVER_CHANGED": "Sèvè aktif la chanje. Tcheke paramèt kat la epi sove ankò."
 }

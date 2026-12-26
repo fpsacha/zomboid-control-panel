@@ -161,7 +161,7 @@ Visual map selector for reclaiming disk space from an aging save. Delete individ
 - **Console** — Live log viewer and RCON terminal with command history.
 - **Scheduling** — Recurring restarts, saves, broadcasts with countdown warnings.
 - **Backups** — Manual or scheduled world backups with configurable retention, snapshot preview, and download/upload of the raw archive. Restore takes an automatic safety backup first and warns it can't be undone.
-- **Roles & permissions** — Capability-based access control: three built-in roles (admin, technician, moderator) plus fully custom ones, each granting an explicit subset of the panel's 31 individual capabilities across 12 areas (server lifecycle, RCON, backups, mods, and more).
+- **Roles & permissions** — Capability-based access control: three built-in roles (admin, technician, moderator) plus fully custom ones, each granting an explicit subset of the panel's 30 individual capabilities across 12 areas (server lifecycle, RCON, backups, mods, and more).
 - **Account recovery** — Single-use recovery codes, generated in advance from an authenticated admin session, let the admin reset their own password later if they get locked out. Two more paths cover losing access to the panel entirely: a local-only token file, or the `--reset-password` CLI flag run directly on the server.
 
 ### Observe
@@ -192,7 +192,7 @@ Visual map selector for reclaiming disk space from an aging save. Delete individ
   DoLuaChecksum=false
   ```
   Use the actual RCON port and password configured for your server. `DoLuaChecksum=false` is needed only for the panel-installed PanelBridge (the default). With Steam Workshop delivery it can stay on; see [PanelBridge](#panelbridge-optional).
-- **`curl`** for World Map build detection (Docker, Windows, and macOS already have it; a bare-metal Linux tarball install might not). Without it, the map still works — it just falls back to a fixed build and stops tracking new Project Zomboid map releases, which Debug > World Map will flag.
+- **`curl`** for World Map build detection (Docker, Windows, and macOS already have it; a bare-metal Linux tarball install might not). Without it, the map still works — it just falls back to a fixed build and stops tracking new Project Zomboid map releases, which **Diagnostics → World Map** will flag.
 
 The packaged binary includes its own runtime — no Node.js, Python, or Java install needed on the panel host.
 
@@ -281,15 +281,17 @@ If you installed a brand-new server with the Setup Wizard, steps 2 and 3 are alr
 
 PanelBridge is a server-side Lua mod that enables features RCON can't reach — teleport, heal, weather control, character export/import, inventory editing, sound triggers.
 
-It can reach your server in two ways. Choose one per server under **Settings → PanelBridge → How PanelBridge is installed**. The choice covers every server profile that uses the same game folder.
+**Which method your game version needs:** both ways below work on every Build 42 version. Project Zomboid 42.23 and later only let mods use files, so there the panel-installed one also keeps a server-only mod copy in the server's data folder. Players aren't asked for it.
+
+It can reach your server in two ways. Choose one per server under **Settings → PanelBridge → How PanelBridge is installed**. New servers start with the panel-installed one. If the game still blocks it, the panel says what to do. The choice covers every server profile that uses the same game folder.
 
 | | **Installed by the panel** (default) | **Steam Workshop** (Preview) |
 | --- | --- | --- |
-| How it gets there | The panel copies `PanelBridge.lua` into the game folder before every start | The server downloads it from the Workshop when it starts |
+| How it gets there | The panel copies PanelBridge into the game folder and, for 42.23 and later, into the data folder's `mods` folder before every start | The server downloads it from the Workshop when it starts |
 | `DoLuaChecksum` | Must stay `false` | Can be turned back on |
 | Players | Download nothing | Get a one-click install prompt when they join |
 | Servers without Steam (`-nosteam`) | Work | Not supported |
-| Hosted / SFTP servers | Re-upload `PanelBridge.lua` after each panel update | Two INI entries, nothing to upload |
+| Hosted / SFTP servers | Re-upload the files after each panel update | Two INI entries, nothing to upload |
 | After a PanelBridge update | Nothing to do | New players can't join until the server restarts |
 
 #### PanelBridge on the Steam Workshop
@@ -329,13 +331,15 @@ server you can only reach through a file manager.
 
 If you're running the panel on the same machine as your browser, skip this section.
 
-To access the panel from another machine, allow the origin before first launch:
+From another device on the same network, open `http://<panel computer's IP>:3001`: private addresses are allowed without any setting. If it doesn't load, the panel computer's firewall is blocking port 3001 ([Windows](docs/install/windows.md#phase-7-open-windows-firewall-for-lan-access), [Linux](docs/install/linux.md#phase-9-open-the-firewall)).
+
+To reach it by a public address or domain name, allow that exact address before first launch:
 
 ```bash
-CORS_ORIGINS=http://YOUR-IP:3001 ./start.sh
+CORS_ORIGINS=https://panel.example.com ./start.sh
 ```
 
-After login, save it permanently in **Settings → Remote Access** so the env var isn't required next time.
+After login, save it permanently in **Settings → Remote Access** so the env var isn't required next time. On Windows, or to keep it across restarts, put the line `CORS_ORIGINS=https://panel.example.com` in a file named `.env` in the panel's folder instead. For Docker, see [docker.md](docs/install/docker.md#cors_origins-when-accessed-from-anywhere-other-than-localhost).
 
 For VPS or public-internet deployment, put the panel behind a reverse proxy (nginx or Caddy) with HTTPS, and set `HTTPS=true` so the panel emits HSTS headers. Don't expose port 3001 directly to the internet.
 

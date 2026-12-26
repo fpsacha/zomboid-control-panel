@@ -18,14 +18,16 @@ import { useToast } from './components/ui/use-toast'
 import { RoutePageSkeleton } from './components/PageSkeleton'
 import { UnsavedChangesProvider } from './contexts/UnsavedChangesContext'
 import { ROUTES, ROUTE_ALIASES } from './lib/navigation'
+import { preloadRouteModule } from './lib/routePreload'
 import { ScrollToTop } from './components/ScrollToTop'
 import { AuthStatusError } from './components/AuthStatusError'
-import { isDemoMode } from './lib/demo'
+import { AppTextsGate } from './components/AppTextsGate'
+import { isDemoMode } from './lib/demoMode'
 import { getUserErrorMessage } from './lib/errorMessage'
 import { createSocketAuthProvider } from './lib/socketAuth'
 import { createSocketAuthRetry, isSocketAuthRefusal } from './lib/socketAuthRetry'
 import { registerReconnectRecovery } from './lib/socketRecovery'
-import { isRTL } from './i18n'
+import { isRTL, loadAppTexts } from './i18n'
 
 const AUTH_BOOT_STEPS = [
   { code: 'AUTH', label: 'Verifying credentials' },
@@ -134,7 +136,7 @@ function AuthScreenLoader() {
           <div className="flex items-center gap-5">
             <div className="relative shrink-0">
               <img
-                src={`${import.meta.env.BASE_URL}spiffo.png`}
+                src={`${import.meta.env.BASE_URL}spiffo.webp`}
                 alt=""
                 aria-hidden="true"
                 className="h-16 w-16 select-none drop-shadow-[0_0_18px_hsl(var(--primary)/0.35)]"
@@ -249,6 +251,24 @@ function AliasRedirect({ to }: { to: string }) {
   for (const [key, value] of new URLSearchParams(ownQuery)) params.set(key, value)
   const query = params.toString()
   return <Navigate to={{ pathname, search: query ? `?${query}` : '', hash }} replace />
+}
+
+// The boot screen while the panel's texts download. The page's own code
+// starts downloading beside them, not after.
+function SignedInLoader() {
+  const { pathname } = useLocation()
+  useEffect(() => preloadRouteModule(pathname), [pathname])
+  return <AuthScreenLoader />
+}
+
+// Beside the sign-in and setup forms, so it mounts once they show: the rest of
+// the texts then download while someone types. A failure is AppTextsGate's to
+// report and retry.
+function WarmUpPanel() {
+  useEffect(() => {
+    void loadAppTexts().catch(() => {})
+  }, [])
+  return null
 }
 
 function AppContent() {
@@ -494,6 +514,7 @@ function AppContent() {
       <Suspense fallback={<AuthScreenLoader />}>
         <>
           <Setup />
+          <WarmUpPanel />
           <Toaster />
         </>
       </Suspense>
@@ -505,6 +526,7 @@ function AppContent() {
       <Suspense fallback={<AuthScreenLoader />}>
         <>
           <Login />
+          <WarmUpPanel />
           <Toaster />
         </>
       </Suspense>
@@ -512,36 +534,38 @@ function AppContent() {
   }
 
   return (
-    <ConnectionStatusContext.Provider value={connectionStatus}>
-      <SocketContext.Provider value={socket}>
-        <UnsavedChangesProvider>
-          <Layout>
-            <ScrollToTop />
-            <Suspense fallback={<PageLoader />}>
-              <Routes>
-                {ROUTE_PAGES.map(({ route, Page }) => (
-                  <Route
-                    key={route.path}
-                    path={route.path}
-                    element={<FeatureErrorBoundary featureName={t(route.titleKey)}><Page /></FeatureErrorBoundary>}
-                  />
-                ))}
-                {Object.entries(ROUTE_ALIASES).map(([from, to]) => (
-                  <Route key={from} path={from} element={<AliasRedirect to={to} />} />
-                ))}
-                {/* Users and Roles & Permissions are now tabs inside Settings -- these
-                    keep old bookmarks/deep links working rather than 404ing them. */}
-                <Route path="/roles" element={<AliasRedirect to="/settings?tab=roles" />} />
-                <Route path="/users" element={<AliasRedirect to="/settings?tab=users" />} />
-                <Route path="/sso" element={<AliasRedirect to="/settings?tab=sso" />} />
-                <Route path="*" element={<NotFoundRoute />} />
-              </Routes>
-            </Suspense>
-          </Layout>
-        </UnsavedChangesProvider>
-        <Toaster />
-      </SocketContext.Provider>
-    </ConnectionStatusContext.Provider>
+    <AppTextsGate loading={<SignedInLoader />}>
+      <ConnectionStatusContext.Provider value={connectionStatus}>
+        <SocketContext.Provider value={socket}>
+          <UnsavedChangesProvider>
+            <Layout>
+              <ScrollToTop />
+              <Suspense fallback={<PageLoader />}>
+                <Routes>
+                  {ROUTE_PAGES.map(({ route, Page }) => (
+                    <Route
+                      key={route.path}
+                      path={route.path}
+                      element={<FeatureErrorBoundary featureName={t(route.titleKey)}><Page /></FeatureErrorBoundary>}
+                    />
+                  ))}
+                  {Object.entries(ROUTE_ALIASES).map(([from, to]) => (
+                    <Route key={from} path={from} element={<AliasRedirect to={to} />} />
+                  ))}
+                  {/* Users and Roles & Permissions are now tabs inside Settings -- these
+                      keep old bookmarks/deep links working rather than 404ing them. */}
+                  <Route path="/roles" element={<AliasRedirect to="/settings?tab=roles" />} />
+                  <Route path="/users" element={<AliasRedirect to="/settings?tab=users" />} />
+                  <Route path="/sso" element={<AliasRedirect to="/settings?tab=sso" />} />
+                  <Route path="*" element={<NotFoundRoute />} />
+                </Routes>
+              </Suspense>
+            </Layout>
+          </UnsavedChangesProvider>
+          <Toaster />
+        </SocketContext.Provider>
+      </ConnectionStatusContext.Provider>
+    </AppTextsGate>
   )
 }
 

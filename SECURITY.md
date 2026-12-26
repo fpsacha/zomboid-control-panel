@@ -126,31 +126,33 @@ remote server over its PanelBridge SFTP login.
 
 ## Panel update (all-in-one Docker)
 
-The `updater` container applies panel updates by downloading the release
-source archive from GitHub, rebuilding the panel image and recreating the
-container. It holds the Docker socket (root-equivalent on the host).
+The `updater` container applies panel updates: it downloads the release
+source archive from GitHub, pulls that release's image from GHCR (or builds
+it from the archive), and recreates the panel container. It holds the Docker
+socket (root-equivalent on the host).
 
 - Set `PANEL_DOCKER_UPDATE_SHA256` in `<PANEL_BUILD_DIR>/ctx/.env` to the
   SHA-256 of a release source archive
   (`https://github.com/<repo>/archive/refs/tags/v<version>.tar.gz`) and the
-  updater refuses any archive that doesn't match. Without it, the updater
-  logs a warning and the only integrity guarantee is GitHub TLS plus
-  repository integrity.
+  updater refuses any archive that doesn't match, and always builds the
+  image from the archive it checked: a hash of the source says nothing
+  about a published image. Without it, the updater logs a warning and pulls
+  the published image, and the only integrity guarantee is TLS plus the
+  integrity of the repository and its GHCR packages.
 
   **It needs the updater from the release that added it.** An update from
-  the Settings page rebuilds only the panel container; the updater and the
+  the Settings page replaces only the panel container; the updater and the
   Compose file come from `bootstrap.sh`. On an install set up before that
   release, run `bootstrap.sh` once (it keeps `.env` and your volumes),
   otherwise the variable has no effect.
 
   **This pins exactly one release.** The hash belongs to one version's
   archive, so while it is set the updater refuses *every* other version,
-  including newer ones. The panel can't tell: the Settings page first saves
-  and stops the active game server, then only reports that the Docker
-  update started. The refusal is in the updater's log
-  (`docker logs zomboid-panel-updater`), the panel keeps its current
-  version, and the game server stays stopped until you start it again. To
-  move to a new release:
+  including newer ones. The archive is checked before anything is stopped:
+  Settings → Updates shows the refusal, and the panel and the game server
+  keep running. (An older updater, which Settings → Updates warns about, is asked only
+  after the game server was stopped, and the refusal is only in
+  `docker logs zomboid-panel-updater`.) To move to a new release:
 
   1. Download that release's archive and compute its hash
      (`curl -sL <archive url> | sha256sum`), ideally on a different machine

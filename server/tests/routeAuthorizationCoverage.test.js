@@ -183,6 +183,8 @@ const UNGATED_BY_DESIGN = new Map([
 
   // --- mapProxy.js: hardcoded proxy target, validated path segments, no secrets ---
   ["mapProxy.js GET /resolve", "read-only map geometry, no secrets"],
+  ["mapProxy.js GET /source", "which map picture every signed-in viewer's World Map has to load, no secrets; choosing it (PUT) is requireRole(admin)"],
+  ["mapProxy.js GET /custom/:view/:floor/:level/:tile", "behind the login gate; map tiles of the folder an admin chose, view/floor/level/tile strictly validated and confined to that folder"],
   // GET /vehicles left this list 2026-10-20 (access-control audit): saved
   // vehicle positions are world-position data, now players.view's.
   ["mapProxy.js GET /tiles/:level/:tile", "exempted from authentication entirely (an <img> tag load carries no auth header); proxy target host is a hardcoded constant, level/floor/tile are strictly bounded/regex-validated"],

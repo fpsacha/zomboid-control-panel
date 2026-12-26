@@ -30,6 +30,7 @@ import {
   isUnreadableBridgeFile,
 } from '../utils/bridgeModFile.js';
 import { PanelBridgeSftpTransport, readLastCommandSeq } from './panelBridgeSftp.js';
+import { SftpServerChangedError } from '../utils/sftpConnections.js';
 
 // Kept exported from here for existing importers.
 export { BRIDGE_FILE_TOO_LARGE, readModFileCapped };
@@ -152,6 +153,7 @@ class PanelBridge extends EventEmitter {
     this.lastHeartbeatAt = null;
     this.fileWatcher = null;
     this.sftpTransport = null;
+    this.sftpAttempt = 0;
     this.lastSftpStatus = null;
     this.pendingCommands = new Map(); // id -> { resolve, reject, timeout, timestamp }
     this.processedResults = new Map(); // id -> timestamp (for deduplication)
@@ -263,12 +265,20 @@ class PanelBridge extends EventEmitter {
   }
 
   async configureSftp(config, cachePath) {
+    // Connecting takes seconds. If the bridge is stopped or set up again
+    // meanwhile (another server became active), this connection is out of date:
+    // taking over would send that server's commands here.
+    const attempt = ++this.sftpAttempt;
+    const refuseIfOvertaken = () => {
+      if (attempt !== this.sftpAttempt) throw new SftpServerChangedError();
+    };
     const transport = new PanelBridgeSftpTransport();
     try {
       await transport.start(config, cachePath);
+      refuseIfOvertaken();
     } catch (error) {
-      this.lastSftpStatus = transport.getStatus();
       await transport.stop();
+      refuseIfOvertaken();
       this.lastSftpStatus = transport.getStatus();
       throw error;
     }
@@ -280,6 +290,7 @@ class PanelBridge extends EventEmitter {
     try {
       if (this.isRunning) this.stop();
       if (previousTransport) await previousTransport.stop();
+      refuseIfOvertaken();
       this.configure(cachePath, true);
       this.config.commandTimeoutMs = 60000;
       this.sftpTransport = transport;
@@ -295,8 +306,9 @@ class PanelBridge extends EventEmitter {
       // at whatever it was before -- possibly the OLD transport, which was
       // already stopped two lines up, so the bridge would report itself
       // configured against a transport that isn't actually running.
-      this.sftpTransport = null;
+      if (attempt === this.sftpAttempt) this.sftpTransport = null;
       await transport.stop();
+      refuseIfOvertaken();
       this.lastSftpStatus = transport.getStatus();
       throw error;
     }
@@ -304,12 +316,15 @@ class PanelBridge extends EventEmitter {
   }
 
   async stopSftp() {
-    if (this.sftpTransport) {
-      await this.sftpTransport.stop();
-      this.lastSftpStatus = this.sftpTransport.getStatus();
-    }
+    this.sftpAttempt++;
+    const transport = this.sftpTransport;
+    // Before the wait: another setup can finish during it.
     this.sftpTransport = null;
     this.config.commandTimeoutMs = 15000;
+    if (transport) {
+      await transport.stop();
+      if (!this.sftpTransport) this.lastSftpStatus = transport.getStatus();
+    }
   }
 
   isSftpRunning() {

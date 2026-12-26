@@ -4,6 +4,7 @@ import path from "path";
 import { getActiveServer, getAllSettings } from "../database/init.js";
 import { createLogger } from "../utils/logger.js";
 import { activeServerConfigDir, serverConfigDirRefusal } from "../utils/serverConfigPath.js";
+import { settingsForServer } from "../utils/sftpConnections.js";
 import { describeRefusal, logRefusalOnce, zomboidDataFolderHolds } from "./zomboidDataPath.js";
 import {
   SFTP_CONFIG_PATH_KEY,
@@ -157,7 +158,7 @@ export async function findActiveWorldSandboxSnapshot() {
     if (!isServerFolderName(serverName)) return null;
 
     if (activeServer?.isRemote) {
-      const transport = remoteConfigTransport(settings);
+      const transport = remoteConfigTransport(settingsForServer(settings, activeServer));
       if (!transport) return null;
       // A live edit waits on this: a host that stops answering reads as
       // "none" after a while instead of holding the edit for the SFTP

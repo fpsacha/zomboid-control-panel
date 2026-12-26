@@ -68,10 +68,10 @@ export function StatStrip({ items, className }: StatStripProps) {
           <>
             <span className="flex min-w-0 items-center gap-1.5">
               {Icon && <Icon className={cn('h-4 w-4 shrink-0', ICON_TONE[tone])} aria-hidden="true" />}
-              <span className="label-micro truncate">{item.label}</span>
+              <span className="label-micro min-w-0 [overflow-wrap:anywhere]">{item.label}</span>
             </span>
             <span className={cn('text-xl font-semibold leading-tight tabular-nums', VALUE_TONE[tone])}>{item.value}</span>
-            {item.detail && <span className="truncate text-xs text-muted-foreground">{item.detail}</span>}
+            {item.detail && <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{item.detail}</span>}
           </>
         )
         return (

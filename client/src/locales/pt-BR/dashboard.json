@@ -88,8 +88,8 @@
     "errorTitle": "Erro",
     "actionFailedFallback": "A ação falhou. Tente novamente.",
     "rconAuthFailed": {
-      "openServers": "Abrir Meus servidores",
-      "openServersAlt": "Abra a página Meus servidores para alterar a senha RCON"
+      "openServers": "Abrir Servidores",
+      "openServersAlt": "Abra a página Servidores para alterar a senha RCON"
     }
   },
   "actions": {

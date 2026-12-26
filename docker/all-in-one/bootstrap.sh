@@ -26,7 +26,7 @@ if [ -z "$VERSION" ]; then
     | sed -n 's/.*"tag_name": "v\([^"]*\)".*/\1/p' | head -n 1)"
 fi
 case "$VERSION" in
-  ''|*[!0-9.]*) echo "Could not determine a valid release version. Pass it explicitly, for example: ./bootstrap.sh 1.1.4" >&2; exit 1 ;;
+  ''|*[!0-9.]*) echo "Could not determine a valid release version. Pass it explicitly, for example: ./bootstrap.sh 2026.12.4" >&2; exit 1 ;;
 esac
 
 PANEL_HOME="${PANEL_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/zomboid-panel}"
@@ -214,3 +214,7 @@ case "$bind_address" in
     ;;
 esac
 echo "PZ ports: $game_ports/udp (published automatically; each server uses two in a row)"
+if docker logs zomboid-panel 2>&1 | grep -q "SETUP TOKEN"; then
+  echo "First sign-in: the setup page asks for a token. Show it with:"
+  echo "  docker logs zomboid-panel | grep 'SETUP TOKEN'"
+fi

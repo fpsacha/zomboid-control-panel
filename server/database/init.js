@@ -20,6 +20,17 @@ import {
 import { redactRconCommandSecrets } from "../utils/rconCommandRedaction.js";
 import { readUiSecretFile, writeUiSecretFile } from "../utils/uiSecretFile.js";
 import {
+  assignSftpConnection,
+  claimSftpConnectionForFirstServer,
+  migrateSftpConnections,
+  mirrorSftpConnection,
+  redactSftpConnectionPasswordsForWrite,
+  rehydrateSftpConnectionPasswords,
+  removeSftpConnection,
+  SFTP_CONNECTIONS_KEY,
+  setSftpConnection,
+} from "../utils/sftpConnections.js";
+import {
   restrictExistingSecretFiles,
   restrictSecretFile,
   restrictSecretFileSync,
@@ -33,11 +44,8 @@ const log = createLogger("DB");
 // PanelBridge SFTP password — same shape as rconPassword above, not the
 // discordBotToken/steamSessionId shape. rconPassword's rehydrate/redact
 // pair lives in serverRconSecrets.js because it also owns per-server RCON
-// secrets; panelBridgeSftpPassword has no per-server counterpart and no
-// single owning service (it's read directly off getAllSettings() by
-// routes/panelBridge.js, routes/serverFiles.js and index.js alike), so its
-// pair lives here instead of growing an RCON-scoped file to cover an
-// unrelated credential.
+// secrets. This setting is only the copy an older panel version reads; each
+// server's own SFTP password is handled in utils/sftpConnections.js.
 //
 // 2026-08-29: panelBridgeSftpPassword was the one settings-field credential
 // that never got moved out to its own file the way discordBotToken,
@@ -488,7 +496,9 @@ export async function flushWrites() {
       // disk here — see utils/serverRconSecrets.js. db.data itself is
       // never mutated by this call, only the object being serialized.
       const data = JSON.stringify(
-        redactPanelBridgeSftpPasswordForWrite(redactRconSecretsForWrite(db.data)),
+        redactPanelBridgeSftpPasswordForWrite(
+          redactSftpConnectionPasswordsForWrite(redactRconSecretsForWrite(db.data)),
+        ),
         null,
         2,
       );
@@ -1312,6 +1322,8 @@ export async function getDb() {
     // re-attached in memory on every restart, not just once at an upgrade.
     db.data = rehydrateRconSecrets(db.data, log);
     db.data = rehydratePanelBridgeSftpPassword(db.data, log);
+    db.data = rehydrateSftpConnectionPasswords(db.data, log);
+    db.data = migrateSftpConnections(db.data, log);
 
     // Use the atomic tmp+rename path instead of lowdb's non-atomic
     // adapter.write(). A crash during the startup write would otherwise
@@ -2411,8 +2423,15 @@ export function peekHostFolders() {
       if (HOST_FOLDER_KEY_RE.test(key)) pushHostFolder(folders, value);
     }
   }
-  for (const [key, value] of Object.entries(db?.data?.settings || {})) {
-    if (HOST_FOLDER_KEY_RE.test(key)) pushHostFolder(folders, value);
+  const connections = db?.data?.settings?.[SFTP_CONNECTIONS_KEY];
+  for (const source of [
+    db?.data?.settings,
+    connections?.unassigned,
+    ...Object.values(connections?.byServer || {}),
+  ]) {
+    for (const [key, value] of Object.entries(source || {})) {
+      if (HOST_FOLDER_KEY_RE.test(key)) pushHostFolder(folders, value);
+    }
   }
   return folders;
 }
@@ -2514,6 +2533,7 @@ export async function createServer(serverConfig) {
 
   if (isFirst) {
     syncServerToSettings(db, server);
+    claimSftpConnectionForFirstServer(db.data, server.id);
   }
 
   scheduleWrite();
@@ -2577,6 +2597,7 @@ export async function deleteServer(id) {
   // The password file is keyed by server id and outlives the record
   // otherwise — nothing else ever removes it.
   deleteServerSecret(serverId);
+  removeSftpConnection(db.data, serverId);
 
   // Nor would the boot auto-start's list of servers to start, or the
   // server watch's list of servers to restart when they go down.
@@ -2601,8 +2622,38 @@ export async function setActiveServer(id) {
   });
 
   syncServerToSettings(db, server);
+  mirrorSftpConnection(db.data);
   scheduleWrite();
   return server;
+}
+
+/**
+ * Change the SFTP connection of one server (utils/sftpConnections.js), named by
+ * the caller so that a switch in the meantime can't put it on another one.
+ * False when the server is gone. null: there is no server yet.
+ */
+export async function saveServerSftpConnection(serverId, patch) {
+  const db = await getDb();
+  const noServer = serverId === null || serverId === undefined;
+  if (!noServer && !db.data.servers.some((s) => String(s.id) === String(serverId))) return false;
+  setSftpConnection(db.data, serverId, patch);
+  scheduleWrite();
+  return true;
+}
+
+/** Give the connection without a known server to this one. */
+export async function assignUnassignedSftpConnection(serverId) {
+  const db = await getDb();
+  const assigned = assignSftpConnection(db.data, serverId);
+  if (assigned) scheduleWrite();
+  return assigned;
+}
+
+export async function deleteUnassignedSftpConnection() {
+  const db = await getDb();
+  const deleted = removeSftpConnection(db.data, null);
+  if (deleted) scheduleWrite();
+  return deleted;
 }
 
 /** Sync active server config to legacy flat settings */

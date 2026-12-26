@@ -107,7 +107,7 @@ function Evidence({ item }: { item: CharacterHintEvidence }) {
   return (
     <li className="flex flex-wrap items-center gap-x-1.5">
       <span className="text-foreground/90">{d.name ?? item.ref}</span>
-      <bdi dir="ltr" className="font-mono text-[11px] text-muted-foreground/80">{item.ref}</bdi>
+      <bdi dir="ltr" className="font-mono text-[11px] text-muted-foreground">{item.ref}</bdi>
       {typeof d.qty === 'number' && (
         <span className="font-mono tabular-nums text-muted-foreground">{t('character.hints.evidence.qty', { qty: formatNumber(d.qty, language) })}</span>
       )}

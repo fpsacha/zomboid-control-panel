@@ -60,7 +60,7 @@
     "retry": "Réessayer",
     "notFoundTitle": "Journal de la console du serveur introuvable",
     "unavailableTitle": "Journal de la console du serveur indisponible",
-    "notFoundDesc": "Assurez-vous que le serveur est en cours d'exécution",
+    "notFoundDesc": "Le journal apparaît une fois le serveur démarré. S'il tourne déjà, vérifiez son dossier de données sur la page Serveurs.",
     "streamLabel": "flux",
     "paused": "En pause",
     "live": "En direct",

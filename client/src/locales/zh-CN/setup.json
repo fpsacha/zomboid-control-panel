@@ -14,7 +14,7 @@
   "setupToken": {
     "label": "设置令牌",
     "placeholder": "粘贴启动日志中的令牌",
-    "help": "面板首次运行时会将其打印到启动日志或控制台输出中，用于验证是您本人在进行设置。如果遗失，重启面板即可重新打印。"
+    "help": "面板首次运行时会将其打印到启动日志或控制台输出中，用于验证是您本人在进行设置。如果遗失，重启面板即可重新打印。使用 Docker 时，请运行“docker logs zomboid-panel”；作为 Linux 服务运行时，请使用“journalctl -u zomboid-panel”。"
   },
   "username": {
     "label": "用户名",

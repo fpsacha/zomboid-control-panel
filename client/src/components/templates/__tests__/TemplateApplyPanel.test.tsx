@@ -4,6 +4,8 @@ import {
   TemplateApplyFooter, TemplateApplyOutcome, TemplateApplyScope, TemplateApplyWarning,
 } from '../TemplateApplyPanel'
 
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ can: () => true }) }))
+
 const scopeProps = {
   scopeIni: true,
   scopeSandbox: true,
@@ -58,15 +60,15 @@ describe('TemplateApplyWarning', () => {
     [true, 'Server is running'],
     [null, 'Server state unavailable'],
   ] as const)('explains why Apply is disabled when running is %s', (running, title) => {
-    render(<TemplateApplyWarning running={running} canManage applied={false} />)
+    render(<TemplateApplyWarning running={running} canManage applied={false} onStopped={vi.fn()} />)
     expect(screen.getByText(title)).toBeInTheDocument()
   })
 
   it('says nothing once the server is confirmed stopped, or after applying', () => {
     const { container } = render(
       <>
-        <TemplateApplyWarning running={false} canManage applied={false} />
-        <TemplateApplyWarning running applied canManage />
+        <TemplateApplyWarning running={false} canManage applied={false} onStopped={vi.fn()} />
+        <TemplateApplyWarning running applied canManage onStopped={vi.fn()} />
       </>,
     )
     expect(container).toBeEmptyDOMElement()

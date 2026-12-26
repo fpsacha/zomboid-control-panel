@@ -17,6 +17,9 @@ import {
   getServer,
   getServers,
   getAllSettings,
+  saveServerSftpConnection,
+  assignUnassignedSftpConnection,
+  deleteUnassignedSftpConnection,
   setSetting,
   getDb,
   commitNow,
@@ -76,7 +79,13 @@ import {
   sendBridgeChat,
 } from "../utils/bridgeChat.js";
 import { bridgeFolderName } from "../utils/bridgeFolderName.js";
-import { inOtherServersData, sftpBridgeBelongsTo } from "../utils/bridgeOwner.js";
+import { inOtherServersData } from "../utils/bridgeOwner.js";
+import {
+  hasSftpConnection,
+  settingsForServer,
+  SftpServerChangedError,
+  unassignedConnectionView,
+} from "../utils/sftpConnections.js";
 import {
   HostKeyTrustError,
   getHostKeyRefusal,
@@ -106,8 +115,6 @@ const SFTP_SETTING_KEYS = {
 };
 
 const SFTP_LOG_PATH_KEY = "panelBridgeSftpLogPath";
-// The server the saved SFTP bridge was set up for (utils/bridgeOwner.js).
-const SFTP_SERVER_ID_KEY = "panelBridgeSftpServerId";
 
 // The bridge folder and the active server it was chosen for, so that it is
 // never used for another one (utils/bridgeOwner.js).
@@ -119,10 +126,20 @@ async function saveBridgePath(bridgePath) {
 // Entering a local folder for a server ends its SFTP bridge; still enabled,
 // the next panel start would go back to it.
 async function endSavedSftpBridge() {
-  const settings = await getAllSettings();
-  if (!settings?.[SFTP_SETTING_KEYS.enabled]) return;
-  if (!sftpBridgeBelongsTo(settings, await getActiveServer(), await getServers())) return;
-  await setSetting(SFTP_SETTING_KEYS.enabled, false);
+  const { server, settings } = await sftpTarget();
+  if (!settings[SFTP_SETTING_KEYS.enabled]) return;
+  await saveServerSftpConnection(server?.id, { [SFTP_SETTING_KEYS.enabled]: false });
+}
+
+// The active server and its own SFTP connection, read once per request: what is
+// tested, used and saved is then that server's even when another one becomes
+// active meanwhile. A form sends the id of the server it was filled in for.
+async function sftpTarget(input = {}) {
+  const server = await getActiveServer();
+  if (input?.serverId !== undefined && String(input.serverId ?? "") !== String(server?.id ?? "")) {
+    throw new SftpServerChangedError();
+  }
+  return { server, settings: settingsForServer(await getAllSettings(), server) };
 }
 
 function savedSftpCredentials(settings) {
@@ -148,8 +165,7 @@ function withSftpPassword(validated, input, settings) {
   };
 }
 
-async function resolveSftpConfig(input = {}) {
-  const settings = await getAllSettings();
+function resolveSftpConfig(input = {}, settings) {
   const validated = validateSftpBridgeConfig({
     host: input.host ?? settings[SFTP_SETTING_KEYS.host],
     port: input.port ?? settings[SFTP_SETTING_KEYS.port],
@@ -163,8 +179,7 @@ async function resolveSftpConfig(input = {}) {
 
 // The log transport reuses the bridge credentials but has its own remote path
 // and does not require a configured bridgePath.
-async function resolveSftpLogConfig(input = {}) {
-  const settings = await getAllSettings();
+function resolveSftpLogConfig(input = {}, settings) {
   const validated = validateSftpLogConfig({
     host: input.host ?? settings[SFTP_SETTING_KEYS.host],
     port: input.port ?? settings[SFTP_SETTING_KEYS.port],
@@ -175,11 +190,12 @@ async function resolveSftpLogConfig(input = {}) {
   return withSftpPassword(validated, input, settings);
 }
 
-// The coded refusal for a request that named another SFTP target without its
-// password; null for any other error.
-function sftpPasswordRefusal(error) {
-  if (!(error instanceof SftpPasswordRequiredError)) return null;
-  return { error: error.message, code: error.code };
+// Answers a request that named another SFTP target without its password, or was
+// made for a server that is no longer the active one. False for any other error.
+function answeredSftpRefusal(res, error) {
+  if (!(error instanceof SftpPasswordRequiredError || error instanceof SftpServerChangedError)) return false;
+  res.status(error.status).json({ error: error.message, code: error.code });
+  return true;
 }
 
 // Valid PanelBridge actions (defense-in-depth — Lua side also validates)
@@ -1270,12 +1286,11 @@ function hostKeyRefusalFields(error, target) {
 router.post("/sftp/test", requirePermission("bridge.setup"), async (req, res) => {
   let config;
   try {
-    config = await resolveSftpConfig(req.body);
+    config = resolveSftpConfig(req.body, (await sftpTarget(req.body)).settings);
     const result = await testSftpBridge(config);
     res.json(result);
   } catch (error) {
-    const refusal = sftpPasswordRefusal(error);
-    if (refusal) return res.status(400).json(refusal);
+    if (answeredSftpRefusal(res, error)) return;
     // error (English, unchanged) is the pre-2026-08-26-classification fallback
     // for any client that doesn't read `code` -- code + params.detail let an
     // updated client show the exact same classification, translated, with
@@ -1299,7 +1314,7 @@ router.post("/sftp/test", requirePermission("bridge.setup"), async (req, res) =>
 // connection before saving), else from the saved bridge settings.
 router.post("/sftp/trust-host-key", requirePermission("bridge.setup"), async (req, res) => {
   try {
-    const settings = await getAllSettings();
+    const { settings } = await sftpTarget();
     const host = String(req.body?.host ?? settings[SFTP_SETTING_KEYS.host] ?? "").trim();
     const rawPort = req.body?.port ?? settings[SFTP_SETTING_KEYS.port];
     const port = rawPort === undefined || rawPort === null || rawPort === "" ? 22 : Number(rawPort);
@@ -1329,18 +1344,19 @@ router.post("/sftp/trust-host-key", requirePermission("bridge.setup"), async (re
 router.post("/sftp/configure", requirePermission("bridge.setup"), async (req, res) => {
   let config;
   try {
-    config = await resolveSftpConfig(req.body);
+    const { server, settings } = await sftpTarget(req.body);
+    config = resolveSftpConfig(req.body, settings);
     const cachePath = getSftpCachePath(config);
     await bridge.configureSftp(config, cachePath);
+    const connection = {};
     for (const [field, key] of Object.entries(SFTP_SETTING_KEYS)) {
       const value = field === "enabled" ? true : config[field];
-      if (value !== undefined) await setSetting(key, value);
+      if (value !== undefined) connection[key] = value;
     }
-    await setSetting(SFTP_SERVER_ID_KEY, (await getActiveServer())?.id ?? null);
+    if (!(await saveServerSftpConnection(server?.id, connection))) throw new SftpServerChangedError();
     res.json({ success: true, bridgePath: cachePath, transport: bridge.getStatus().transport });
   } catch (error) {
-    const refusal = sftpPasswordRefusal(error);
-    if (refusal) return res.status(400).json(refusal);
+    if (answeredSftpRefusal(res, error)) return;
     res.status(400).json({
       error: sanitizeError(formatSftpError(error)),
       code: classifySftpErrorCode(error),
@@ -1353,13 +1369,13 @@ router.post("/sftp/configure", requirePermission("bridge.setup"), async (req, re
 router.post("/sftp/logs/list", requirePermission("bridge.setup"), async (req, res) => {
   let config;
   try {
-    config = await resolveSftpLogConfig(req.body);
+    const { server, settings } = await sftpTarget(req.body);
+    config = resolveSftpLogConfig(req.body, settings);
     const result = await listSftpLogs(config);
-    if (req.body?.logPath) await setSetting(SFTP_LOG_PATH_KEY, config.logPath);
+    if (req.body?.logPath) await saveServerSftpConnection(server?.id, { [SFTP_LOG_PATH_KEY]: config.logPath });
     res.json({ success: true, ...result });
   } catch (error) {
-    const refusal = sftpPasswordRefusal(error);
-    if (refusal) return res.status(400).json(refusal);
+    if (answeredSftpRefusal(res, error)) return;
     res.status(400).json({ error: sanitizeError(error.message), ...hostKeyRefusalFields(error, config) });
   }
 });
@@ -1367,12 +1383,11 @@ router.post("/sftp/logs/list", requirePermission("bridge.setup"), async (req, re
 router.post("/sftp/logs/tail", requirePermission("bridge.setup"), async (req, res) => {
   let config;
   try {
-    config = await resolveSftpLogConfig(req.body);
+    config = resolveSftpLogConfig(req.body, (await sftpTarget(req.body)).settings);
     const result = await readSftpLogTail(config, req.body?.name, req.body?.maxBytes);
     res.json({ success: true, ...result });
   } catch (error) {
-    const refusal = sftpPasswordRefusal(error);
-    if (refusal) return res.status(400).json(refusal);
+    if (answeredSftpRefusal(res, error)) return;
     res.status(400).json({ error: sanitizeError(error.message), ...hostKeyRefusalFields(error, config) });
   }
 });
@@ -1381,7 +1396,7 @@ router.post("/sftp/logs/tail", requirePermission("bridge.setup"), async (req, re
 router.post("/sftp/config/list", requirePermission("bridge.setup"), async (req, res) => {
   let config;
   try {
-    const settings = await getAllSettings();
+    const { server, settings } = await sftpTarget(req.body);
     const validated = validateRemoteConfigTransport({
       host: req.body?.host ?? settings[SFTP_SETTING_KEYS.host],
       port: req.body?.port ?? settings[SFTP_SETTING_KEYS.port],
@@ -1392,14 +1407,54 @@ router.post("/sftp/config/list", requirePermission("bridge.setup"), async (req, 
     config = withSftpPassword(validated, req.body, settings);
     const result = await listRemoteConfigFiles(config);
     if (req.body?.configPath) {
-      await setSetting(SFTP_CONFIG_PATH_KEY, config.configPath);
+      await saveServerSftpConnection(server?.id, { [SFTP_CONFIG_PATH_KEY]: config.configPath });
       resetRemoteConfigSession();
     }
     res.json({ success: true, ...result });
   } catch (error) {
-    const refusal = sftpPasswordRefusal(error);
-    if (refusal) return res.status(400).json(refusal);
+    if (answeredSftpRefusal(res, error)) return;
     res.status(400).json({ error: sanitizeError(error.message), ...hostKeyRefusalFields(error, config) });
+  }
+});
+
+// The SFTP connection an older version saved for all servers, when it wasn't
+// clear whose it is (utils/sftpConnections.js): the operator says so, once.
+router.post("/sftp/assign", requirePermission("bridge.setup"), async (req, res) => {
+  try {
+    const serverId = req.body?.serverId;
+    const server = typeof serverId === "string" || typeof serverId === "number" ? await getServer(serverId) : null;
+    if (!server) return res.status(404).json({ error: "Server not found" });
+    if (!(await assignUnassignedSftpConnection(server.id))) {
+      const taken = hasSftpConnection(await getAllSettings(), server.id);
+      return res.status(409).json({
+        error: taken
+          ? "This server already has its own SFTP connection."
+          : "There is no SFTP connection waiting for a server any more.",
+        code: ErrorCode.SFTP_CONNECTION_NOT_ASSIGNED,
+      });
+    }
+    log.info(`The saved SFTP connection now belongs to "${server.name}"`);
+    res.json({ success: true });
+    if ((await getActiveServer())?.id === server.id) {
+      // Not awaited: connecting takes seconds, and the page shows its status.
+      Promise.resolve(req.app.get("resyncPanelBridgeForActiveServer")?.("sftp-connection-assigned")).catch((error) =>
+        log.warn(`Could not start PanelBridge on the assigned SFTP connection: ${error.message}`),
+      );
+    }
+  } catch (error) {
+    if (res.headersSent) return;
+    res.status(500).json({ error: sanitizeError(error.message) });
+  }
+});
+
+router.delete("/sftp/unassigned", requirePermission("bridge.setup"), async (req, res) => {
+  try {
+    const host = unassignedConnectionView(await getAllSettings())?.[SFTP_SETTING_KEYS.host];
+    await deleteUnassignedSftpConnection();
+    if (host) log.info(`Deleted the SFTP connection to ${host} that no server used`);
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: sanitizeError(error.message) });
   }
 });
 

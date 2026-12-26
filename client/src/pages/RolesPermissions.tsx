@@ -32,7 +32,7 @@ import {
 import { useToast } from '@/components/ui/use-toast'
 import { useAuth } from '@/contexts/AuthContext'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { isDemoMode } from '@/lib/demo'
+import { isDemoMode } from '@/lib/demoMode'
 import { useConfirm } from '@/contexts/ConfirmContext'
 import {
   permissionsApi,
@@ -646,6 +646,7 @@ export default function RolesPermissions({ embedded = false }: { embedded?: bool
                                     variant="ghost"
                                     size="icon"
                                     className="h-6 w-6 text-muted-foreground/40"
+                                    aria-label={t('matrix.deleteTooltip')}
                                     disabled
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
@@ -688,7 +689,7 @@ export default function RolesPermissions({ embedded = false }: { embedded?: bool
                               />
                               {groupLabel(group.group)}
                               {collapsed && (
-                                <span className="font-normal normal-case tracking-normal text-muted-foreground/80">
+                                <span className="font-normal normal-case tracking-normal text-muted-foreground">
                                   ({t('matrix.capabilityCount', { count: group.capabilities.length })})
                                 </span>
                               )}

@@ -795,9 +795,9 @@
       "storage": {
         "lockProtection": {
           "warn": {
-            "label": "Duplicate-instance protection is disabled",
-            "message": "The panel could not create its startup lock file ({{code}}) and is running without protection against a second instance starting against the same data directory.",
-            "hint": "This is expected on a deliberately read-only or access-restricted data directory. If that wasn't intentional, check permissions on the data directory; otherwise make sure your deployment only ever runs one panel instance at a time."
+            "label": "Pwoteksyon kont doub enstans dezaktive",
+            "message": "Panèl la pa t kapab kreye fichye vewou demaraj li a ({{code}}) epi l ap kouri san pwoteksyon kont yon dezyèm enstans ki ta demare sou menm anyè done a.",
+            "hint": "Sa nòmal si anyè done a an lekti sèlman oswa gen aksè limite espre. Si se pa t entansyon ou, verifye pèmisyon anyè done a; sinon, asire w se yon sèl enstans panèl la ki kouri alafwa."
           }
         },
         "saveSize": {
@@ -938,9 +938,9 @@
         },
         "rollback": {
           "warn": {
-            "label": "An update was automatically rolled back",
-            "message": "Version {{version}} failed to complete its startup handshake and was automatically reverted. You are currently running v{{currentVersion}}.",
-            "hint": "This build likely has a real problem, not a one-off -- check logs/supervisor.log from around the time of the revert before retrying the same version. Delete .update-rollback-notice.json from the install folder to dismiss this notice."
+            "label": "Yon mizajou te anile otomatikman",
+            "message": "Vèsyon {{version}} pa t rive fin demare epi li te anile otomatikman. Kounye a w ap egzekite v{{currentVersion}}.",
+            "hint": "Vèsyon sa a gen anpil chans gen yon vrè pwoblèm, se pa yon ti ensidan yon sèl fwa. Gade logs/supervisor.log ozalantou lè mizajou a te anile a anvan ou eseye menm vèsyon an ankò. Efase .update-rollback-notice.json nan dosye enstalasyon an pou retire avi sa a."
           }
         }
       },

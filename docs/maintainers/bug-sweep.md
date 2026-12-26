@@ -274,15 +274,14 @@ On `fix/bug-sweep-2026-12` from `5ddbf593`. All 615 source files (about 305,000 
 **Not real, or left as is**
 
 - Bridge commands timing out in the first 20 seconds after following to `mod_storage`: not real.
-- The all-in-one update stops the panel before it builds the new image, so the panel is down for the whole build. Left for the maintainer to decide.
+- The all-in-one update stops the panel before it builds the new image, so the panel is down for the whole build. *Changed since: it prepares the image first. Tried on a real Docker host on 2026-12-26: published image, local build with a pinned checksum, a wrong checksum, an image that doesn't start (rolled back), and a running 42.23 Linux game server (world saved and server stopped before the swap).*
 
 **Known gaps**
 
-- Server Config, Files and logs over SFTP share one connection for all servers.
-- World Map can show a car twice, once saved and once live: the two lists have unrelated ids, and matching them needs a change in the mod.
+- Server Config, Files and logs over SFTP share one connection for all servers. *Fixed since: each server has its own (`server/utils/sftpConnections.js`).*
+- World Map can still show a car twice, once saved and once live, with a PanelBridge that doesn't send `sqlId` (the car's row in `vehicles.db`) in `getVehiclesDetailed`. With it, the saved copy is left out (`worldMapVehicles.ts`).
 - Zips from other tools with 8-byte descriptor sizes, or with descriptors that have no signature, still can't be restored.
-- After a panel restart, a tab that was already open keeps the old player count if everyone has left.
-- The `truncated` flag of a character import isn't shown, and the remote bridge outbox is never pruned.
+- *Fixed since:* an open tab kept the old player count after a panel restart, a cut-short character import didn't say so, and the remote bridge outbox was never pruned.
 
 **Not verified**
 

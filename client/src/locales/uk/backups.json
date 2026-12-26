@@ -191,8 +191,11 @@
   },
   "restoreDialog": {
     "title": "Відновлення з копії",
-    "description": "Restore <1>{{name}}</1> onto <3>{{serverName}}</3>. This will <2>replace</2> the current world data.",
-    "unknownServerFallback": "the currently active server",
+    "description": "Відновити <1>{{name}}</1> на <3>{{serverName}}</3>. Це <2>замінить</2> поточні дані світу.",
+    "unknownServerFallback": "поточний активний сервер",
+    "runningTitle": "Сервер працює",
+    "runningDescription": "Перед відновленням його треба зупинити. Під час зупинки спершу зберігається світ, а потім від'єднуються всі гравці.",
+    "stopServer": "Зупинити сервер",
     "bulletStopServer": "Спершу зупиніть сервер.",
     "bulletSafetyBackup": "Перед відновленням панель створить страхувальну копію.",
     "bulletUndoRequiresRestore": "Щоб потім скасувати цю дію, вам доведеться самостійно відновити ту страхувальну копію — автоматично це не станеться.",
@@ -219,8 +222,8 @@
     "confirm": "Видалити старіші копії"
   },
   "toasts": {
-    "serverChangedSinceLoadTitle": "Active server changed",
-    "serverChangedSinceLoadDesc": "The active server just changed. Refreshing -- try again once the list updates, so this action targets the right server.",
+    "serverChangedSinceLoadTitle": "Активний сервер змінився",
+    "serverChangedSinceLoadDesc": "Активний сервер щойно змінився. Список оновлюється, спробуйте ще раз, коли він завантажиться.",
     "backupCreatedTitle": "Знімок сховку створено",
     "backupCreatedDesc": "{{name}} збережено за {{seconds}} с",
     "backupFailedTitle": "Не вдалося створити копію",

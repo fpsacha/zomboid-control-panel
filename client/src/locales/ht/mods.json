@@ -9,6 +9,7 @@
   },
   "fetchError": {
     "title": "Done mods yo pa t kapab chaje",
+    "description": "Panèl la pa t kapab li lis mod yo. Verifye panèl la toujou ap mache, epi eseye ankò.",
     "retry": "Eseye ankò"
   },
   "pageHeader": {

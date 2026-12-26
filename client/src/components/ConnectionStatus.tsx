@@ -3,7 +3,7 @@ import { Wifi, WifiOff, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useConnectionStatus, useSocket } from '@/contexts/SocketContext'
 import { cn } from '@/lib/utils'
-import { isDemoMode } from '@/lib/demo'
+import { isDemoMode } from '@/lib/demoMode'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
@@ -140,7 +140,7 @@ export function ConnectionStatus({ className, showLabel = false }: ConnectionSta
             <p className="text-muted-foreground mt-1.5">{status.hint}</p>
           )}
           {status.technicalDetail && (
-            <p className="text-muted-foreground/70 font-mono text-xs mt-1.5 break-all">
+            <p className="text-muted-foreground font-mono text-xs mt-1.5 break-all">
               {status.technicalDetail}
             </p>
           )}

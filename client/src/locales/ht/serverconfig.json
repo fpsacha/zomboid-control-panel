@@ -10,8 +10,8 @@
     "desc": "Editè sa a li dènye kopi a, epi paj Mods li premye a — konsa toude ka montre valè diferan pou menm paramèt la."
   },
   "serverChangedBanner": {
-    "title": "Active server changed",
-    "desc": "The active server changed while this page was open. The settings below are still from the previous server -- reload before saving, or the save would overwrite the new active server's config."
+    "title": "Sèvè aktif la chanje",
+    "desc": "Sèvè aktif la chanje pandan paj sa a te louvri. Paramèt ki anba yo se toujou pa sèvè anvan an. Rechaje anvan ou sove, sinon w ap ekrase konfigirasyon nouvo sèvè aktif la."
   },
   "loading": "Ap chaje konfigirasyon…",
   "loadErrorTitle": "Done konfigirasyon pa t kapab chaje nèt",
@@ -152,10 +152,10 @@
   "sandboxTab": {
     "sectionLabel": "Sandbox",
     "build42Body": "Valè sandbox ak fòmilasyon opsyon nan editè sa a aliyen ak valè pa defo Project Zomboid Build 42.",
-    "liveRangesUnavailableTitle": "Showing built-in ranges",
-    "liveRangesUnavailableBody": "Couldn't reach a running server to confirm the real minimum/maximum for these settings, so the ranges shown are this panel's own built-in table and may be out of date. Start the server and retry for the exact bounds.",
-    "outOfRangeAllowedTitle": "Values outside the known range will still be saved",
-    "outOfRangeAllowedBody": "{{settings}} are outside the range this panel knows, but the range override in Settings is on, so Save will not block them."
+    "liveRangesUnavailableTitle": "Se limit entegre yo ki parèt",
+    "liveRangesUnavailableBody": "Nou pa t kapab jwenn yon sèvè k ap kouri pou konfime vrè minimòm/maksimòm paramèt sa yo, kidonk limit ki parèt yo soti nan pwòp tablo entegre panèl sa a epi yo ka pa ajou. Demare sèvè a epi eseye ankò pou w wè limit egzak yo.",
+    "outOfRangeAllowedTitle": "Valè ki depase limit yo konnen yo ap toujou sove",
+    "outOfRangeAllowedBody": "{{settings}}: depase limit panèl sa a konnen, men valè ki depase limit yo pèmèt nan Paramèt, kidonk Sove p ap bloke yo."
   },
   "spawnPointsTab": {
     "sectionLabel": "Pwen spawn",
@@ -348,6 +348,7 @@
     "legacyBadge": "Build 41 sèlman",
     "on": "Aktive",
     "off": "Dezaktive",
+    "defaultEmpty": "Pa defo: vid",
     "defaultValue": "Defo: {{value}}",
     "rangeMinMax": "{{min}} – {{max}}",
     "rangeMin": "min: {{min}}",
@@ -4059,7 +4060,7 @@
       "label": "Advanced"
     }
   },
-  "unrecognizedSandboxOptionWarning": "This server is currently set to {{value}}, which this panel does not recognize. The value is preserved and will not be changed unless you pick a different option here.",
+  "unrecognizedSandboxOptionWarning": "Sèvè sa a gen valè {{value}} kounye a, yon valè panèl sa a pa rekonèt. Valè a ap rete jan li ye a epi li p ap chanje sof si ou chwazi yon lòt opsyon isit la.",
   "unrecognizedIniBooleanWarning": {
     "defaultOff": "Sèvè sa a gen valè {{value}} kounye a, yon valè jwèt la pa aksepte, kidonk li sèvi ak “Dezaktive” (valè pa defo a) jiskaske ou chanje opsyon sa a.",
     "defaultOn": "Sèvè sa a gen valè {{value}} kounye a, yon valè jwèt la pa aksepte, kidonk li sèvi ak “Aktive” (valè pa defo a) jiskaske ou chanje opsyon sa a."

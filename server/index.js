@@ -116,7 +116,9 @@ import { escapeLogText } from "./utils/logText.js";
 import { isExtensionOrigin, normalizeExtensionOrigin } from "./utils/extensionOrigin.js";
 import { ErrorCode } from "./utils/errorCodes.js";
 import { bridgeStatusTime } from "./utils/modStoragePath.js";
-import { inOtherServersData, savedBridgePathFor, sftpBridgeBelongsTo } from "./utils/bridgeOwner.js";
+import { inOtherServersData, savedBridgePathFor } from "./utils/bridgeOwner.js";
+import { settingsForServer, SftpServerChangedError } from "./utils/sftpConnections.js";
+import { retireOtherFileManagerSftpPools } from "./services/fileManagerSftpPool.js";
 import { getSftpCachePath } from "./services/panelBridgeSftp.js";
 import { reconcileBridge } from "./services/bridgeDelivery.js";
 import { prepareResetTokenChecks } from "./utils/resetTokenStrength.js";
@@ -1664,18 +1666,9 @@ export async function tryStartPanelBridge(trigger = "unknown") {
     return true;
   }
 
-  const settings = await getAllSettings();
-  let useSftp = Boolean(settings?.panelBridgeSftpEnabled);
-  if (useSftp) {
-    const activeServer = await getActiveServer();
-    if (activeServer && !sftpBridgeBelongsTo(settings, activeServer, await getServers())) {
-      useSftp = false;
-      log.info(
-        `The saved SFTP bridge is not known to belong to "${activeServer.name}" and is not used for it. If it does, save the SFTP settings again while this server is active.`,
-      );
-    }
-  }
-  if (useSftp) {
+  const activeServer = await getActiveServer();
+  const settings = settingsForServer(await getAllSettings(), activeServer);
+  if (settings.panelBridgeSftpEnabled) {
     try {
       const sftpConfig = {
         host: settings.panelBridgeSftpHost,
@@ -1689,6 +1682,9 @@ export async function tryStartPanelBridge(trigger = "unknown") {
       log.info(`Started SFTP transport (trigger: ${trigger})`);
       return true;
     } catch (error) {
+      // Another server became active, or the bridge was set up again: whoever
+      // did that starts it.
+      if (error instanceof SftpServerChangedError) return panelBridge.isRunning;
       log.warn(`Could not start configured SFTP transport: ${error.message}`);
     }
   }
@@ -1758,6 +1754,7 @@ async function resyncPanelBridgeForActiveServer(trigger = "active-server-changed
   // in place; POST /start would then run the bridge on it.
   await panelBridge.stopSftp();
   panelBridge.bridgePath = null;
+  retireOtherFileManagerSftpPools((await getActiveServer())?.id);
   return tryStartPanelBridge(trigger);
 }
 
@@ -2599,11 +2596,10 @@ app.get("/api/panel/update-status", async (req, res) => {
         .json({ error: "Panel update checker not available" });
     const status = checker.getStatus();
     const capabilities = await getCapabilitiesForRole(req.user?.role);
-    res.json(
-      Array.isArray(capabilities) && capabilities.includes("panel.settings")
-        ? status
-        : redactUpdateStatus(status),
-    );
+    if (!Array.isArray(capabilities) || !capabilities.includes("panel.settings")) {
+      return res.json(redactUpdateStatus(status));
+    }
+    res.json({ ...status, dockerUpdate: await checker.getDockerUpdate?.() });
   } catch (error) {
     // The only inline update route with no try/catch, found by comparing it
     // against its three siblings (update-check, update-preflight,
@@ -2650,6 +2646,155 @@ app.get("/api/panel/update-apply-log", requirePermission("panel.settings"), (req
     res.status(500).json({ error: sanitizeError(error.message) });
   }
 });
+
+// The refusal the two steps below resolve with instead of going on: the HTTP
+// status and body to answer.
+const refuse = (status, body) => ({ refusal: { status, body } });
+
+// Whether the servers in this container are in a state the Docker update can
+// stop. Changes nothing. Resolves { refusal } or { processDetails, rconService }.
+async function checkServersForDockerUpdate(app) {
+  // Recreating the container stops every Project Zomboid server in
+  // it, and only the active one is saved and stopped below. Checked
+  // first, so a refusal here never leaves the active server stopped.
+  const otherRunning = await findOtherRunningServers(await getActiveServer());
+  if (otherRunning.scanFailed) {
+    return refuse(503, {
+      success: false,
+      error:
+        "Can't verify whether the server is stopped because process detection failed. The Docker update was not started.",
+      code: ErrorCode.SERVER_STATE_UNKNOWN,
+    });
+  }
+  if (otherRunning.servers.length > 0 || otherRunning.unattributed.length > 0) {
+    const names = [
+      ...otherRunning.servers.map((server) => server.name || server.serverName),
+      ...otherRunning.unattributed.map((entry) => `PID ${entry.pid}`),
+    ].join(", ");
+    return refuse(409, {
+      error: `Stop ${names} before applying a Docker update. Recreating the container stops every Project Zomboid server in it, and only the active server is saved and stopped for you.`,
+      code: ErrorCode.OTHER_SERVERS_RUNNING,
+      params: sanitizeErrorParams({ names }),
+    });
+  }
+
+  const processDetails =
+    typeof serverManager.getServerProcessDetails === "function"
+      ? await serverManager.getServerProcessDetails()
+      : null;
+  if (!processDetails || processDetails.scanFailed) {
+    return refuse(503, {
+      success: false,
+      error:
+        "Can't verify whether the server is stopped because process detection failed. The Docker update was not started.",
+      code: ErrorCode.SERVER_STATE_UNKNOWN,
+    });
+  }
+  const rconService = app.get("rconService");
+  if (processDetails.running) {
+    // The three refusals below each end with the next step. A game
+    // server whose main thread died (42.21's UnsatisfiedLinkError
+    // during a save, 2026-10-01) keeps its process up while RCON keeps
+    // dropping, so the save or the quit fails every time and the
+    // update can't go ahead until the operator uses Force stop -- the
+    // panel never does that for them, since it can lose everything
+    // since the last successful save.
+    if (!rconService?.connected) {
+      return refuse(409, {
+        error:
+          "Stop the Project Zomboid server before applying a Docker update. RCON is not connected, so the panel can't save the world and stop it for you. If the server is stuck, use Force stop on the Dashboard: while RCON is disconnected it can't save first and stops the server straight away, so anything since the last successful save will be lost.",
+        code: ErrorCode.SERVER_RUNNING_RCON_UNAVAILABLE,
+      });
+    }
+  }
+  return { processDetails, rconService };
+}
+
+// Saves and stops the active server for the swap of the container. Resolves
+// { stopped } or, with the server left as it is wherever possible, { refusal }.
+async function stopServerForDockerUpdate(app) {
+  // Again, however recently it was asked: preparing the new image takes
+  // minutes, and a server may have been started or stopped meanwhile.
+  const { refusal, processDetails, rconService } = await checkServersForDockerUpdate(app);
+  if (refusal) return { refusal };
+  if (!processDetails.running) return { stopped: false };
+
+  const saved = await rconService.save();
+  if (!saved?.success) {
+    const reason = saved?.error || "unknown error";
+    return refuse(409, {
+      error: `The world could not be saved (${reason}), so the server was left running and the update was not applied. If the server is stuck, use Force stop on the Dashboard, then apply the update again. Force stop tries one quick save, then stops the server either way, so anything since the last successful save can be lost.`,
+      code: "save_failed",
+      params: sanitizeErrorParams({ reason }),
+    });
+  }
+  const quit = await rconService.quit();
+  if (!quit?.success) {
+    const reason = quit?.error || "unknown error";
+    return refuse(502, {
+      error: `The world was saved, but the server could not be shut down (${reason}). It is still running, so the update was not applied. Use Force stop on the Dashboard to stop it, then apply the update again.`,
+      code: "stop_failed",
+      params: sanitizeErrorParams({ reason }),
+    });
+  }
+
+  // quit()'s success:true means the RCON "quit" command was
+  // acknowledged or its connection reset -- see rcon.js's own
+  // comment on quit(). Neither proves the JVM has actually finished
+  // exiting: PZ can spend many more seconds flushing world state to
+  // disk after the RCON listener already dropped. The update
+  // then recreates the all-in-one container this same process runs
+  // in, which would kill that in-flight write exactly like starting
+  // a new JVM over a still-running one elsewhere in this codebase
+  // (/wipe, /delete-files, template-apply) -- same corruption class,
+  // just triggered by a container recreation instead of a second
+  // process. Poll the same process-state check those routes rely on
+  // before letting the destructive step proceed: 30 looks a second
+  // apart, never past a minute. A look that can't tell -- likeliest
+  // right as the JVM exits -- doesn't end the wait (GH #190); only
+  // the answer it ends on counts -- see waitForProcessExit().
+  const recheck = await waitForProcessExit(
+    () => serverManager.getServerProcessDetails(),
+    {
+      polls: 29,
+      intervalMs: 1000,
+      maxElapsedMs: 60 * 1000,
+      sleep: (ms) => serverManager.sleep(ms),
+      context: "Docker update",
+      ownProcesses: processDetails.owned,
+    },
+  );
+  const recheckScanFailed = Boolean(recheck.scanFailed);
+  const stopConfirmed = !recheckScanFailed && !recheck.running;
+  // Two different outcomes, two codes: the scan itself failing is
+  // SERVER_STATE_UNKNOWN (whose copy is about process detection),
+  // while a process still there after 30 s is a server hanging in
+  // its shutdown -- the other way a server gets stuck, with Force
+  // stop as the next step (SERVER_STOP_NOT_CONFIRMED, which Settings
+  // › Updates offers the Dashboard for).
+  if (!stopConfirmed && recheckScanFailed) {
+    return refuse(503, {
+      success: false,
+      error:
+        "The world was saved and a shutdown was sent, but process detection failed while waiting for the server to exit, so the panel can't confirm it stopped. The Docker update was not applied.",
+      code: ErrorCode.SERVER_STATE_UNKNOWN,
+    });
+  }
+  if (!stopConfirmed) {
+    return refuse(503, {
+      success: false,
+      error:
+        "The world was saved and a shutdown was sent, but the server process still hasn't exited, so the Docker update was not applied. Wait a little and try again. If it doesn't exit, use Force stop on the Dashboard, then apply the update again; anything since that save can be lost.",
+      code: ErrorCode.SERVER_STOP_NOT_CONFIRMED,
+    });
+  }
+
+  await logServerEvent(
+    "server_stop",
+    "Server stopped before Docker panel update",
+  );
+  return { stopped: true };
+}
 
 // Exported (not just inline) so server/tests/errorCodeReachability.test.js
 // can call it directly with a fake req/res and assert on the actual res.json
@@ -2708,136 +2853,25 @@ export async function handlePanelUpdateDownload(req, res) {
           });
         }
 
-        // Recreating the container stops every Project Zomboid server in
-        // it, and only the active one is saved and stopped below. Checked
-        // first, so a refusal here never leaves the active server stopped.
-        const otherRunning = await findOtherRunningServers(await getActiveServer());
-        if (otherRunning.scanFailed) {
-          return res.status(503).json({
-            success: false,
-            error:
-              "Can't verify whether the server is stopped because process detection failed. The Docker update was not started.",
-            code: ErrorCode.SERVER_STATE_UNKNOWN,
+        // The controller gets the new image ready first, which takes minutes:
+        // the panel and the game server keep running meanwhile, and the
+        // answer to this request doesn't wait for it. Anything that would
+        // refuse the stop later is worth refusing now.
+        if (controller.canPrepare) {
+          const { refusal: unready } = await checkServersForDockerUpdate(req.app);
+          if (unready) return res.status(unready.status).json(unready.body);
+          const started = checker.startDockerUpdate(async () => {
+            const { refusal: refused, stopped } = await stopServerForDockerUpdate(req.app);
+            return refused ? { refusal: refused.body } : { stopped };
           });
-        }
-        if (otherRunning.servers.length > 0 || otherRunning.unattributed.length > 0) {
-          const names = [
-            ...otherRunning.servers.map((server) => server.name || server.serverName),
-            ...otherRunning.unattributed.map((entry) => `PID ${entry.pid}`),
-          ].join(", ");
-          return res.status(409).json({
-            error: `Stop ${names} before applying a Docker update. Recreating the container stops every Project Zomboid server in it, and only the active server is saved and stopped for you.`,
-            code: ErrorCode.OTHER_SERVERS_RUNNING,
-            params: sanitizeErrorParams({ names }),
-          });
+          return res.status(started.success ? 202 : 409).json(started);
         }
 
-        const processDetails =
-          typeof serverManager.getServerProcessDetails === "function"
-            ? await serverManager.getServerProcessDetails()
-            : null;
-        if (!processDetails || processDetails.scanFailed) {
-          return res.status(503).json({
-            success: false,
-            error:
-              "Can't verify whether the server is stopped because process detection failed. The Docker update was not started.",
-            code: ErrorCode.SERVER_STATE_UNKNOWN,
-          });
-        }
-        const isRunning = Boolean(processDetails.running);
-        if (isRunning) {
-          // The three refusals below each end with the next step. A game
-          // server whose main thread died (42.21's UnsatisfiedLinkError
-          // during a save, 2026-10-01) keeps its process up while RCON keeps
-          // dropping, so the save or the quit fails every time and the
-          // update can't go ahead until the operator uses Force stop -- the
-          // panel never does that for them, since it can lose everything
-          // since the last successful save.
-          const rconService = req.app.get("rconService");
-          if (!rconService?.connected) {
-            return res.status(409).json({
-              error:
-                "Stop the Project Zomboid server before applying a Docker update. RCON is not connected, so the panel can't save the world and stop it for you. If the server is stuck, use Force stop on the Dashboard: while RCON is disconnected it can't save first and stops the server straight away, so anything since the last successful save will be lost.",
-              code: ErrorCode.SERVER_RUNNING_RCON_UNAVAILABLE,
-            });
-          }
-
-          const saved = await rconService.save();
-          if (!saved?.success) {
-            const reason = saved?.error || "unknown error";
-            return res.status(409).json({
-              error: `The world could not be saved (${reason}), so the server was left running and the update was not applied. If the server is stuck, use Force stop on the Dashboard, then apply the update again. Force stop tries one quick save, then stops the server either way, so anything since the last successful save can be lost.`,
-              code: "save_failed",
-              params: sanitizeErrorParams({ reason }),
-            });
-          }
-          const quit = await rconService.quit();
-          if (!quit?.success) {
-            const reason = quit?.error || "unknown error";
-            return res.status(502).json({
-              error: `The world was saved, but the server could not be shut down (${reason}). It is still running, so the update was not applied. Use Force stop on the Dashboard to stop it, then apply the update again.`,
-              code: "stop_failed",
-              params: sanitizeErrorParams({ reason }),
-            });
-          }
-
-          // quit()'s success:true means the RCON "quit" command was
-          // acknowledged or its connection reset -- see rcon.js's own
-          // comment on quit(). Neither proves the JVM has actually finished
-          // exiting: PZ can spend many more seconds flushing world state to
-          // disk after the RCON listener already dropped. downloadUpdate()
-          // below recreates the all-in-one container this same process runs
-          // in, which would kill that in-flight write exactly like starting
-          // a new JVM over a still-running one elsewhere in this codebase
-          // (/wipe, /delete-files, template-apply) -- same corruption class,
-          // just triggered by a container recreation instead of a second
-          // process. Poll the same process-state check those routes rely on
-          // before letting the destructive step proceed: 30 looks a second
-          // apart, never past a minute. A look that can't tell -- likeliest
-          // right as the JVM exits -- doesn't end the wait (GH #190); only
-          // the answer it ends on counts -- see waitForProcessExit().
-          const recheck = await waitForProcessExit(
-            () => serverManager.getServerProcessDetails(),
-            {
-              polls: 29,
-              intervalMs: 1000,
-              maxElapsedMs: 60 * 1000,
-              sleep: (ms) => serverManager.sleep(ms),
-              context: "Docker update",
-              ownProcesses: processDetails.owned,
-            },
-          );
-          const recheckScanFailed = Boolean(recheck.scanFailed);
-          const stopConfirmed = !recheckScanFailed && !recheck.running;
-          // Two different outcomes, two codes: the scan itself failing is
-          // SERVER_STATE_UNKNOWN (whose copy is about process detection),
-          // while a process still there after 30 s is a server hanging in
-          // its shutdown -- the other way a server gets stuck, with Force
-          // stop as the next step (SERVER_STOP_NOT_CONFIRMED, which Settings
-          // › Updates offers the Dashboard for).
-          if (!stopConfirmed && recheckScanFailed) {
-            return res.status(503).json({
-              success: false,
-              error:
-                "The world was saved and a shutdown was sent, but process detection failed while waiting for the server to exit, so the panel can't confirm it stopped. The Docker update was not applied.",
-              code: ErrorCode.SERVER_STATE_UNKNOWN,
-            });
-          }
-          if (!stopConfirmed) {
-            return res.status(503).json({
-              success: false,
-              error:
-                "The world was saved and a shutdown was sent, but the server process still hasn't exited, so the Docker update was not applied. Wait a little and try again. If it doesn't exit, use Force stop on the Dashboard, then apply the update again; anything since that save can be lost.",
-              code: ErrorCode.SERVER_STOP_NOT_CONFIRMED,
-            });
-          }
-
-          await logServerEvent(
-            "server_stop",
-            "Server stopped before Docker panel update",
-          );
-          stoppedServerForThisRequest = true;
-        }
+        // An updater from an older release does it all in one step, with the
+        // container already stopped while it builds.
+        const { refusal: refused, stopped } = await stopServerForDockerUpdate(req.app);
+        if (refused) return res.status(refused.status).json(refused.body);
+        stoppedServerForThisRequest = stopped;
       }
 
       const result = await checker.downloadUpdate();
@@ -3641,6 +3675,13 @@ export function startPlayerPolling() {
         const rosterChanged = currentNames.length !== lastNames.length ||
           currentNames.some((name, index) => name !== lastNames[index]);
 
+        // The first list since the panel (or this server's polling) started
+        // goes out even when it is empty: a tab that stayed open through the
+        // restart still shows the count from before it.
+        if (!baselineWasReady && !rosterChanged && !wasAmbiguous) {
+          io.to("players").emit("players:update", result.players);
+        }
+
         // After an ambiguous list, the pages are shown the real one again
         // even when nobody joined or left meanwhile.
         if (rosterChanged || wasAmbiguous) {
@@ -3937,7 +3978,7 @@ async function startPerfPolling() {
         // refused, INI missing) -- the client then hides the bar and keeps
         // the count, same reader the Discord presence uses.
         maxPlayers: await getMaxPlayersSample(),
-        serverRunning: Boolean(await getObservedServerRunning()),
+        serverRunning: Boolean(await getObservedServerRunning({ reuseRunning: true })),
       };
 
       const recorded = await recordPerformanceSnapshot(snapshot);
@@ -4000,8 +4041,10 @@ export function resetStatusWatchdogBaseline() {
 // why the branching logic (remote / docker-local / docker-managed / local
 // process+RCON+bridge) lives there now instead of here: discordBot.js needed
 // the identical verdict and could not import this module (circular).
-export async function getObservedServerRunning() {
-  return resolveObservedServerRunning(serverManager, rconService, dockerClient);
+// `reuseRunning`: for the watchdog and the performance poll, which look often
+// and only report (ServerManager.getServerProcessDetails()).
+export async function getObservedServerRunning(options) {
+  return resolveObservedServerRunning(serverManager, rconService, dockerClient, options);
 }
 
 // One watchdog cycle: observe ground truth, and if it differs from what we
@@ -4109,7 +4152,7 @@ export function classifyStopReason(serverManager, rconService) {
 
 export async function checkServerStatusNow(detectionReason = "watchdog") {
   try {
-    const running = await getObservedServerRunning();
+    const running = await getObservedServerRunning({ reuseRunning: true });
     const observedServerId = serverManager._serverRecord?.id ?? null;
     if (running === null) {
       // round-6 bug hunt: this used to return here unconditionally, with no

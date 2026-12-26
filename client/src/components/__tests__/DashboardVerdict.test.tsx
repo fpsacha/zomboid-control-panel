@@ -155,7 +155,7 @@ describe('WorkList', () => {
       </MemoryRouter>
     )
     expect(screen.getByText('broken')).toHaveClass('text-destructive')
-    expect(screen.getByText('fine')).toHaveClass('text-success/80')
+    expect(screen.getByText('fine')).toHaveClass('text-success')
   })
 
   it('keeps rows with the same destination distinct across live sorting rerenders', () => {

@@ -14,6 +14,9 @@ vi.mock('@/lib/api', async () => {
   }
 })
 
+const { toast } = vi.hoisted(() => ({ toast: vi.fn() }))
+vi.mock('@/components/ui/use-toast', () => ({ useToast: () => ({ toast, dismiss: vi.fn(), toasts: [] }) }))
+
 const exportCharacter = vi.mocked(panelBridgeApi.exportCharacter)
 const importCharacter = vi.mocked(panelBridgeApi.importCharacter)
 const getExports = vi.mocked(playersApi.getExports)
@@ -139,6 +142,20 @@ describe('CharacterImportExportDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yes, Overwrite Character' }))
 
     await waitFor(() => expect(importCharacter).toHaveBeenCalledWith('Alice', { perks: { Woodwork: 3 } }))
+  })
+
+  it.each([
+    [true, 'Applied 1 skills and 500 items to Alice · The item limit was reached, so some items are missing.'],
+    [undefined, 'Applied 1 skills and 500 items to Alice'],
+  ])('says so when the item limit cut the import short (truncated: %s)', async (truncated, description) => {
+    importCharacter.mockResolvedValue({ success: true, data: { message: '', restored: { perks: 1, items: 500 }, truncated } })
+    render(dialog())
+    fireEvent.change(screen.getByPlaceholderText('Paste character JSON here...'), {
+      target: { value: '{"perks":{"Woodwork":3}}' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, Overwrite Character' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description })))
   })
 
   // The confirm text promises a recovery copy of the player's current data

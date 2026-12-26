@@ -68,7 +68,7 @@ export function Segmented<T extends string = string>({ value, onValueChange, ite
           >
             {item.label}
             {item.count !== undefined && (
-              <span className={cn('tabular-nums', checked ? 'text-muted-foreground' : 'text-muted-foreground/80')}>{item.count}</span>
+              <span className={cn('tabular-nums', checked ? 'text-muted-foreground' : 'text-muted-foreground')}>{item.count}</span>
             )}
           </button>
         )

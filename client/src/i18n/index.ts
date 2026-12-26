@@ -1,30 +1,14 @@
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import { LANGUAGE_CODES, SOURCE_LANGUAGE, isRTL } from './languages'
-import { localeModules } from './localeModules'
+import { TEXT_TIERS, type TextTier } from './bootNamespaces'
+import { fetchLocaleBundle, preloadedLocales, type LocaleBundle } from './localeFiles'
 
 export { LANGUAGES, OFFERED_LANGUAGES, SOURCE_LANGUAGE, LANGUAGE_CODES, isRTL, directionOf } from './languages'
 export type { LanguageDef } from './languages'
 export type SupportedLanguage = string
 
 export const LANGUAGE_STORAGE_KEY = 'zcp-language'
-
-// localeModules holds every client/src/locales/<code>/<namespace>.json file
-// — no per-language, per-namespace import list to maintain. Adding a
-// language folder (or a namespace file within one) is picked up here with
-// no code change. See client/src/locales/README.md.
-const LOCALE_PATH_RE = /\.\.\/locales\/([^/]+)\/([^/]+)\.json$/
-
-const resources: Record<string, Record<string, any>> = {}
-for (const [filePath, mod] of Object.entries(localeModules)) {
-  const match = filePath.match(LOCALE_PATH_RE)
-  if (!match) continue
-  const [, code, namespace] = match
-  resources[code] ??= {}
-  resources[code][namespace] = mod
-}
-
-const namespaces = [...new Set(Object.values(resources).flatMap((r) => Object.keys(r)))]
 
 function isSupportedLanguage(value: string | null | undefined): value is SupportedLanguage {
   return !!value && LANGUAGE_CODES.includes(value)
@@ -122,11 +106,14 @@ function applyDocumentDirection(lang: string): void {
 const initialLanguage = detectInitialLanguage()
 applyDocumentDirection(initialLanguage)
 
+// Only the active language is downloaded, in two parts (bootNamespaces.ts).
+// English is not fetched next to it: localeParity.test.ts fails on any key a
+// language lacks, so there is nothing for it to fill in. It is the fallback
+// for a language whose download failed.
 i18n.use(initReactI18next).init({
-  resources,
+  resources: { ...preloadedLocales }, // i18next adds to this object
   lng: initialLanguage,
   fallbackLng: SOURCE_LANGUAGE,
-  ns: namespaces,
   defaultNS: 'shell',
   interpolation: { escapeValue: false }, // React already escapes interpolated values
   returnEmptyString: false,
@@ -134,13 +121,164 @@ i18n.use(initReactI18next).init({
 
 i18n.on('languageChanged', applyDocumentDirection)
 
-export function setLanguage(lang: SupportedLanguage): void {
+type TextsKey = `${string}/${TextTier}`
+const loadedTexts = new Set<TextsKey>(
+  Object.keys(preloadedLocales).flatMap((code) => TEXT_TIERS.map((tier): TextsKey => `${code}/${tier}`)),
+)
+const failedTexts = new Set<TextsKey>()
+const pendingTexts = new Map<TextsKey, Promise<void>>()
+
+function addTexts(code: string, bundle: LocaleBundle): void {
+  for (const [namespace, texts] of Object.entries(bundle)) {
+    i18n.addResourceBundle(code, namespace, texts, false, true, { silent: true, skipCopy: true })
+  }
+}
+
+function loadTexts(code: string, tier: TextTier): Promise<void> {
+  const key: TextsKey = `${code}/${tier}`
+  if (loadedTexts.has(key)) return Promise.resolve()
+  const pending = pendingTexts.get(key)
+  if (pending) return pending
+  const load = fetchLocaleBundle(code, tier)
+    .then(
+      (bundle) => {
+        addTexts(code, bundle)
+        loadedTexts.add(key)
+        failedTexts.delete(key)
+      },
+      (error) => {
+        failedTexts.add(key)
+        throw error
+      },
+    )
+    .finally(() => pendingTexts.delete(key))
+  pendingTexts.set(key, load)
+  return load
+}
+
+// Whether the signed-in part of the panel is on screen (AppTextsGate).
+// While it is, a language switch waits for both parts, so no page flashes
+// raw keys.
+let appTextsInUse = false
+export function setAppTextsInUse(inUse: boolean): void {
+  appTextsInUse = inUse
+}
+
+const tiersInUse = (): readonly TextTier[] => (appTextsInUse ? TEXT_TIERS : ['boot'])
+const isLoaded = (code: string, tiers: readonly TextTier[]) => tiers.every((tier) => loadedTexts.has(`${code}/${tier}`))
+
+async function loadLanguage(code: string, tiersNeeded = tiersInUse): Promise<void> {
+  // Checked again after the wait: signing in meanwhile needs the second part.
+  while (!isLoaded(code, tiersNeeded())) {
+    await Promise.all(tiersNeeded().map((tier) => loadTexts(code, tier)))
+  }
+}
+
+/**
+ * Loads what the first screen needs. A language that fails to download is
+ * replaced by English, and tried again in the background. Rejects only when
+ * English fails too.
+ */
+export async function loadBootTexts(): Promise<void> {
+  const wanted = getCurrentLanguage()
+  try {
+    await loadTexts(wanted, 'boot')
+  } catch (error) {
+    if (wanted === SOURCE_LANGUAGE) throw error
+    await loadTexts(SOURCE_LANGUAGE, 'boot')
+    // Really switch, rather than lean on fallbackLng: Arabic's right-to-left
+    // layout would otherwise stay around English texts.
+    await i18n.changeLanguage(SOURCE_LANGUAGE)
+    recoverLanguage(wanted, tiersInUse)
+  }
+}
+
+/** Loads the rest of the current language, with the same English fallback. */
+export async function loadAppTexts(): Promise<void> {
+  const wanted = getCurrentLanguage()
+  try {
+    await loadTexts(wanted, 'app')
+  } catch (error) {
+    if (wanted === SOURCE_LANGUAGE) throw error
+    await loadTexts(SOURCE_LANGUAGE, 'app')
+    recoverLanguage(wanted, () => TEXT_TIERS)
+  }
+}
+
+export function appTextsReady(language: string): boolean {
+  return (
+    loadedTexts.has(`${language}/app`) ||
+    // Only once its own download failed: English must not flash up first.
+    (failedTexts.has(`${language}/app`) && loadedTexts.has(`${SOURCE_LANGUAGE}/app`))
+  )
+}
+
+const RECOVERY_DELAYS_MS = [5_000, 15_000, 45_000]
+let stopRecovery: (() => void) | null = null
+
+// Tries a failed language again a few times, and whenever the network comes
+// back, then switches to it. A pick in the language menu ends it.
+function recoverLanguage(code: string, tiersNeeded: () => readonly TextTier[]): void {
+  stopRecovery?.()
+  let stopped = false
+  let failures = 0
+  let timer: number | undefined
+  const stop = () => {
+    stopped = true
+    window.clearTimeout(timer)
+    window.removeEventListener('online', attempt)
+    if (stopRecovery === stop) stopRecovery = null
+  }
+  const schedule = () => {
+    window.clearTimeout(timer)
+    if (failures < RECOVERY_DELAYS_MS.length) timer = window.setTimeout(attempt, RECOVERY_DELAYS_MS[failures])
+  }
+  async function attempt() {
+    try {
+      await loadLanguage(code, tiersNeeded)
+    } catch {
+      failures += 1
+      if (!stopped) schedule()
+      return
+    }
+    if (stopped) return
+    stop()
+    // Also when it is already the active language: this re-renders the texts
+    // that English stood in for.
+    await i18n.changeLanguage(code)
+  }
+  stopRecovery = stop
+  window.addEventListener('online', attempt)
+  schedule()
+}
+
+let latestPick = 0
+
+/**
+ * Switches language once its texts are here, and remembers the choice.
+ * Resolves false if they could not be downloaded: nothing changed then, and
+ * calling again retries.
+ */
+export async function setLanguage(lang: SupportedLanguage): Promise<boolean> {
+  const pick = ++latestPick
+  // No await when everything is loaded, so the switch is immediate.
+  if (!isLoaded(lang, tiersInUse())) {
+    try {
+      await loadLanguage(lang)
+    } catch {
+      return pick !== latestPick
+    }
+    if (pick !== latestPick) return true
+  }
+  stopRecovery?.()
   void i18n.changeLanguage(lang)
   try {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, lang)
   } catch {
     // ignore — language just won't persist across reloads
   }
+  if (!appTextsInUse) void loadAppTexts().catch(() => {}) // AppTextsGate retries
+  return true
 }
 
 export function getCurrentLanguage(): SupportedLanguage {

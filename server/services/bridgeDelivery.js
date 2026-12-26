@@ -43,8 +43,11 @@ import {
 import { BRIDGE_MOD_ID as CONTRACT_BRIDGE_MOD_ID, DELIVERY_METHODS } from "./bridgeDeliveryContract.js";
 import {
   checkBridgeInstalled,
+  checkModCopy,
   getBundledBridgeVersion,
   installBridge,
+  installModCopy,
+  removeModCopy,
   resolveInstallDir,
   resolveTargetPath,
 } from "./panelBridgeInstaller.js";
@@ -487,7 +490,10 @@ function resolveHostOs(server) {
 async function resolveServerRunning(deps) {
   if (!deps?.serverManager) return null;
   try {
-    const running = await resolveObservedServerRunning(deps.serverManager, deps.rconService);
+    // reuseRunning: set by the status route, which only shows the answer.
+    const running = await resolveObservedServerRunning(deps.serverManager, deps.rconService, undefined, {
+      reuseRunning: deps.reuseRunning === true,
+    });
     return typeof running === "boolean" ? running : null;
   } catch {
     return null;
@@ -617,6 +623,14 @@ function heartbeatFromPreviousRun(ctx, restartedSinceSwitch) {
 function workshopCopyWithChecksumOn(iniText) {
   if (iniText === null || iniText === undefined) return false;
   return readGameIniList(iniText, "Mods").entries.includes(BRIDGE_MOD_ID) && getEffectiveChecksum(iniText);
+}
+
+// Whether the game would load the bridge as a mod of its own (its id in the
+// Mods= list the game reads). The panel's server-only copy must not be there
+// then: the game would find it in the mods folder, tell joining players they
+// need it, and refuse them.
+function modsListNamesBridge(iniText) {
+  return iniText !== null && iniText !== undefined && readGameIniList(iniText, "Mods").entries.includes(BRIDGE_MOD_ID);
 }
 
 function isLooseLua(file) {
@@ -831,6 +845,27 @@ function workshopItemOnDisk(ctx, release, workshopId) {
   };
 }
 
+// Project Zomboid 42.23 gives file access only to mods, so the panel-installed
+// file runs a server-only mod copy there (panelBridgeInstaller's
+// installModCopy()). When the latest run's log shows the game refusing the
+// loose file, what gets PanelBridge back:
+//   restart   both files are in place, written after that run started
+//   install   the panel can put them in place (it hasn't yet)
+//   workshop  it can't, or a run that had both was refused all the same
+// null when nothing was refused, or the next start of a stopped server
+// already fixes it.
+function resolveLooseFix(ctx) {
+  const { server, serverRunning, gameStartedAtMs } = ctx;
+  if (!scanLooseBridgeRefused(server.zomboidDataPath)) return null;
+  const copy = checkModCopy(server);
+  if (copy.state === "foreign" || copy.state === "unavailable" || modsListNamesBridge(ctx.iniText)) return "workshop";
+  const loose = checkBridgeInstalled(server);
+  if (copy.state !== "ok" || !loose.installed || loose.needsUpdate) return "install";
+  if (serverRunning === false) return null;
+  const hadBoth = gameStartedAtMs !== null && copy.writtenAt !== null && copy.writtenAt < gameStartedAtMs - PREVIOUS_RUN_SLACK_MS;
+  return hadBoth ? "workshop" : "restart";
+}
+
 async function statusFromContext(ctx) {
   const { server, release, method, access, effectiveWorkshopId, live, serverRunning } = ctx;
   const restartedSinceSwitch = computeRestartedSinceSwitch(
@@ -912,8 +947,7 @@ async function statusFromContext(ctx) {
     steamModeOff = steamStartup ? !steamStartup.steam : launchSkipsSteam(server);
   }
 
-  const looseRefused =
-    method === "local" && access === "automatic" && scanLooseBridgeRefused(server.zomboidDataPath);
+  const looseFix = method === "local" && access === "automatic" ? resolveLooseFix(ctx) : null;
 
   return {
     serverId: String(server.id),
@@ -943,7 +977,8 @@ async function statusFromContext(ctx) {
     lastStartFailure,
     steamReportsUnavailable,
     steamModeOff,
-    looseRefused,
+    looseRefused: looseFix !== null,
+    looseFix,
     modAutoRestart: modChecker?.autoRestartEnabled === true,
     bundledVersion: getBundledBridgeVersion(),
     checksum: {
@@ -969,6 +1004,18 @@ function assertMethod(to) {
       'PanelBridge delivery must be "local" or "workshop".',
     );
   }
+}
+
+// The profiles of an install group with a data folder to put the server-only
+// copy in, one per folder.
+function modCopyTargets(group) {
+  const seen = new Set();
+  return (group || []).filter((member) => {
+    // checkModCopy() first: it judges the folder before anything touches it.
+    if (checkModCopy(member).state === "unavailable" || !fs.existsSync(member.zomboidDataPath)) return false;
+    const key = installDirKey(member.zomboidDataPath);
+    return !seen.has(key) && Boolean(seen.add(key));
+  });
 }
 
 function buildSteps(ctx, to, warnings) {
@@ -1000,8 +1047,16 @@ function buildSteps(ctx, to, warnings) {
       steps.push({ kind: "archiveFile", file: file.path, fileKind: file.kind, recognized: file.recognized });
       if (!file.recognized) warnings.add("unrecognizedLooseFile");
     }
+    for (const { state, path: dir } of modCopyTargets(ctx.group).map(checkModCopy)) {
+      if (state === "ok" || state === "outdated") steps.push({ kind: "removeCopy", file: dir });
+    }
   } else {
     steps.push({ kind: "installFile", file: resolveTargetPath(ctx.server), version: getBundledBridgeVersion() });
+    for (const { state, path: dir } of modCopyTargets(ctx.group).map(checkModCopy)) {
+      if (state === "missing" || state === "outdated") {
+        steps.push({ kind: "installFile", file: dir, version: getBundledBridgeVersion() });
+      }
+    }
     const ids = knownWorkshopIds(ctx.effectiveWorkshopId, ctx.group);
     for (const { server, iniPath } of targets) {
       const text = readIniTextSafe(iniPath) ?? "";
@@ -1366,6 +1421,16 @@ export async function applyDeliverySwitch(
       throw new DeliveryError(null, 500, "The PanelBridge delivery switch failed.", null, restored);
     }
 
+    // The server-only copy, now that the settings files agree with the
+    // method (see modsListNamesBridge). Best-effort and not undone: the next
+    // start tries again.
+    if (ctx.access === "automatic") {
+      for (const member of modCopyTargets(ctx.group)) {
+        if (to === "local") installModCopy(member);
+        else removeModCopy(member);
+      }
+    }
+
     log.info(
       `PanelBridge delivery for ${displayName(ctx.server)} switched ${plan.from} -> ${to}` +
         `${ctx.sharedWith.length ? ` (with ${ctx.sharedWith.map((s) => s.name).join(", ")})` : ""}` +
@@ -1460,6 +1525,11 @@ async function reconcileWorkshopIni(fresh, id, actions, warnings) {
   }
 }
 
+function takeModCopyOut(server, actions) {
+  const { removed, path: dir } = removeModCopy(server);
+  if (removed) actions.push({ kind: "modCopyRemoved", path: dir });
+}
+
 async function reconcileInner(server, reason) {
   if (!server) return { method: null, skipped: "noServer", actions: [], warnings: [] };
   if (server.isRemote) return { method: null, skipped: "remote", actions: [], warnings: [] };
@@ -1510,6 +1580,7 @@ async function reconcileInner(server, reason) {
       // or to switch back (which removes the entries and turns the check
       // off) is the operator's choice, and GET /delivery offers both
       // (local-workshop-loaded).
+      takeModCopyOut(fresh, actions);
       warnings.push("workshopEntriesWithChecksum");
       log.warn(
         `${ownIniPath} loads PanelBridge from the Steam Workshop (Mods= lists ${BRIDGE_MOD_ID}) with DoLuaChecksum on, ` +
@@ -1538,8 +1609,18 @@ async function reconcileInner(server, reason) {
             actions.push({ kind: installed.installed ? "updated" : "installed", path: result.targetPath });
           }
         }
+        // The half Project Zomboid 42.23+ runs. A warning, not a failed
+        // install: older games work without it.
+        if (modsListNamesBridge(ownIniPath ? readIniTextSafe(ownIniPath) : null)) {
+          takeModCopyOut(fresh, actions);
+        } else {
+          const copy = installModCopy(fresh, { createDataFolder: reason === "launch" });
+          if (copy.updated) actions.push({ kind: "modCopyInstalled", path: copy.path });
+          else if (!copy.success && copy.state !== "unavailable") warnings.push("modCopyFailed");
+        }
       }
     } else {
+      takeModCopyOut(fresh, actions);
       const loose = listLooseBridgeFiles(installDir).filter(isLooseLua);
       if (loose.length > 0) {
         try {

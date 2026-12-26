@@ -325,12 +325,13 @@ const LOG_LIST_MAX = 200;
 const LOG_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const LOG_EXTENSIONS = ['.txt', '.log'];
 const REMOTE_DIRECTORY_CHECK_MS = 60000;
-// Commands kept in the remote inbox after the mod took them, as in
-// PanelBridge's own cleanup, and how many are deleted per sync: each is a
-// round trip the results wait for.
-const REMOTE_INBOX_KEEP = 200;
+// Files kept in the remote inbox and outbox after they were read, as in
+// PanelBridge's own cleanup, and how many are deleted per folder and sync:
+// each is a round trip the results wait for.
+const REMOTE_QUEUE_KEEP = 200;
 const REMOTE_DELETES_PER_SYNC = 10;
 const COMMAND_FILE_PATTERN = /^cmd-(\d+)\.json$/;
+const RESULT_FILE_PATTERN = /^res-(\d+)\.json(?:\.txt)?$/;
 const MAX_BRIDGE_FILE_BYTES = 16 * 1024 * 1024;
 
 export function validateSftpLogConfig(config) {
@@ -417,12 +418,16 @@ export async function readSftpLogTail(rawConfig, fileName, requestedBytes) {
  * in this bridge folder), or 0 when it doesn't say.
  */
 export function readLastCommandSeq(folder) {
+  return readModQueueNumber(folder, 'lastCommandSeq');
+}
+
+function readModQueueNumber(folder, field) {
   for (const name of ['queue-state-lua.json.txt', 'queue-state-lua.json']) {
     const file = path.join(folder, name);
     // codeql[js/path-injection] folder is the configured bridge folder or the SFTP cache folder, name a constant.
     if (!fs.existsSync(file)) continue;
     try {
-      const seq = Number(JSON.parse(readModFileCapped(file)).lastCommandSeq);
+      const seq = Number(JSON.parse(readModFileCapped(file))[field]);
       return Number.isFinite(seq) && seq > 0 ? Math.floor(seq) : 0;
     } catch {
       return 0;
@@ -455,8 +460,11 @@ export class PanelBridgeSftpTransport {
     this.lastLoggedError = null;
     this.lastLoggedErrorAt = 0;
     this.nextRemoteDirectoryCheckAt = 0;
-    this.nextRemoteInboxListAt = 0;
-    this.remoteInboxDone = [];
+    // Per remote queue folder: the files to delete, and when to list it again.
+    this.remotePrune = {
+      inbox: { done: [], nextListAt: 0 },
+      outbox: { done: [], nextListAt: 0 },
+    };
     this.transferId = crypto.randomBytes(6).toString('hex');
   }
 
@@ -656,25 +664,40 @@ export class PanelBridgeSftpTransport {
   // so they pile up. Only commands the mod's own state file says it took;
   // the caller has just downloaded that file.
   async pruneRemoteInbox() {
-    const deleteUpTo = readLastCommandSeq(this.cachePath) - REMOTE_INBOX_KEEP;
+    await this.pruneRemoteFolder('inbox', COMMAND_FILE_PATTERN, readLastCommandSeq(this.cachePath));
+  }
+
+  // Deletes old results from the remote outbox, which grew without end. Only
+  // results the panel has read, and only below the number the mod itself is
+  // at: after the mod's numbering started over, a low number is a new result
+  // the panel hasn't read yet.
+  async pruneRemoteOutbox() {
+    const read = Number(this.readLocalQueueStateNodeSnapshot()?.lastConsumedResultSeq) || 0;
+    const written = readModQueueNumber(this.cachePath, 'nextResultSeq') - 1;
+    await this.pruneRemoteFolder('outbox', RESULT_FILE_PATTERN, Math.min(read, written));
+  }
+
+  async pruneRemoteFolder(folder, pattern, finishedSeq) {
+    const deleteUpTo = finishedSeq - REMOTE_QUEUE_KEEP;
     if (deleteUpTo <= 0) return;
-    const done = (name) => Number(COMMAND_FILE_PATTERN.exec(name)?.[1] ?? Infinity) <= deleteUpTo;
+    const state = this.remotePrune[folder];
+    const done = (name) => Number(pattern.exec(name)?.[1] ?? Infinity) <= deleteUpTo;
     const client = await this.connect();
     try {
-      if (this.remoteInboxDone.length === 0) {
-        if (Date.now() < this.nextRemoteInboxListAt) return;
-        this.nextRemoteInboxListAt = Date.now() + REMOTE_DIRECTORY_CHECK_MS;
-        const entries = await this.call(client, (c) => c.list(this.remote('inbox')));
-        this.remoteInboxDone = entries.filter((entry) => entry.type === '-' && done(entry.name)).map((entry) => entry.name);
+      if (state.done.length === 0) {
+        if (Date.now() < state.nextListAt) return;
+        state.nextListAt = Date.now() + REMOTE_DIRECTORY_CHECK_MS;
+        const entries = await this.call(client, (c) => c.list(this.remote(folder)));
+        state.done = entries.filter((entry) => entry.type === '-' && done(entry.name)).map((entry) => entry.name);
       }
-      for (const name of this.remoteInboxDone.splice(0, REMOTE_DELETES_PER_SYNC)) {
-        if (done(name)) await this.call(client, (c) => c.delete(this.remote(`inbox/${name}`)));
+      for (const name of state.done.splice(0, REMOTE_DELETES_PER_SYNC)) {
+        if (done(name)) await this.call(client, (c) => c.delete(this.remote(`${folder}/${name}`)));
       }
     } catch (error) {
       // Housekeeping: a refused delete must not fail the sync. Listed again later.
-      this.remoteInboxDone = [];
+      state.done = [];
       if (error?.code === 'ETIMEDOUT') throw error;
-      log.debug(`Could not clean up the remote inbox: ${error.message}`);
+      log.debug(`Could not clean up the remote ${folder}: ${error.message}`);
     }
   }
 
@@ -838,7 +861,10 @@ export class PanelBridgeSftpTransport {
       await this.syncModFile('status.json');
       const queueStateFile = await this.syncModFile('queue-state-lua.json');
       await this.syncOutbox();
-      if (queueStateFile) await this.pruneRemoteInbox();
+      if (queueStateFile) {
+        await this.pruneRemoteInbox();
+        await this.pruneRemoteOutbox();
+      }
       this.lastSyncAt = Date.now();
       this.lastLatencyMs = this.lastSyncAt - startedAt;
       this.lastError = null;

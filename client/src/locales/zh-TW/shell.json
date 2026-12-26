@@ -117,6 +117,11 @@
   "languageSwitcher": {
     "label": "語言"
   },
+  "textsLoad": {
+    "languageFailedTitle": "無法載入語言 {{language}}",
+    "panelFailedTitle": "面板未能完成載入",
+    "failedDescription": "部分文字無法下載。請檢查網路連線，然後重試。如果面板剛剛更新過，請重新整理頁面。"
+  },
   "authSession": {
     "signOutFailedTitle": "登出要求未送達面板",
     "signOutFailedDescription": "您在此瀏覽器中仍為登入狀態。請檢查與面板的連線，然後重試。",

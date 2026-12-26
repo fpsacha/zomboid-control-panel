@@ -117,6 +117,11 @@
   "languageSwitcher": {
     "label": "Sprache"
   },
+  "textsLoad": {
+    "languageFailedTitle": "{{language}} konnte nicht geladen werden",
+    "panelFailedTitle": "Das Panel konnte nicht fertig geladen werden",
+    "failedDescription": "Einige Texte konnten nicht heruntergeladen werden. Prüfe deine Verbindung und versuche es dann erneut. Wenn das Panel gerade aktualisiert wurde, lade die Seite neu."
+  },
   "authSession": {
     "signOutFailedTitle": "Die Abmeldung hat das Panel nicht erreicht",
     "signOutFailedDescription": "Du bist in diesem Browser weiterhin angemeldet. Prüfe die Verbindung zum Panel und versuche es dann erneut.",

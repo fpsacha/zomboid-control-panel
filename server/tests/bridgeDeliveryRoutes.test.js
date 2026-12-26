@@ -285,8 +285,8 @@ describe("end to end: panel-installed -> Steam Workshop -> panel-installed", () 
 
     // Back to panel-installed: preview == apply again.
     const back = await call("POST", "/api/panel-bridge/delivery", { body: { serverId: "s1", method: "local", dryRun: true } });
-    expect(back.body.steps.map((step) => step.kind)).toEqual(["installFile", "iniRemove", "iniRemove", "iniSet", "recordMethod"]);
-    expect(back.body.steps[3]).toMatchObject({ key: "DoLuaChecksum", value: "false", before: "true" });
+    expect(back.body.steps.map((step) => step.kind)).toEqual(["installFile", "installFile", "iniRemove", "iniRemove", "iniSet", "recordMethod"]);
+    expect(back.body.steps[4]).toMatchObject({ key: "DoLuaChecksum", value: "false", before: "true" });
     expect(back.body.warnings).toContain("checksumWillBeTurnedOff");
     const backApplied = await call("POST", "/api/panel-bridge/delivery", {
       body: { serverId: "s1", method: "local", dryRun: false, expectedFrom: "workshop" },

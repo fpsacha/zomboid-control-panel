@@ -464,6 +464,8 @@
   "SFTP_PATH_OCCUPIED": "{{detail}} Solución: Elimina o renombra el directorio que ocupa esa ruta de archivo del puente y vuelve a ejecutar «Verificar y preparar SFTP».",
   "SFTP_HOST_KEY_MISMATCH": "{{detail}} Solución: la clave de host SSH de este servidor no es la que el panel guardó en su primera conexión. Si reconstruiste o reinstalaste el servidor, confirma la nueva clave con tu proveedor y luego usa «Confiar en la nueva clave de host» en Ajustes › PanelBridge › SFTP. Si nada cambió en el servidor, no confíes en ella: alguien podría estar interceptando la conexión.",
   "SFTP_HOST_KEY_NOT_PRESENTED": "Este servidor ya no presenta esa clave de host, así que no se confió en ninguna. Vuelve a conectarte y compara la clave que muestra el panel antes de confiar en ella.",
+  "SFTP_SERVER_CHANGED": "El servidor activo o su configuración SFTP cambió mientras tanto, así que no se guardó nada. Comprueba qué servidor está activo, recarga la página e inténtalo de nuevo.",
+  "SFTP_CONNECTION_NOT_ASSIGNED": "No se cambió nada: este servidor ya tiene su propia conexión SFTP, o la guardada ya no existe.",
   "SFTP_PASSWORD_REQUIRED": "Introduce la contraseña SFTP de este host. La contraseña guardada solo se usa con el host, el puerto y el nombre de usuario guardados.",
   "SFTP_UNREACHABLE": "{{detail}} Solución: Comprueba el host y el puerto SFTP, el cortafuegos, y que el proveedor de alojamiento permita SFTP desde este equipo del panel.",
   "SFTP_UNKNOWN": "{{detail}} Solución: Vuelve a ejecutar «Verificar y preparar SFTP». Si sigue fallando, descarga un paquete de soporte e incluye sftp-diagnostics.json.",
@@ -552,7 +554,7 @@
   "SERVERS_ACTION_ACTIVE_SERVER": "{{name}} es el servidor activo: usa Iniciar, Detener y Reiniciar del propio Tablero.",
   "SERVERS_ACTION_REMOTE_REFUSED": "{{name}} se ejecuta en otra máquina, así que el panel no lo inicia, detiene ni reinicia desde la lista de servidores. Muéstralo en el Tablero para detenerlo por RCON.",
   "SERVERS_ACTION_STATE_UNKNOWN": "El panel no puede saber si {{name}} está en ejecución, así que no hizo nada. Inténtalo de nuevo en un momento.",
-  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} nunca se ha iniciado y no tiene contraseña de administrador, así que Project Zomboid se quedaría esperando en la consola una que el panel no puede introducir. Define una contraseña de administrador para él en Mis servidores y vuelve a iniciarlo.",
+  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} nunca se ha iniciado y no tiene contraseña de administrador, así que Project Zomboid se quedaría esperando en la consola una que el panel no puede introducir. Define una contraseña de administrador para él en Servidores y vuelve a iniciarlo.",
   "SERVERS_STOP_RCON_UNAVAILABLE": "RCON de {{name}} no responde, así que el panel no puede guardar su mundo ni detenerlo. Si está bloqueado, muéstralo en el Tablero y usa «Forzar detención» allí.",
   "SERVERS_STOP_SAVE_FAILED": "No se pudo guardar el mundo de {{name}} ({{reason}}), así que sigue en ejecución. Si está bloqueado, muéstralo en el Tablero y usa «Forzar detención» allí.",
   "CONFIG_CORS_DIAGNOSTICS_UNAVAILABLE": "El diagnóstico de CORS no está disponible",
@@ -696,5 +698,14 @@
   "FOLDER_NETWORK_SHARE_REFUSED": "Esta carpeta está en un recurso compartido de red o es una ruta de dispositivo de Windows. Elige una carpeta de este equipo, o asigna primero el recurso compartido a una letra de unidad.",
   "PANEL_DATA_FOLDER_REFUSED": "La carpeta de datos del panel no puede ser su carpeta de programa, una carpeta dentro de ella (salvo su propia carpeta de datos), una carpeta que la contenga ni una carpeta que el panel sirve a los navegadores web. Elige otra carpeta.",
   "PANEL_PATHS_FIXED_IN_CONTAINER": "En Docker, los volúmenes del contenedor del panel deciden dónde se guardan sus datos y registros. Una carpeta elegida aquí se perdería al recrear el contenedor, algo que hace cada actualización del panel. Asigna en su lugar otra carpeta del equipo anfitrión a /app/data o /app/logs.",
-  "PANEL_RESTART_NOT_SUPERVISED": "El panel se ejecuta desde el código fuente, así que nada lo volvería a iniciar al detenerse. Sigue en marcha. Para reiniciarlo, detenlo y vuelve a iniciarlo donde lo iniciaste."
+  "PANEL_RESTART_NOT_SUPERVISED": "El panel se ejecuta desde el código fuente, así que nada lo volvería a iniciar al detenerse. Sigue en marcha. Para reiniciarlo, detenlo y vuelve a iniciarlo donde lo iniciaste.",
+  "MAP_SOURCE_INVALID_URL": "Escribe una dirección completa que empiece por https://. Una dirección de teselas también necesita {z}, {x} e {y} después del nombre del sitio.",
+  "MAP_SOURCE_PRIVATE_ADDRESS": "Esta dirección pertenece a una red privada o local. Usa una dirección pública o pon el mapa en la carpeta custom-maps del panel.",
+  "MAP_SOURCE_UNREACHABLE": "El panel no pudo conectar con esa dirección. Compruébala e inténtalo de nuevo.",
+  "MAP_SOURCE_REDIRECTS": "Esa dirección redirige a otra. Escribe la dirección final.",
+  "MAP_SOURCE_NOT_A_MAP": "El panel no encontró allí ningún mapa que pueda leer. Comprueba la dirección y el tipo de mapa elegido.",
+  "MAP_SOURCE_INVALID_NUMBERS": "Estos números no encajan entre sí. Comprueba los niveles de zoom, el tamaño de tesela y el tamaño del mundo.",
+  "MAP_SOURCE_FOLDER_NOT_FOUND": "No hay ningún mapa hecho con pzmap2dzi en esa carpeta. Elige otra carpeta.",
+  "MAP_SOURCE_CREDIT_REQUIRED": "Indica quién hizo este mapa. El panel lo muestra en el mapa.",
+  "MAP_SOURCE_SERVER_CHANGED": "El servidor activo ha cambiado. Comprueba los ajustes del mapa y guarda de nuevo."
 }

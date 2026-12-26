@@ -789,9 +789,9 @@
       "storage": {
         "lockProtection": {
           "warn": {
-            "label": "Duplicate-instance protection is disabled",
-            "message": "The panel could not create its startup lock file ({{code}}) and is running without protection against a second instance starting against the same data directory.",
-            "hint": "This is expected on a deliberately read-only or access-restricted data directory. If that wasn't intentional, check permissions on the data directory; otherwise make sure your deployment only ever runs one panel instance at a time."
+            "label": "La protección contra instancias duplicadas está desactivada",
+            "message": "El panel no pudo crear su archivo de bloqueo de inicio ({{code}}) y se está ejecutando sin protección contra una segunda instancia que se inicie con el mismo directorio de datos.",
+            "hint": "Es normal si el directorio de datos es de solo lectura o de acceso restringido a propósito. Si no era tu intención, comprueba los permisos del directorio de datos; si lo era, asegúrate de que solo se ejecute una instancia del panel a la vez."
           }
         },
         "saveSize": {
@@ -932,9 +932,9 @@
         },
         "rollback": {
           "warn": {
-            "label": "An update was automatically rolled back",
-            "message": "Version {{version}} failed to complete its startup handshake and was automatically reverted. You are currently running v{{currentVersion}}.",
-            "hint": "This build likely has a real problem, not a one-off -- check logs/supervisor.log from around the time of the revert before retrying the same version. Delete .update-rollback-notice.json from the install folder to dismiss this notice."
+            "label": "Una actualización se revirtió automáticamente",
+            "message": "La versión {{version}} no pudo completar el arranque y se revirtió automáticamente. Ahora estás ejecutando la v{{currentVersion}}.",
+            "hint": "Es probable que esta versión tenga un problema real, no algo puntual. Revisa logs/supervisor.log en torno a la hora de la reversión antes de volver a intentar la misma versión. Elimina .update-rollback-notice.json de la carpeta de instalación para descartar este aviso."
           }
         }
       },

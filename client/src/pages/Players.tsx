@@ -108,6 +108,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useConfirm } from '@/contexts/ConfirmContext'
 import { useSocket } from '@/contexts/SocketContext'
 import { cn } from '@/lib/utils'
+import { revealWhenStacked } from '@/lib/revealBelow'
 import { CharacterImportExportDialog, type SavedCharacterExport } from '@/components/players/CharacterImportExportDialog'
 import { CharacterTab } from '@/components/players/CharacterTab'
 import { CharacterHintsBadge } from '@/components/players/CharacterHintsBadge'
@@ -1510,14 +1511,7 @@ export default function Players() {
   // On a phone the player card sits under the lists: bring it into view, or
   // the click seems to do nothing.
   const playerCardRef = useRef<HTMLDivElement>(null)
-  const revealPlayerCard = () => {
-    if (typeof window.matchMedia !== 'function') return
-    if (!window.matchMedia('(max-width: 1023px)').matches) return
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    requestAnimationFrame(() => {
-      playerCardRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
-    })
-  }
+  const revealPlayerCard = () => revealWhenStacked(() => playerCardRef.current, 1024)
   // A roster click selects at once, even mid-typing. Another player's note
   // replaces the one in the box, so an unsaved note asks first.
   const confirmLeave = useConfirmLeave()
@@ -1619,11 +1613,13 @@ export default function Players() {
     void fetchActivityLogs(query || undefined, { manual: true })
   }
 
+  const playersUnknown = playersLoadError !== null && players.length === 0
   const statItems: StatStripItem[] = [
     {
       id: 'online',
       label: t('summary.online'),
-      value: players.length,
+      // Not a 0 when the list could not be read.
+      value: playersUnknown ? '—' : players.length,
       icon: Users,
       tone: players.length > 0 ? 'success' : 'default',
       onClick: () => changeList('online'),
@@ -1807,12 +1803,14 @@ export default function Players() {
                 ) : players.length === 0 ? (
                   <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
                     <div className="flex h-12 w-12 items-center justify-center rounded-full border border-border/60 bg-muted/30">
-                      <Users className="h-6 w-6 text-muted-foreground/70" />
+                      <Users className="h-6 w-6 text-muted-foreground" />
                     </div>
-                    <p className="mt-3 text-sm font-medium">{t('roster.onlineEmptyTitle')}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {t('roster.onlineEmptyDesc')}
-                    </p>
+                    <p className="mt-3 text-sm font-medium">{playersUnknown ? t('loadErrors.players') : t('roster.onlineEmptyTitle')}</p>
+                    {!playersUnknown && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {t('roster.onlineEmptyDesc')}
+                      </p>
+                    )}
                     {offlineRoster.length > 0 && (
                       <Button variant="ghost" size="sm" className="mt-4 text-xs text-muted-foreground" onClick={() => changeList('roster')}>
                         <Users className="me-1.5 h-3.5 w-3.5" />
@@ -1928,7 +1926,7 @@ export default function Players() {
             <TabsContent value="roster" className={ROSTER_LIST_CLASS}>{
                 offlineRoster.length === 0 ? (
                   <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
-                    <Users className="h-6 w-6 text-muted-foreground/70" />
+                    <Users className="h-6 w-6 text-muted-foreground" />
                     <p className="mt-3 text-sm font-medium">
                       {playerSearchFilter ? t('roster.rosterEmptySearchTitle') : t('roster.rosterEmptyNoSearchTitle')}
                     </p>
@@ -1988,7 +1986,7 @@ export default function Players() {
             <TabsContent value="banned" className={ROSTER_LIST_CLASS}>{
                 filteredBans.length === 0 ? (
                   <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
-                    <Ban className="h-6 w-6 text-muted-foreground/70" />
+                    <Ban className="h-6 w-6 text-muted-foreground" />
                     <p className="mt-3 text-sm font-medium">
                       {playerSearchFilter ? t('roster.bannedEmptySearchTitle') : t('roster.bannedEmptyNoSearchTitle')}
                     </p>
@@ -2042,7 +2040,7 @@ export default function Players() {
             <TabsContent value="whitelist" className={ROSTER_LIST_CLASS}>{
                 !whitelistAvailable ? (
                   <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
-                    <Shield className="h-6 w-6 text-muted-foreground/70" />
+                    <Shield className="h-6 w-6 text-muted-foreground" />
                     <p className="mt-3 text-sm font-medium">{t('roster.whitelistUnavailableTitle')}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{whitelistError || t('roster.whitelistUnavailableFallback')}</p>
                   </div>
@@ -2052,7 +2050,7 @@ export default function Players() {
                   </div>
                 ) : filteredWhitelist.length === 0 ? (
                   <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
-                    <Shield className="h-6 w-6 text-muted-foreground/70" />
+                    <Shield className="h-6 w-6 text-muted-foreground" />
                     <p className="mt-3 text-sm font-medium">{playerSearchFilter ? t('roster.whitelistEmptySearchTitle') : t('roster.whitelistEmptyNoSearchTitle')}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{playerSearchFilter ? t('roster.whitelistEmptySearchDesc') : t('roster.whitelistEmptyNoSearchDesc')}</p>
                   </div>
@@ -2340,7 +2338,7 @@ export default function Players() {
                     title={t('dossier.kickTitle')}
                   >
                     <UserX aria-hidden="true" />
-                    <span className="hidden sm:inline">{t('dossier.kickButton')}</span>
+                    {t('dossier.kickButton')}
                   </Button>
                   </DisabledReason>
                   <DisabledReason reason={!canModerate ? t('permissions.noModerate') : null}>
@@ -2354,7 +2352,7 @@ export default function Players() {
                     title={t('dossier.banTitle')}
                   >
                     <Ban aria-hidden="true" />
-                    <span className="hidden sm:inline">{t('dossier.banButton')}</span>
+                    {t('dossier.banButton')}
                   </Button>
                   </DisabledReason>
                   <DropdownMenu>
@@ -2597,7 +2595,7 @@ export default function Players() {
                       'flex items-center gap-1 text-xs shrink-0',
                       'motion-safe:transition-all duration-150',
                       selectedPlayer && !loading
-                        ? 'text-muted-foreground/60 group-hover:text-primary group-hover:translate-x-0.5'
+                        ? 'text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5'
                         : 'text-muted-foreground/30'
                     )}>
                       <span className="font-medium">{t('spawn.browse')}</span>
@@ -2650,7 +2648,7 @@ export default function Players() {
                       'flex items-center gap-1 text-xs shrink-0',
                       'motion-safe:transition-all duration-150',
                       !loading
-                        ? 'text-muted-foreground/60 group-hover:text-primary group-hover:translate-x-0.5'
+                        ? 'text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5'
                         : 'text-muted-foreground/30'
                     )}>
                       <span className="font-medium">{t('spawn.browse')}</span>

@@ -638,6 +638,35 @@ function probeFolderWritable(dir, fileName) {
   return null;
 }
 
+// How long a found running process answers for the readers that only show
+// the state (getServerProcessDetails()'s reuseRunning). Just over the 60 s
+// performance poll, which always looks: with a running server that one look a
+// minute serves the watchdog and every open page.
+const RUNNING_REUSE_MS = 75_000;
+
+// Something that stays the same while a process lives and is cheap to ask
+// again, or null when the process is gone or can't be told. Linux: its
+// command line, which is empty for a dead process nobody has collected yet
+// (kill(pid, 0) still answers for those). Elsewhere: whether the PID exists;
+// EPERM means it does, under another account.
+export function liveProcessIdentity(pid) {
+  const id = Number(pid);
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  if (process.platform === "linux") {
+    try {
+      return fs.readFileSync(`/proc/${id}/cmdline`, "utf8") || null;
+    } catch {
+      return null;
+    }
+  }
+  try {
+    process.kill(id, 0);
+    return "alive";
+  } catch (error) {
+    return error?.code === "EPERM" ? "alive" : null;
+  }
+}
+
 // Carries prepareForLaunch()'s "your hand-edited script was backed up"
 // notices on a successful start's result, the field POST /api/server/start
 // has always answered with. A copy, so a lifecycle provider's own result
@@ -661,8 +690,9 @@ function windowsPowerShellPath() {
 // parseWin32ProcessCsvRow() below. StartMs rides along so a process's start
 // time comes from the same query that identified it -- see
 // server/utils/processStartTime.js for why Windows is never asked for it
-// separately.
-const WIN32_PROCESS_COLUMNS = `ProcessId,CommandLine,${WIN32_PROCESS_START_MS}`;
+// separately. WorkingSetSize (the process's resident memory, in bytes) does
+// too: the dashboard's memory figures each started a second PowerShell for it.
+const WIN32_PROCESS_COLUMNS = `ProcessId,CommandLine,${WIN32_PROCESS_START_MS},WorkingSetSize`;
 
 // The full scan's query: every process that could be a dedicated server.
 // Filtered by WMI itself (-Filter), not by Where-Object: piping every process
@@ -763,8 +793,8 @@ function parseConvertToCsvRecord(text) {
   }
 }
 
-// One data row of that CSV: "<pid>","<cmd>","<startMs>". Returns
-// { pid, cmd, startedMs }, or null when the row isn't one.
+// One data row of that CSV: "<pid>","<cmd>","<startMs>","<memory>". Returns
+// { pid, cmd, startedMs, memoryBytes? }, or null when the row isn't one.
 //
 // cmd is null, not a broken row, when PowerShell wrote CommandLine as null:
 // Win32_Process reads the command line out of the process's own memory, so
@@ -779,10 +809,16 @@ function parseConvertToCsvRecord(text) {
 // missing StartMs only leaves startedMs null.
 export function parseWin32ProcessCsvRow(raw) {
   const fields = parseConvertToCsvRecord(String(raw ?? "").trim());
-  if (!fields || fields.length < 2 || fields.length > 3) return null;
-  const [pid, cmd, startMs] = fields;
+  if (!fields || fields.length < 2 || fields.length > 4) return null;
+  const [pid, cmd, startMs, memory] = fields;
   if (pid === null || !/^\d+$/.test(pid)) return null;
-  return { pid, cmd, startedMs: parseEpochMilliseconds(startMs) };
+  const memoryBytes = Number(memory);
+  return {
+    pid,
+    cmd,
+    startedMs: parseEpochMilliseconds(startMs),
+    ...(Number.isSafeInteger(memoryBytes) && memoryBytes > 0 ? { memoryBytes } : {}),
+  };
 }
 
 // ConvertTo-Csv output as one string per record. CreateProcess accepts any
@@ -836,7 +872,7 @@ export function classifyWin32ProcessRows(stdout) {
       result.malformed.push(record);
       continue;
     }
-    const { pid, cmd, startedMs } = row;
+    const { pid, cmd, startedMs, memoryBytes } = row;
     if (cmd === null) {
       result.unreadable.push({ pid, startedMs });
     } else if (!cmd) {
@@ -849,6 +885,7 @@ export function classifyWin32ProcessRows(stdout) {
         pid,
         cmd,
         ...(startedMs != null ? { startedMs } : {}),
+        ...(memoryBytes ? { memoryBytes } : {}),
       });
     } else if (looksLikeUndeterminedJvmCandidate(cmd)) {
       log.debug(
@@ -1333,6 +1370,10 @@ export class ServerManager {
     // pid -> { pending } or a failed { value: null, checkedAt }; see
     // getProcessStartTime().
     this._processStartTimes = new Map();
+    // The last look that found this server running, and the look readers are
+    // waiting on together (getServerProcessDetails()'s reuseRunning).
+    this._lastRunningLook = null;
+    this._sharedLook = null;
     this.configLoaded = false;
     // "managed" (the panel owns and regenerates the launch script) or
     // "custom" (the operator's own .bat/.sh/.exe -- see resolveLaunchMode()).
@@ -1617,10 +1658,70 @@ export class ServerManager {
    * truncated to the first 3 entries with each cmd capped at 240 chars to
    * keep the JSON payload sane; `owned` is the untruncated list force-stop
    * uses to pick which PIDs it may kill.
+   *
+   * `reuseRunning` is for readers that only show or watch the state (the
+   * status routes, the watchdog): while every process the last look found is
+   * still there, its answer stands for RUNNING_REUSE_MS instead of asking the
+   * operating system for the whole process list again, which on Windows is a
+   * PowerShell and a WMI query each time. Only "running" is ever reused, so a
+   * stop shows at once and a start as soon as before. Anything that stops,
+   * kills or guards leaves it out and always looks.
    */
-  async getServerProcessDetails() {
+  async getServerProcessDetails({ reuseRunning = false } = {}) {
     await this.loadConfig(this._serverId);
 
+    if (this.usesManagedServiceLifecycle()) {
+      this._lastRunningLook = null;
+      return this._lookForServerProcess();
+    }
+    const key = JSON.stringify(this._getOwnershipDescriptor());
+    if (reuseRunning) {
+      const reused = this._reuseRunningLook(key);
+      if (reused) return reused;
+      // Readers that ask while one of them is already looking share its answer.
+      if (this._sharedLook?.key === key) return this._sharedLook.promise;
+    }
+    const promise = this._lookForServerProcess().then((details) => {
+      this._rememberRunningLook(key, details);
+      return details;
+    });
+    if (reuseRunning) {
+      const shared = { key, promise };
+      this._sharedLook = shared;
+      const done = () => {
+        if (this._sharedLook === shared) this._sharedLook = null;
+      };
+      promise.then(done, done);
+    }
+    return promise;
+  }
+
+  _rememberRunningLook(key, details) {
+    this._lastRunningLook = null;
+    if (!details.running || details.scanFailed || details.owned.length === 0) return;
+    const processes = details.owned.map((entry) => ({
+      pid: entry.pid,
+      identity: liveProcessIdentity(entry.pid),
+    }));
+    if (processes.some((entry) => entry.identity === null)) return;
+    this._lastRunningLook = { key, at: Date.now(), processes, details };
+  }
+
+  _reuseRunningLook(key) {
+    const last = this._lastRunningLook;
+    if (!last || last.key !== key) return null;
+    const age = Date.now() - last.at;
+    if (age < 0 || age >= RUNNING_REUSE_MS) return null;
+    if (last.processes.some((entry) => liveProcessIdentity(entry.pid) !== entry.identity)) {
+      this._lastRunningLook = null;
+      return null;
+    }
+    this.isRunning = true;
+    return last.details;
+  }
+
+  // The look itself: getServerProcessDetails() without any reuse.
+  async _lookForServerProcess() {
     if (this.usesManagedServiceLifecycle()) {
       try {
         const lifecycle = this._getManagedLifecycle();
@@ -2208,6 +2309,7 @@ export class ServerManager {
                 ? {
                     cmd: row.cmd,
                     ...(row.startedMs != null ? { startedMs: row.startedMs } : {}),
+                    ...(row.memoryBytes ? { memoryBytes: row.memoryBytes } : {}),
                   }
                 : null,
             );
@@ -2275,7 +2377,12 @@ export class ServerManager {
     );
     this.isRunning = true;
     const startedMs = live.startedMs != null ? { startedMs: live.startedMs } : {};
-    const entry = { pid: String(recorded.pid), cmd: String(cmd), ...startedMs };
+    const entry = {
+      pid: String(recorded.pid),
+      cmd: String(cmd),
+      ...startedMs,
+      ...(live.memoryBytes ? { memoryBytes: live.memoryBytes } : {}),
+    };
     return {
       running: true,
       matched: [{ pid: entry.pid, cmd: entry.cmd.slice(0, 240), ...startedMs }],
@@ -3793,7 +3900,7 @@ export class ServerManager {
       }
     }
 
-    const processDetails = await this.getServerProcessDetails();
+    const processDetails = await this.getServerProcessDetails({ reuseRunning: true });
     const isRunning = processDetails.running;
     if (!isRunning && !processDetails.scanFailed) {
       this._clearRunState();

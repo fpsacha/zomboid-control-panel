@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react'
+import { StopServerFirst } from '@/components/StopServerFirst'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
@@ -23,19 +24,24 @@ import { summarizeTemplateApply } from '@/lib/templateLabels'
 // Each renders nothing for a viewer; once the template has been applied only
 // the outcome is left, as with the single panel this used to be.
 
-export function TemplateApplyWarning({ running, canManage, applied }: { running: boolean | null; canManage: boolean; applied: boolean }) {
+interface TemplateApplyWarningProps {
+  running: boolean | null
+  canManage: boolean
+  applied: boolean
+  /** Reads the server's state again after the Stop button did its work. */
+  onStopped: () => Promise<void> | void
+}
+
+export function TemplateApplyWarning({ running, canManage, applied, onStopped }: TemplateApplyWarningProps) {
   const { t } = useTranslation('templateApplyPanel')
   if (!canManage || applied || running === false) return null
+  if (running) return <StopServerFirst description={t('stopBeforeApplying')} onStopped={onStopped} />
 
   return (
     <Alert variant="warning">
       <AlertTriangle className="h-4 w-4" />
-      <AlertTitle>{running ? t('serverRunning') : t('serverStateUnavailable')}</AlertTitle>
-      <AlertDescription>
-        {running
-          ? t('stopBeforeApplying')
-          : t('confirmStoppedRetry')}
-      </AlertDescription>
+      <AlertTitle>{t('serverStateUnavailable')}</AlertTitle>
+      <AlertDescription>{t('confirmStoppedRetry')}</AlertDescription>
     </Alert>
   )
 }

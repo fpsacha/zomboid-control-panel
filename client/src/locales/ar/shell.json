@@ -135,6 +135,11 @@
   "languageSwitcher": {
     "label": "اللغة"
   },
+  "textsLoad": {
+    "languageFailedTitle": "تعذّر تحميل اللغة {{language}}",
+    "panelFailedTitle": "لم يكتمل تحميل اللوحة",
+    "failedDescription": "تعذّر تنزيل بعض النصوص. تحقق من اتصالك ثم أعد المحاولة. إذا كانت اللوحة قد حُدِّثت للتو، فحدِّث الصفحة."
+  },
   "authSession": {
     "signOutFailedTitle": "لم يصل طلب تسجيل الخروج إلى اللوحة",
     "signOutFailedDescription": "ما زلت مسجَّل الدخول في هذا المتصفح. تحقّق من الاتصال باللوحة ثم أعد المحاولة.",

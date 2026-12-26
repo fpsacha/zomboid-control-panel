@@ -107,6 +107,38 @@ describe("SFTP pool", () => {
     expect(server.connects).toBe(2);
   });
 
+  it("another server's pool: work under way finishes on its own host, then its connections close", async () => {
+    const hosts = { a: new FakeSftpServer(), b: new FakeSftpServer() };
+    for (const [name, host] of Object.entries(hosts)) host.writeFile(`${ROOT}/name.txt`, name);
+    const settingsOf = (id) => ({
+      panelBridgeSftpServerId: id,
+      panelBridgeSftpHost: "sftp.test",
+      panelBridgeSftpUsername: "pz",
+      panelBridgeSftpPassword: "same",
+    });
+    let current = "a";
+    _setFileManagerSftpTestHooks({
+      clientFactory: (...args) => hosts[current].clientFactory(...args), timeouts: { idleCloseMs: 50 },
+    });
+    const a = getFileManagerSftpPool(settingsOf("a"));
+    let release;
+    const working = a.run(async (client) => {
+      await new Promise((resolve) => { release = resolve; });
+      return String(await client.get(`${ROOT}/name.txt`));
+    });
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+
+    // Same host, port, user and password in the settings, and still not shared.
+    current = "b";
+    const b = getFileManagerSftpPool(settingsOf("b"));
+    expect(b).not.toBe(a);
+    expect(String(await b.run((client) => client.get(`${ROOT}/name.txt`)))).toBe("b");
+    expect(hosts.a.ends).toBe(0);
+    release();
+    expect(await working).toBe("a");
+    await vi.waitFor(() => expect(hosts.a.ends).toBe(1));
+  });
+
   it("refuses without a usable login", () => {
     for (const settings of [
       {},

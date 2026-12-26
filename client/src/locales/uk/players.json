@@ -699,6 +699,7 @@
     "invalidJsonDesc": "Дані персонажа не є коректним форматом JSON",
     "characterImportedTitle": "Персонажа імпортовано",
     "characterImportedDesc": "Застосовано {{perks}} навичок та {{items}} предметів для {{player}}",
+    "characterImportedTruncated": "Досягнуто ліміту предметів, тому деяких предметів бракує.",
     "characterImportedTitleNoneApplied": "Імпорт нічого не застосував",
     "characterImportedDescNoneApplied": "Жодну з надісланих навичок чи предметів не застосовано до {{player}}. Дані можуть не відповідати модам або визначенням предметів цього сервера.",
     "importFailedTitle": "Помилка імпорту",

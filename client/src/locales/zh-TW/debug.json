@@ -784,9 +784,9 @@
       "storage": {
         "lockProtection": {
           "warn": {
-            "label": "Duplicate-instance protection is disabled",
-            "message": "The panel could not create its startup lock file ({{code}}) and is running without protection against a second instance starting against the same data directory.",
-            "hint": "This is expected on a deliberately read-only or access-restricted data directory. If that wasn't intentional, check permissions on the data directory; otherwise make sure your deployment only ever runs one panel instance at a time."
+            "label": "重複執行個體保護已停用",
+            "message": "面板無法建立啟動鎖定檔案（{{code}}），目前執行時無法防止第二個執行個體使用同一資料目錄啟動。",
+            "hint": "如果資料目錄是刻意設為唯讀或限制存取的，這屬於正常情況。如果不是刻意為之，請檢查資料目錄的權限；否則，請確保同一時間只執行一個面板執行個體。"
           }
         },
         "saveSize": {
@@ -927,9 +927,9 @@
         },
         "rollback": {
           "warn": {
-            "label": "An update was automatically rolled back",
-            "message": "Version {{version}} failed to complete its startup handshake and was automatically reverted. You are currently running v{{currentVersion}}.",
-            "hint": "This build likely has a real problem, not a one-off -- check logs/supervisor.log from around the time of the revert before retrying the same version. Delete .update-rollback-notice.json from the install folder to dismiss this notice."
+            "label": "有一次更新被自動回復",
+            "message": "版本 {{version}} 未能完成啟動，已自動回復到先前版本。目前執行 v{{currentVersion}}。",
+            "hint": "此版本很可能確實有問題，而不是偶發故障。再次嘗試同一版本之前，請檢視 logs/supervisor.log 中回復前後的記錄。從安裝資料夾中刪除 .update-rollback-notice.json 即可關閉此通知。"
           }
         }
       },

@@ -61,6 +61,7 @@ import { NumberInput } from "@/components/NumberInput";
 import { Label } from "@/components/ui/label";
 import { HelpTip } from "@/components/HelpTip";
 import { AutoUpdateResultBanner } from "@/components/AutoUpdateResultBanner";
+import { DockerUpdateProgress } from "@/components/DockerUpdateProgress";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
@@ -102,7 +103,9 @@ import {
   PanelUpdatePreflight,
   PanelUpdateMessage,
   ServerInstance,
+  type ServerId,
   type SftpHostKeyRefusal,
+  type UnassignedSftpConnection,
 } from "@/lib/api";
 import { getUserErrorMessage } from "@/lib/errorMessage";
 import { editMaskedSecret } from "@/lib/maskedSecret";
@@ -133,6 +136,7 @@ import { useRequestGuard } from "@/hooks/useRequestGuard";
 import { BridgeStatusBadge } from "@/components/BridgeStatusBadge";
 import { bridgeDiagnosticParams, type BridgeDiagnostic } from "@/lib/bridgeDiagnostics";
 import { BridgeDeliveryPanel } from "@/components/bridge/BridgeDeliveryPanel";
+import { UnassignedSftpNotice } from "@/components/bridge/UnassignedSftpNotice";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { exceedsPasswordMaxBytes, meetsPasswordMinLength } from "@/lib/passwordPolicy";
 import {
@@ -317,6 +321,19 @@ export function isValidPort(port: number): boolean {
   return Number.isInteger(port) && port >= 1 && port <= 65535;
 }
 
+// The SFTP fields of a server without a connection.
+const EMPTY_SFTP_SETTINGS = {
+  panelBridgeSftpEnabled: false,
+  panelBridgeSftpHost: "",
+  panelBridgeSftpPort: "22",
+  panelBridgeSftpUsername: "",
+  panelBridgeSftpPassword: "",
+  panelBridgeSftpBridgePath: "",
+  panelBridgeSftpPollIntervalSeconds: "3",
+  panelBridgeSftpLogPath: "",
+  panelBridgeSftpConfigPath: "",
+};
+
 // Human-friendly age string for bridge diagnostics. Avoids showing the user
 // raw seconds counts like "3344627s" which read as gibberish.
 function formatBridgeAge(seconds: number): string {
@@ -375,15 +392,7 @@ export default function Settings() {
   const socket = useSocket();
   const [settings, setSettings] = useState<AppSettings>({
     panelBridgeAutoUpdate: true,
-    panelBridgeSftpEnabled: false,
-    panelBridgeSftpHost: "",
-    panelBridgeSftpPort: "22",
-    panelBridgeSftpUsername: "",
-    panelBridgeSftpPassword: "",
-    panelBridgeSftpBridgePath: "",
-    panelBridgeSftpPollIntervalSeconds: "3",
-    panelBridgeSftpLogPath: "",
-    panelBridgeSftpConfigPath: "",
+    ...EMPTY_SFTP_SETTINGS,
     autoStartServer: false,
     autoExportOnLogin: false,
     autoExportMaxPerPlayer: "3",
@@ -418,6 +427,15 @@ export default function Settings() {
   const [originalSettings, setOriginalSettings] = useState<AppSettings | null>(
     null,
   );
+  // The server the SFTP fields in `settings` belong to: every server has its
+  // own connection. Sent with each SFTP request, so that the panel refuses one
+  // that would reach another server.
+  const [sftpServerId, setSftpServerId] = useState<ServerId | undefined>(undefined);
+  const sftpServerIdRef = useRef<ServerId | undefined>(undefined);
+  const [unassignedSftp, setUnassignedSftp] = useState<{
+    connection: UnassignedSftpConnection;
+    serverIds: Array<string | number>;
+  } | null>(null);
   // True from the first render: the skeleton shows until the settings are
   // in. Starting false rendered every tab once with the defaults, then
   // unmounted it behind the skeleton, so an embedded tab (Users) mounted
@@ -815,12 +833,37 @@ export default function Settings() {
     [],
   );
 
-  const fetchSettings = useCallback(async () => {
-    setLoading(true);
+  const settingsGuard = useRequestGuard();
+  // sftpOnly: another server is active, or got a connection, while other
+  // settings on this page hold unsaved edits.
+  const fetchSettings = useCallback(async ({ sftpOnly = false } = {}) => {
+    const requestId = settingsGuard.next();
+    if (!sftpOnly) setLoading(true);
     try {
       const data = await configApi.getAppSettings();
+      if (settingsGuard.isStale(requestId)) return;
       setSettingsLoadError(null);
       if (data.settings) {
+        sftpServerIdRef.current = data.sftpServerId;
+        setSftpServerId(data.sftpServerId);
+        setUnassignedSftp(
+          data.sftpUnassigned
+            ? { connection: data.sftpUnassigned, serverIds: data.sftpAssignableServerIds ?? [] }
+            : null,
+        );
+        // A server without a connection answers without these: the previous
+        // server's must not stay in the fields.
+        const sftpSettings = {
+          ...EMPTY_SFTP_SETTINGS,
+          ...Object.fromEntries(
+            Object.entries(data.settings).filter(([key]) => key in EMPTY_SFTP_SETTINGS),
+          ),
+        };
+        if (sftpOnly) {
+          setSettings((current) => ({ ...current, ...sftpSettings }));
+          setOriginalSettings((current) => (current ? { ...current, ...sftpSettings } : current));
+          return;
+        }
         // Dashboard manages restartOnCrashServerIds independently.
         const {
           autoStartServerIds: loadedAutoStartServerIds,
@@ -842,6 +885,7 @@ export default function Settings() {
           const loadedSettings: AppSettings = {
             ...prevSettings,
             ...incoming,
+            ...sftpSettings,
             autoStartServer: toSettingBoolean(incoming.autoStartServer, false),
             autoExportOnLogin: toSettingBoolean(
               incoming.autoExportOnLogin,
@@ -857,14 +901,20 @@ export default function Settings() {
         });
       }
     } catch (error) {
+      if (settingsGuard.isStale(requestId)) return;
       reportClientError("Failed to fetch settings.", error);
       const message =
         getUserErrorMessage(error, t("pageHeader.loadFailedFallback"));
       setSettingsLoadError(message);
+      // The fields still show the previous server's connection.
+      if (sftpOnly) {
+        setSettings((current) => ({ ...current, ...EMPTY_SFTP_SETTINGS }));
+        setOriginalSettings((current) => (current ? { ...current, ...EMPTY_SFTP_SETTINGS } : current));
+      }
     } finally {
-      setLoading(false);
+      if (!settingsGuard.isStale(requestId)) setLoading(false);
     }
-  }, []);
+  }, [settingsGuard]);
 
   useEffect(() => {
     fetchSettings();
@@ -979,6 +1029,17 @@ export default function Settings() {
     panelUpdateStatus?.updateAvailable || panelUpdateStatus?.stagedUpdate,
   );
   const isDockerPanelUpdate = panelUpdateStatus?.updateMode === "docker";
+  const dockerUpdate = panelUpdateStatus?.dockerUpdate;
+  const dockerUpdateRunning = dockerUpdate?.state === "running";
+  // Follows a Docker update through its steps. The panel is gone while its
+  // container is replaced, so an answer that doesn't come is not an error.
+  useEffect(() => {
+    if (!dockerUpdateRunning) return;
+    const timer = setInterval(() => {
+      panelUpdateApi.getStatus().then(setPanelUpdateStatus, () => {});
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [dockerUpdateRunning]);
   const stagedPanelUpdatePath = panelUpdateStatus?.stagedUpdate?.path;
   const panelRestartAssessment = runtimeInfo?.restartAssessment;
   const updateRestartAssessment =
@@ -1162,8 +1223,14 @@ export default function Settings() {
     try {
       // Other pages and panel sessions can change settings while this form is open.
       const updates = Object.fromEntries(changedSettingKeys.map((key) => [key, settings[key]]));
-      const result = await configApi.updateAppSettings(updates);
-      setOriginalSettings((previous) => previous ? { ...previous, ...updates } : previous);
+      const savedFor = sftpServerId;
+      const result = await configApi.updateAppSettings(updates, savedFor);
+      // Saved for the server that was active then; the fields may show another
+      // one's connection by now.
+      const saved = sftpServerIdRef.current === savedFor
+        ? updates
+        : Object.fromEntries(Object.entries(updates).filter(([key]) => !(key in EMPTY_SFTP_SETTINGS)));
+      setOriginalSettings((previous) => previous ? { ...previous, ...saved } : previous);
       try {
         await fetchCorsDiagnostics();
       } catch {
@@ -1505,13 +1572,15 @@ export default function Settings() {
       // POST /panel/update-download always responds non-2xx on failure, so
       // handleResponse() throws into the catch below -- this never sees
       // result.success === false.
-      await panelUpdateApi.download(isDockerPanelUpdate);
+      const result = await panelUpdateApi.download(isDockerPanelUpdate);
 
       if (!isDockerPanelUpdate) setPanelUpdateReady(true);
       // Translated text only: the server's result.message is English.
       toast({
         title: isDockerPanelUpdate ? t("toasts.dockerUpdateStarted.title") : t("toasts.updateDownloaded.title"),
-        description: isDockerPanelUpdate
+        description: result?.preparing
+          ? t("updates.dockerProgressPreparing")
+          : isDockerPanelUpdate
           ? t("toasts.updateDownloadedDescDocker")
           : t("toasts.updateDownloadedDescBinary"),
         variant: "success" as const,
@@ -1785,24 +1854,19 @@ export default function Settings() {
     }
   }, [serversGuard]);
 
-  // bug-hunt-2026-09-04: this listener used to reload the wrong state and
-  // never reload the right one. configApi.getAppSettings()/PUT app-settings
-  // (server/routes/config.js) is a flat GLOBAL key/value store with no
-  // server-id resolution anywhere -- switching servers can never make it
-  // stale, so refetching it unconditionally only risked discarding a user's
-  // in-progress typing (isDirty, tracked above) for no reason. What DOES go
-  // stale on a switch -- activeServer's rconHost/rconPort/name, shown in the
-  // PanelBridge card below -- was never refreshed at all; fetchServers() has
-  // no dirty-tracking of its own (read-only display), so it's safe to
-  // reload unconditionally, same as the other four pages' own
-  // activeServerChanged handlers.
+  // The app settings are the panel's, so a switch doesn't make them stale and
+  // must not discard unsaved typing (isDirty) -- except the SFTP connection,
+  // which is the active server's own and is always replaced, edits included:
+  // they were meant for the previous server. fetchServers() refreshes what the
+  // page shows of the active server (rconHost, rconPort, name).
   useEffect(() => {
     if (!socket) return;
 
     const handleActiveServerChanged = () => {
       setBridgeActionError(null); // about the previous server
       fetchServers();
-      if (!isDirty) fetchSettings();
+      setSftpHostKeyRefusal(null);
+      fetchSettings({ sftpOnly: isDirty });
     };
 
     socket.on("activeServerChanged", handleActiveServerChanged);
@@ -2085,6 +2149,7 @@ export default function Settings() {
   };
 
   const sftpConfig = () => ({
+    serverId: sftpServerId,
     host: settings.panelBridgeSftpHost,
     port: settings.panelBridgeSftpPort,
     username: settings.panelBridgeSftpUsername,
@@ -2262,8 +2327,10 @@ export default function Settings() {
     if (!canSetupBridge) return;
     setBridgeLoading(true);
     setBridgeActionError(null);
+    const startedFor = sftpServerId;
     try {
       await panelBridgeApi.configureSftp(sftpConfig());
+      if (sftpServerIdRef.current !== startedFor) return;
       updateSetting("panelBridgeSftpEnabled", true);
       setOriginalSettings((previous) => previous ? {
         ...previous,
@@ -2522,6 +2589,7 @@ export default function Settings() {
     null;
   const activeServer = servers.find((server) => server.isActive) || null;
   const isRemoteServer = Boolean(activeServer?.isRemote);
+  const sftpServerName = servers.find((server) => String(server.id) === String(sftpServerId))?.name ?? null;
   const bridgeUsesWorkshop = bridgeStatus?.deliveryMethod === "workshop";
   const trimmedHttpsKeyPath = settings.httpsKeyPath.trim();
   const trimmedHttpsCertPath = settings.httpsCertPath.trim();
@@ -3554,7 +3622,7 @@ export default function Settings() {
                     </div>
                   </div>
 
-                  {(downloadingPanelUpdate ||
+                  {!isDockerPanelUpdate && (downloadingPanelUpdate ||
                     panelUpdateStatus?.isDownloading) && (
                     <div className="space-y-2">
                       <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -3570,6 +3638,14 @@ export default function Settings() {
                         />
                       </div>
                     </div>
+                  )}
+
+                  {dockerUpdate && (
+                    <DockerUpdateProgress
+                      update={dockerUpdate}
+                      appliedAt={formatTimestamp(dockerUpdate.at ?? null)}
+                      onOpenDashboard={() => void navigate("/")}
+                    />
                   )}
 
                   {panelUpdateStatus?.lastError && (
@@ -3910,6 +3986,7 @@ export default function Settings() {
                               !panelUpdateStatus?.updateAvailable ||
                               checkingPanelUpdate ||
                               downloadingPanelUpdate ||
+                              dockerUpdateRunning ||
                               restarting ||
                               panelUpdatePreflight?.ok === false ||
                               user?.role !== "admin"
@@ -3925,12 +4002,12 @@ export default function Settings() {
                             title={user?.role !== "admin" ? t("permissions.adminOnly") : undefined}
                             className="gap-2"
                           >
-                            {downloadingPanelUpdate ? (
+                            {downloadingPanelUpdate || dockerUpdateRunning ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
                             ) : (
                               <Download className="w-4 h-4" />
                             )}
-                            {downloadingPanelUpdate
+                            {downloadingPanelUpdate || dockerUpdateRunning
                               ? t("updates.applyingDockerUpdate")
                               : t("updates.applyDockerUpdate")}
                           </Button>
@@ -3941,7 +4018,7 @@ export default function Settings() {
                               {t("updates.confirmDockerTitle")}
                             </AlertDialogTitle>
                             <AlertDialogDescription>
-                              {t("updates.confirmDockerDesc")}
+                              {t("updates.confirmDockerDesc", { setting: t("connection.autoStartLabel") })}
                             </AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>
@@ -5072,6 +5149,17 @@ export default function Settings() {
                   </div>
                 )}
 
+                {unassignedSftp && canSetupBridge && (
+                  <UnassignedSftpNotice
+                    connection={unassignedSftp.connection}
+                    servers={servers.filter((server) => unassignedSftp.serverIds.some((id) => String(id) === String(server.id)))}
+                    onDone={() => {
+                      fetchSettings({ sftpOnly: true });
+                      fetchBridgeStatus();
+                    }}
+                  />
+                )}
+
             <SectionCard
               collapsible
               defaultOpen={false}
@@ -5130,6 +5218,12 @@ export default function Settings() {
                         </div>
                         <Cloud className="h-4 w-4 shrink-0 text-primary" />
                       </div>
+                      {sftpServerName && (
+                        <div className="rounded border border-border/50 bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
+                          <p className="font-medium text-foreground">{sftpServerName}</p>
+                          <p className="mt-1">{t("bridge.sftpOwnerNote")}</p>
+                        </div>
+                      )}
                       <div className="rounded border border-border/50 bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
                         <strong className="text-foreground">{t("bridge.setupOrderLabel")}</strong> <Trans t={t} i18nKey="bridge.setupOrderText" components={{ b: <strong className="text-foreground" /> }} />
                       </div>
@@ -5164,6 +5258,9 @@ export default function Settings() {
                   <p className="text-xs text-muted-foreground">
                     <Trans t={t} i18nKey="bridge.serverLogsNote" components={{ b: <strong className="text-foreground" /> }} />
                   </p>
+                  {sftpServerName && (
+                    <p className="text-xs text-muted-foreground">{t("bridge.sftpFoldersOwner", { server: sftpServerName })}</p>
+                  )}
 
                   <div className="rounded-md border border-border/60 p-4 space-y-3">
                     <div className="flex items-start justify-between gap-3">
@@ -7119,6 +7216,7 @@ function WorkshopCollectionSyncCard({
             )}
           </div>
           <Switch
+            aria-label={t("workshopSync.autoSyncLabel")}
             checked={autoSyncOn}
             onCheckedChange={(v) =>
               updateSetting("workshopCollectionAutoSync", v)

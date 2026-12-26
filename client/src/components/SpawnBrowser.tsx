@@ -396,7 +396,7 @@ export function SpawnBrowser({ mode, open, onOpenChange, playerName, onSpawn }: 
               {modeLabel}
             </DialogTitle>
             <DialogDescription className="text-sm font-medium text-foreground leading-tight mt-0.5 flex items-center gap-1.5 min-w-0">
-              <User className="w-3.5 h-3.5 text-muted-foreground/60 shrink-0" />
+              <User className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
               <span className="text-muted-foreground text-[13px] shrink-0">{contextVerb}</span>
               <span className={cn(
                 'truncate font-semibold',
@@ -405,7 +405,7 @@ export function SpawnBrowser({ mode, open, onOpenChange, playerName, onSpawn }: 
                 {contextPlayer}
               </span>
               {scannedAt && (
-                <span className="ms-auto text-[11px] text-muted-foreground/50 tabular-nums shrink-0 hidden sm:inline">
+                <span className="ms-auto text-[11px] text-muted-foreground tabular-nums shrink-0 hidden sm:inline">
                   {t('scannedOn', { date: formatDate(scannedAt) })}
                 </span>
               )}
@@ -415,7 +415,7 @@ export function SpawnBrowser({ mode, open, onOpenChange, playerName, onSpawn }: 
 
         {/* ========== SEARCH BAR ========== */}
         <div className="flex items-center gap-2 border-b border-border/70 px-4 h-12 shrink-0 bg-background/50">
-          <Search className="w-4 h-4 text-muted-foreground/60 shrink-0" />
+          <Search className="w-4 h-4 text-muted-foreground shrink-0" />
           <input
             ref={searchRef}
             type="text"
@@ -469,7 +469,7 @@ export function SpawnBrowser({ mode, open, onOpenChange, playerName, onSpawn }: 
             data-slot="category-nav"
             className="flex min-w-0 overflow-x-auto overscroll-contain border-b border-border/70 bg-card/40 sm:block sm:overflow-x-hidden sm:overflow-y-auto sm:border-b-0 sm:border-e"
           >
-            <div className="sticky top-0 z-10 hidden bg-card/80 backdrop-blur-sm px-3 pt-3 pb-1.5 text-[10px] uppercase tracking-[0.2em] font-semibold text-muted-foreground/60 sm:block">
+            <div className="sticky top-0 z-10 hidden bg-card/80 backdrop-blur-sm px-3 pt-3 pb-1.5 text-[10px] uppercase tracking-[0.2em] font-semibold text-muted-foreground sm:block">
               {t('categories')}
             </div>
 
@@ -523,14 +523,14 @@ export function SpawnBrowser({ mode, open, onOpenChange, playerName, onSpawn }: 
           <section className="flex flex-col min-h-0 min-w-0">
             {/* Active category ribbon */}
             <div className="flex min-w-0 items-center gap-2 border-b border-border/50 px-4 h-9 bg-muted/30 shrink-0">
-              <span className="min-w-0 truncate text-[10px] uppercase tracking-[0.18em] font-semibold text-muted-foreground/60" title={activeLabel}>
+              <span className="min-w-0 truncate text-[10px] uppercase tracking-[0.18em] font-semibold text-muted-foreground" title={activeLabel}>
                 {activeLabel}
               </span>
-              <span className="shrink-0 text-[11px] text-muted-foreground/40 tabular-nums">
+              <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
                 {t('resultsCount', { count: totalFiltered })}
               </span>
               {capped && (
-                <span className="min-w-0 truncate text-[10px] uppercase tracking-wider text-warning/80 font-semibold ms-auto" title={t('showingFirstN', { max: MAX_VISIBLE })}>
+                <span className="min-w-0 truncate text-[10px] uppercase tracking-wider text-warning font-semibold ms-auto" title={t('showingFirstN', { max: MAX_VISIBLE })}>
                   {t('showingFirstN', { max: MAX_VISIBLE })}
                 </span>
               )}
@@ -610,7 +610,7 @@ export function SpawnBrowser({ mode, open, onOpenChange, playerName, onSpawn }: 
               aria-label={t('recent')}
               className="flex min-w-0 items-center gap-2 border-b border-border/40 px-4 h-10"
             >
-              <span className="text-[10px] uppercase tracking-[0.18em] font-semibold text-muted-foreground/60 shrink-0">
+              <span className="text-[10px] uppercase tracking-[0.18em] font-semibold text-muted-foreground shrink-0">
                 {t('recent')}
               </span>
               <div
@@ -639,7 +639,7 @@ export function SpawnBrowser({ mode, open, onOpenChange, playerName, onSpawn }: 
                       <RotateCw className="w-3 h-3 opacity-50 motion-safe:group-hover:opacity-100 motion-safe:transition-opacity" />
                       <span className="truncate max-w-[160px]">{r.name}</span>
                       {isItems && r.qty > 1 && (
-                        <span className="tabular-nums text-muted-foreground/70 group-hover:text-primary/80">× {r.qty}</span>
+                        <span className="tabular-nums text-muted-foreground group-hover:text-primary/80">× {r.qty}</span>
                       )}
                     </button>
                   ))}
@@ -668,7 +668,7 @@ export function SpawnBrowser({ mode, open, onOpenChange, playerName, onSpawn }: 
             <div className="flex-1 min-w-0 max-sm:basis-full">
               {selectedRow ? (
                 <div className="flex flex-col gap-0.5 min-w-0">
-                  <span className="text-[10px] uppercase tracking-[0.18em] font-semibold text-muted-foreground/60 leading-none">
+                  <span className="text-[10px] uppercase tracking-[0.18em] font-semibold text-muted-foreground leading-none">
                     {t('selected')}
                   </span>
                   <div className="flex items-baseline gap-2 min-w-0">
@@ -680,13 +680,13 @@ export function SpawnBrowser({ mode, open, onOpenChange, playerName, onSpawn }: 
                         ? (selectedRow.it.name || selectedRow.it.id)
                         : formatVehicleName(selectedRow.v)}
                     </span>
-                    <span className="text-[11px] font-mono text-muted-foreground/50 truncate">
+                    <span className="text-[11px] font-mono text-muted-foreground truncate">
                       {selectedRow.kind === 'item' ? selectedRow.it.id : selectedRow.v.id}
                     </span>
                   </div>
                 </div>
               ) : (
-                <span className="text-sm text-muted-foreground/60">
+                <span className="text-sm text-muted-foreground">
                   {catalogEmpty ? t('noCatalogLoadedYet') : t('pickSomethingFromList')}
                 </span>
               )}
@@ -750,7 +750,7 @@ export function SpawnBrowser({ mode, open, onOpenChange, playerName, onSpawn }: 
           </div>
 
           {/* Hint row */}
-          <div className="flex items-center justify-between gap-3 px-4 pb-2 text-[10px] text-muted-foreground/50">
+          <div className="flex items-center justify-between gap-3 px-4 pb-2 text-[10px] text-muted-foreground">
             <span>
               {isItems && !playerName
                 ? t('pickPlayerFirst')
@@ -830,22 +830,22 @@ function ResultRow({
             {name}
           </span>
           {isItem && typeof row.it.weight === 'number' && row.it.weight > 0 && (
-            <span className="text-[10px] text-muted-foreground/60 tabular-nums shrink-0 px-1.5 py-0.5 rounded bg-muted/40">
+            <span className="text-[10px] text-muted-foreground tabular-nums shrink-0 px-1.5 py-0.5 rounded bg-muted/40">
               {fmtWeight(row.it.weight)}
             </span>
           )}
           {!isItem && typeof row.v.seats === 'number' && row.v.seats > 0 && (
-            <span className="text-[10px] text-muted-foreground/60 tabular-nums shrink-0 px-1.5 py-0.5 rounded bg-muted/40">
+            <span className="text-[10px] text-muted-foreground tabular-nums shrink-0 px-1.5 py-0.5 rounded bg-muted/40">
               {t('seatsTitle', { count: row.v.seats })}
             </span>
           )}
           {!isItem && typeof row.v.mass === 'number' && row.v.mass > 0 && (
-            <span className="text-[10px] text-muted-foreground/50 tabular-nums shrink-0">
+            <span className="text-[10px] text-muted-foreground tabular-nums shrink-0">
               {(row.v.mass / 1000).toFixed(1)}t
             </span>
           )}
         </div>
-        <span className="text-[11px] text-muted-foreground/40 font-mono truncate block mt-0.5">
+        <span className="text-[11px] text-muted-foreground font-mono truncate block mt-0.5">
           {id}
         </span>
       </div>
@@ -868,7 +868,7 @@ function EmptyCatalog({ mode, scanning, scanError, onScan }: EmptyCatalogProps) 
   return (
     <div className="h-full flex flex-col items-center justify-center text-center px-8 py-10">
       <div className="w-12 h-12 rounded-md border border-border/60 bg-muted/20 flex items-center justify-center mb-4">
-        {isItems ? <Package className="w-5 h-5 text-muted-foreground/60" /> : <Car className="w-5 h-5 text-muted-foreground/60" />}
+        {isItems ? <Package className="w-5 h-5 text-muted-foreground" /> : <Car className="w-5 h-5 text-muted-foreground" />}
       </div>
       <p className="text-sm font-medium text-foreground mb-1">
         {isItems ? t('noItemsCachedYet') : t('noVehiclesCachedYet')}

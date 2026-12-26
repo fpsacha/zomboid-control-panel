@@ -20,6 +20,7 @@ vi.mock("../database/init.js", () => ({
     settings.set(key, value);
   },
   getAllSettings: async () => Object.fromEntries(settings),
+  getActiveServer: async () => null,
   getDb: async () => db,
   commitNow: async () => {},
   scheduleWrite: () => {},

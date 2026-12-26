@@ -1953,6 +1953,13 @@ export const ErrorCode = Object.freeze({
    * host, port or username than the saved ones without entering a password:
    * the saved password is only used with the saved target. */
   SFTP_PASSWORD_REQUIRED: "SFTP_PASSWORD_REQUIRED",
+  /** 409, utils/sftpConnections.js -- each server has its own SFTP
+   * connection, and the active server (or its SFTP setup) changed between
+   * the form being filled in, or the connection starting, and the save. */
+  SFTP_SERVER_CHANGED: "SFTP_SERVER_CHANGED",
+  /** 409, POST /api/panel-bridge/sftp/assign -- the server already has an
+   * SFTP connection, or no connection is waiting for a server any more. */
+  SFTP_CONNECTION_NOT_ASSIGNED: "SFTP_CONNECTION_NOT_ASSIGNED",
   /** Same file, sibling of SFTP_CHROOTED_ACCOUNT above -- wrong username or
    * password, or the account can't complete the SSH handshake at all. */
   SFTP_AUTH_FAILED: "SFTP_AUTH_FAILED",
@@ -2909,6 +2916,26 @@ export const ErrorCode = Object.freeze({
   /** server/index.js POST /api/panel/restart -- the panel runs from source
    * with nothing that would start it again, so it is not stopped. */
   PANEL_RESTART_NOT_SUPERVISED: "PANEL_RESTART_NOT_SUPERVISED",
+  /* --- server/services/mapSource.js, PUT /api/map/source: the map shown for
+   * a server whose world isn't the game's own --- */
+  /** Not a complete https address, or a tile address without {z} {x} {y}. */
+  MAP_SOURCE_INVALID_URL: "MAP_SOURCE_INVALID_URL",
+  /** The address is, or its name points to, a private network address. */
+  MAP_SOURCE_PRIVATE_ADDRESS: "MAP_SOURCE_PRIVATE_ADDRESS",
+  /** No answer, or a server error. */
+  MAP_SOURCE_UNREACHABLE: "MAP_SOURCE_UNREACHABLE",
+  /** Redirects are not followed: each hop would need the same checks. */
+  MAP_SOURCE_REDIRECTS: "MAP_SOURCE_REDIRECTS",
+  /** Reached, but no pzmap2dzi map or picture tiles there. */
+  MAP_SOURCE_NOT_A_MAP: "MAP_SOURCE_NOT_A_MAP",
+  /** Zoom levels, tile size or world size out of range. */
+  MAP_SOURCE_INVALID_NUMBERS: "MAP_SOURCE_INVALID_NUMBERS",
+  /** No such folder under <panel data>/custom-maps. */
+  MAP_SOURCE_FOLDER_NOT_FOUND: "MAP_SOURCE_FOLDER_NOT_FOUND",
+  /** A map from a web address needs the name of whoever made it. */
+  MAP_SOURCE_CREDIT_REQUIRED: "MAP_SOURCE_CREDIT_REQUIRED",
+  /** The active server is no longer the one the page was showing. */
+  MAP_SOURCE_SERVER_CHANGED: "MAP_SOURCE_SERVER_CHANGED",
 });
 
 /**

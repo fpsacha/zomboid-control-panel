@@ -223,7 +223,7 @@ describe("the rule (services/zomboidDataPath.js)", () => {
   });
 
   it("knows the game's own entries, and nothing that merely resembles them", () => {
-    for (const name of ["Saves", "Server", "Logs", "Lua", "db", "mods", "backups", "Sandbox Presets", "console.txt", "logs.zip", "log_12.txt", "zipfstmp123.tmp", "lost+found"]) {
+    for (const name of ["Saves", "Server", "Logs", "Lua", "db", "mods", "mod_storage", "backups", "Sandbox Presets", "console.txt", "logs.zip", "log_12.txt", "zipfstmp123.tmp", "lost+found"]) {
       expect(isGameDataFolderEntry(name)).toBe(true);
     }
     for (const name of ["notes.txt", ".ssh", "package.json", "data", "server.js", "log_x.txt"]) {
