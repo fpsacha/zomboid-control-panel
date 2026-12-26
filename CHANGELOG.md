@@ -7,6 +7,44 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 
 ## [Unreleased]
 
+### Added
+A mod row on the load order page links to its Steam Workshop page.
+
+### Changed
+The PanelBridge folder and SFTP connection now belong to one server; a saved one that doesn't clearly match a server is ignored and has to be set up again.
+"Delete backups older than" goes by the date in the backup's name, so an old backup uploaded today counts as old.
+"Update server" and "Verify files" start from the branch that is really installed, and ask when it can't be read.
+Restart Panel refuses when nothing would start the panel again, and in Docker the data and logs folders can only be changed in the container's settings.
+The self-signed HTTPS certificate renews 30 days before it expires; browsers warn about the new one once.
+The Events page no longer offers "Teleport self", which could never work from the panel.
+
+### Fixed
+Backup zips open in 7-Zip and unzip again; earlier ones can still be restored from the panel (#346).
+Backups with files over 4 GB, or with certain data in them, can be restored.
+The load order page no longer scrolls away to a blank page (#366).
+Give, kill, weather and other bridge commands no longer reach another server after a switch.
+Old bridge commands no longer run again at every game server start.
+Automatic game updates stop when the active server changes, use its own branch, and leave a game folder another running server uses alone.
+Chunk Cleaner no longer removes vehicles from the running server when you clean another save, and large cleanups finish.
+Dialogs, fixes and lists left over from the previous server no longer act on the new one.
+Changes made between moving the data folder and restarting are kept.
+The panel no longer freezes on Windows each time it saves its database.
+Servers added with Detect are no longer marked as "no Steam", and their data folder can be changed.
+Server Config saves only what you changed, keeps line breaks from gluing mods together, and accepts decimals in extra sandbox options.
+Spawn regions the form can't read are no longer deleted by saving it.
+Map mods get their Map= entry when added or enabled, and "Repair" leaves local maps and the game's own towns alone.
+Turning auto-restart off stops a mod restart that is waiting for players.
+Diagnostics no longer reports healthy mods, remote servers or custom launchers as broken, and compares the game port for real.
+A game server crash ends its players' sessions, so downtime no longer counts as playtime.
+Character import no longer multiplies stacked items, and export includes Short Blade and the Build 42 skills.
+Airdrop announcements and scheduled chat messages reach the players.
+Saved quick-broadcast presets load in Chat, and broadcasts no longer show twice.
+Passwords and keys typed next to the saved dots are stored, and a masked .ini can't be saved with dots as its passwords.
+A permission you take away can't come back when you change two at once, and new accounts can get any role you may grant.
+Changing the language no longer locks the Dashboard or drops unsaved Discord edits.
+Linux: update, stop and start scripts wait for the game server and the old panel to finish.
+Many smaller fixes across the mods, players, map, scheduler, files, console and settings pages.
+
 ## [2026.12.4] - 2026-12-15
 
 ### Added
