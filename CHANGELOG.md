@@ -7,6 +7,8 @@ and this project uses dated versions, `YYYY.MM.N` (year, month, and the release 
 
 ## [Unreleased]
 
+## [2026.12.5] - 2026-12-26
+
 ### Added
 Restoring a backup or applying a template: if the server is running, you can stop it right in that window.
 World Map: an admin can choose another map for a server with a modded world: a pzmap2dzi map, map tiles from a website, or a plain grid (#359).
