@@ -33,7 +33,7 @@ To install a specific version instead of the latest release, pass it as an
 argument:
 
 ```sh
-curl -fsSL https://github.com/fpsacha/zomboid-control-panel/releases/latest/download/bootstrap.sh | sh -s -- 1.2.4
+curl -fsSL https://github.com/fpsacha/zomboid-control-panel/releases/latest/download/bootstrap.sh | sh -s -- 2026.12.4
 ```
 
 The script validates Docker and the host architecture, resolves the latest
@@ -117,7 +117,7 @@ server, so it refuses to start while another server is running. Stop the
 others first.
 
 To bring them all back after the container restarts, turn on **Settings ›
-Connection › Start game servers when the panel starts** and check each
+RCON › Start game servers when the panel starts** and check each
 server under it. They start one after another; one that is already running
 is left alone.
 
@@ -127,7 +127,7 @@ restart any of them there without switching the active server, and tick
 it stops without the panel asking (a crash, or `/quit` in the game).
 Each row also shows the server's RAM, its last backup (tick **Scheduled
 backup** to include it in the backup schedule), and flags mods behind
-Steam, a game update, or a disk filling up. Under **Settings › Connection**,
+Steam, a game update, or a disk filling up. Under **Settings › RCON**,
 **Wait between servers** spaces the launches at startup.
 
 The update controller has Docker socket access, but it is not exposed on a
@@ -136,11 +136,17 @@ token in `.env`.
 
 ## Updating
 
-After the first installation, the panel Settings page can apply a newer
-GitHub release. The action saves and stops Project Zomboid through RCON,
-downloads the tagged source, rebuilds the panel image, recreates only the
-panel service, and waits for its health check. A failed rollout restores the
-previous source and image.
+After the first installation, **Settings → Updates** can apply a newer
+GitHub release. The updater first downloads the tagged source and pulls the
+release image (or builds it, when a checksum is pinned or no image is
+published) while everything keeps running. Then the panel saves the world,
+stops the game server, and the updater replaces the panel container and
+waits for its health check. A failed download or build changes nothing; a
+version that doesn't start is rolled back to the previous source and image.
+
+The updater container itself is only replaced by `bootstrap.sh`. Installs
+whose updater is from an earlier release keep the old order (stop first,
+then build) until you stop your servers and run `bootstrap.sh` once.
 
 ## Files in this directory
 
@@ -151,4 +157,4 @@ previous source and image.
 | `Dockerfile` | Builds the combined panel + SteamCMD + PZ image |
 | `entrypoint.sh` | Container start script: installs PZ via SteamCMD if missing, then starts the panel as the `steam` user |
 | `.env.example` | Reference for the variables in the generated `.env` — this path's `.env` is separate from the repo root's `.env.example`, which is for the [bind-mount path](../../docker-compose.yml) instead |
-| `updater/` | The `zomboid-panel-updater` service — a small HTTP controller with Docker socket access that performs the rebuild-and-recreate described above |
+| `updater/` | The `zomboid-panel-updater` service — a small HTTP controller with Docker socket access that performs the update described above |

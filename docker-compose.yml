@@ -45,9 +45,8 @@ services:
   panel:
     # Prebuilt image (published by .github/workflows/docker-publish.yml; `latest` is
     # the newest release tag, `edge` the unreleased main branch).
-    # If the pull fails (e.g. before the first tagged release, or on a private fork),
-    # `build:` below kicks in automatically and the locally built image is tagged with
-    # this same name so subsequent `up -d` calls don't try to pull again.
+    # `build:` is only for a clone of the repository (a fork without its own
+    # image): with just this file downloaded there is no source to build from.
     image: ghcr.io/fpsacha/zomboid-panel:latest
     build:
       context: .
@@ -94,6 +93,8 @@ services:
     # group_add:
     #   - "${DOCKER_GID:-999}"
 
+    # .env is only read for the ${...} values in this file. To use any other
+    # variable from .env.example, add a line for it under `environment:`.
     environment:
       - NODE_ENV=production
       - PUID=${PUID:-1000}
@@ -104,9 +105,11 @@ services:
       # - PZ_SERVER_PATH=/pz-server
       # - PZ_SAVE_PATH=/zomboid
       # - PZ_SERVER_BAT=start-server.sh
-      # Before first setup through a reverse proxy, set its exact public origin:
-      # - CORS_ORIGINS=https://panel.example.com
+      # - RCON_HOST=pzserver
       # - HTTPS=true
+      # Before first setup through a reverse proxy, set its exact public origin
+      # in .env, for example CORS_ORIGINS=https://panel.example.com
+      - CORS_ORIGINS=${CORS_ORIGINS:-}
       - TRUST_PROXY=${TRUST_PROXY:-false}
 
 volumes:

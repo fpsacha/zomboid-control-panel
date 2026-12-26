@@ -552,7 +552,7 @@
   "SERVERS_ACTION_ACTIVE_SERVER": "{{name}} se sèvè aktif la: itilize Demare, Sispann ak Redemare ki sou Tablo a menm.",
   "SERVERS_ACTION_REMOTE_REFUSED": "{{name}} ap mache sou yon lòt machin, kidonk panèl la pa demare l, pa sispann li, ni pa redemare l nan lis sèvè yo. Montre l sou Tablo a pou sispann li atravè RCON.",
   "SERVERS_ACTION_STATE_UNKNOWN": "Panèl la pa ka konnen si {{name}} ap mache, kidonk li pa fè anyen. Eseye ankò nan yon ti moman.",
-  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} pa janm demare epi li pa gen modpas admin, kidonk Project Zomboid ta rete bloke sou yon kesyon nan konsòl la ke panèl la pa ka reponn. Mete yon modpas admin pou li nan Sèvè m yo, epi demare l ankò.",
+  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} pa janm demare epi li pa gen modpas admin, kidonk Project Zomboid ta rete bloke sou yon kesyon nan konsòl la ke panèl la pa ka reponn. Mete yon modpas admin pou li nan Sèvè yo, epi demare l ankò.",
   "SERVERS_STOP_RCON_UNAVAILABLE": "RCON {{name}} pa reponn, kidonk panèl la pa ka sove mond li epi sispann li. Si li bloke, montre l sou Tablo a epi itilize “Fòse sispann” la.",
   "SERVERS_STOP_SAVE_FAILED": "Panèl la pa t kapab sove mond {{name}} ({{reason}}), kidonk li kontinye ap mache. Si li bloke, montre l sou Tablo a epi itilize “Fòse sispann” la.",
   "CONFIG_CORS_DIAGNOSTICS_UNAVAILABLE": "Dyagnostik CORS pa disponib",

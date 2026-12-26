@@ -58,16 +58,16 @@ control, and you're now pointing it at the rented game server.
    password as your provider dashboard login; look for an "FTP/SFTP access"
    or "File access" page.
 
-**You know it worked when:** you have four values written down — RCON
-port, RCON password, SFTP host/port/username/password — before opening the
+**You know it worked when:** you have the RCON port and password and the
+SFTP host, port, username and password written down before opening the
 panel.
 
 ---
 
 ## Phase 2 — Add the server as remote
 
-5. In the panel's left sidebar, click **My Servers**.
-6. Click **Add Existing Server**, then choose **Remote Server**.
+5. In the panel's left sidebar, click **Servers**.
+6. Click **Add server** → **Connect a remote server**.
 7. Fill in:
    - **Server machine (RCON host)** — the address of the machine running
      PZ. This is your provider's server address (for example
@@ -76,14 +76,15 @@ panel.
    - **RCON Port** and **RCON Password** — from Phase 1, step 2.
 8. Save, then set it as the active server.
 
-**You know it worked when:** the Servers card shows the server as connected
-(not offline), and the panel logs `Cannot connect to server. Is the game
-server running with RCON enabled?` (RCON refused the connection — check the
-port and that the server is actually running), `Connection timed out.
-Server may be unresponsive or firewall is blocking.` (see [When the
-provider blocks the RCON port](#when-the-provider-blocks-the-rcon-port-from-outside)
-below), or `Authentication failed. Check RCON password in server settings.`
-(the password doesn't match) if it doesn't.
+**You know it worked when:** the Servers card shows the server as
+connected. If it doesn't, the panel's log says why:
+- `Cannot connect to server. Is the game server running with RCON enabled?`
+  — check the port, and that the server is actually running.
+- `Connection timed out. Server may be unresponsive or firewall is
+  blocking.` — see [When the provider blocks the RCON
+  port](#when-the-provider-blocks-the-rcon-port-from-outside) below.
+- `Authentication failed. Check RCON password in server settings.` — the
+  password doesn't match.
 
 RCON alone already unlocks console commands, player kick/ban, and most
 Events/Players actions. Everything from here on is for **PanelBridge**
@@ -94,15 +95,16 @@ a file channel into the game, not just RCON.
 
 ## Phase 3 — Put PanelBridge on the server
 
-PanelBridge can reach a rented server in two ways. Pick one now; you can
-switch later under **Settings → PanelBridge → How PanelBridge is
-installed**. The panel can't change a rented server's files, so either way
+PanelBridge can reach a rented server in two ways. The
+[README](../../README.md#panelbridge-optional) says which one your game
+version needs. If both work, pick one now; you can switch later under
+**Settings → PanelBridge → How PanelBridge is installed**. The panel can't change a rented server's files, so either way
 you make the changes yourself, through your provider's file manager or
 config editor.
 
 | | Option A: Steam Workshop | Option B: upload the file |
 | --- | --- | --- |
-| Works on | Build 42 servers running in Steam mode (not started with `-nosteam`) | Any server, including Build 41 and servers that launch without Steam |
+| Works on | Build 42 servers running in Steam mode (not started with `-nosteam`) | Game versions that still allow it (see above), including Build 41, and servers that launch without Steam |
 | What you change | Two entries in the server's `.ini` | Upload `PanelBridge.lua`, set `DoLuaChecksum=false` |
 | Players | Install "Zomboid Control Panel Bridge" with one click when they join | Download nothing |
 | Lua integrity check (`DoLuaChecksum`) | Can go back on once the panel confirms the switch | Must stay off, or players can't join |
@@ -113,11 +115,6 @@ With the check back on, players whose Lua, script or animation files
 differ from the server's are refused. It doesn't stop modified game
 clients, and admin accounts skip this check.
 
-Option A needs this panel version to know the PanelBridge Workshop item's
-ID. If the **Steam Workshop** card under **How PanelBridge is installed**
-says *"Not available yet: the PanelBridge Workshop item hasn't been
-published, so this panel version doesn't know its ID"*, use Option B for
-now. You can switch after a panel update.
 
 Both options use steps 9–12, and Phase 4 continues from either.
 
@@ -207,7 +204,9 @@ panel's.
     Zomboid data folder — for example
     `/home/pz/Zomboid/Lua/panelbridge/MyServer`. Use the path exactly as
     your SFTP client shows it, not a Windows path and not a path from your
-    own computer.
+    own computer. Newer game versions keep these files in
+    `mod_storage/zcpb/panelbridge/<your server name>` instead; the panel
+    looks in both, so either path works.
 
     **If your SFTP account is chrooted** (very common on rented hosts —
     the account's own root looks like `/` even though the real path is

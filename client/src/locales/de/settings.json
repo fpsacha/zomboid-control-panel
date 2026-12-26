@@ -380,7 +380,7 @@
     "autoStartServersLabel": "Zu startende Server",
     "autoStartServersDesc": "Die markierten Server starten nacheinander, wenn das Panel startet. Ein Server, der bereits läuft, bleibt unberührt.",
     "autoStartActiveBadge": "Aktiv",
-    "autoStartNoServers": "Noch kein Server auf diesem Computer. Füge einen unter Meine Server hinzu.",
+    "autoStartNoServers": "Noch kein Server auf diesem Computer. Füge einen unter Alle Server hinzu.",
     "autoStartNoneChosen": "Kein Server ist markiert, daher startet keiner.",
     "autoStartHeap": "Zusammen dürfen die gewählten Server bis zu {{heap}} GB Heap belegen; dieser Rechner hat {{host}} GB.",
     "autoStartHeapOver": "Zusammen dürfen die gewählten Server bis zu {{heap}} GB Heap belegen, mehr als die {{host}} GB dieses Rechners: Senke ihren maximalen Speicher oder wähle weniger Server.",

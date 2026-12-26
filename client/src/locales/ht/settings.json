@@ -322,7 +322,7 @@
     "autoStartServersLabel": "Sèvè pou demare",
     "autoStartServersDesc": "Sèvè ki koche yo demare youn apre lòt lè panèl la demare. Yon sèvè ki deja ap fonksyone rete jan l ye a.",
     "autoStartActiveBadge": "Aktif",
-    "autoStartNoServers": "Poko gen sèvè sou òdinatè sa a. Ajoute youn nan Sèvè m yo.",
+    "autoStartNoServers": "Poko gen sèvè sou òdinatè sa a. Ajoute youn nan Sèvè yo.",
     "autoStartNoneChosen": "Pa gen okenn sèvè ki koche, kidonk okenn p ap demare.",
     "autoStartHeap": "Ansanm, sèvè ou chwazi yo ka itilize jiska {{heap}} GB heap; machin sa a gen {{host}} GB.",
     "autoStartHeapOver": "Ansanm, sèvè ou chwazi yo ka itilize jiska {{heap}} GB heap, plis pase {{host}} GB machin sa a genyen: bese memwa maksimòm yo, oswa chwazi mwens sèvè.",

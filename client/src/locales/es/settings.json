@@ -380,7 +380,7 @@
     "autoStartServersLabel": "Servidores que se inician",
     "autoStartServersDesc": "Los servidores marcados se inician uno tras otro cuando se inicia el panel. Un servidor que ya se está ejecutando no se toca.",
     "autoStartActiveBadge": "Activo",
-    "autoStartNoServers": "Aún no hay ningún servidor en este equipo. Añade uno en Mis servidores.",
+    "autoStartNoServers": "Aún no hay ningún servidor en este equipo. Añade uno en Servidores.",
     "autoStartNoneChosen": "No hay ningún servidor marcado, así que no se iniciará ninguno.",
     "autoStartHeap": "Juntos, los servidores elegidos pueden usar hasta {{heap}} GB de heap; esta máquina tiene {{host}} GB.",
     "autoStartHeapOver": "Juntos, los servidores elegidos pueden usar hasta {{heap}} GB de heap, más que los {{host}} GB de esta máquina: baja su memoria máxima o elige menos servidores.",

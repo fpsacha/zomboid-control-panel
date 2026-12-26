@@ -8,7 +8,7 @@
   },
   "offline": {
     "label": "Bridge 離線",
-    "hint": "前往設定 → Bridge 進行設定"
+    "hint": "前往設定 → PanelBridge 進行設定"
   },
   "loading": {
     "label": "檢查中…"

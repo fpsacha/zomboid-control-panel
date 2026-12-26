@@ -1,7 +1,7 @@
 {
   "looseRefused": { "title": "此游戏版本阻止本地桥接", "body": "从 Project Zomboid 42.23 起，只有模组可以使用文件。请将此服务器改为通过创意工坊分发，然后重启。", "note": "切换之前，PanelBridge 会一直处于离线状态。玩家加入时会从创意工坊获取它。每项更改在执行前都会先显示给你。", "notNow": "暂不" },
   "sectionTitle": "PanelBridge 安装方式",
-  "appliesTo": "适用于 {{server}}。要更改其他服务器，请先在「我的服务器」页面将其设为活动服务器。",
+  "appliesTo": "适用于 {{server}}。要更改其他服务器，请先在「服务器列表」页面将其设为活动服务器。",
   "serverChangedTitle": "活动服务器已更改",
   "serverChangedBody": "打开的 PanelBridge 对话框属于之前的服务器，因此已关闭。",
   "current": "当前",

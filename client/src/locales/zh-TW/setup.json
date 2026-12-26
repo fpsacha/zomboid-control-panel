@@ -14,7 +14,7 @@
   "setupToken": {
     "label": "設定權杖",
     "placeholder": "貼上啟動日誌中的權杖",
-    "help": "面板首次執行時會將其列印到啟動日誌或主控台輸出中，用於驗證是您本人在進行設定。如果遺失，重新啟動面板即可重新列印。"
+    "help": "面板首次執行時會將其列印到啟動日誌或主控台輸出中，用於驗證是您本人在進行設定。如果遺失，重新啟動面板即可重新列印。使用 Docker 時，請執行「docker logs zomboid-panel」；作為 Linux 服務執行時，請使用「journalctl -u zomboid-panel」。"
   },
   "username": {
     "label": "使用者名稱",

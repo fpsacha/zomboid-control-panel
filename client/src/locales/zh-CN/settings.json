@@ -380,7 +380,7 @@
     "autoStartServersLabel": "要启动的服务器",
     "autoStartServersDesc": "面板启动时，已勾选的服务器会依次启动。已在运行的服务器不受影响。",
     "autoStartActiveBadge": "活动",
-    "autoStartNoServers": "此计算机上还没有服务器。请在“我的服务器”中添加。",
+    "autoStartNoServers": "此计算机上还没有服务器。请在“服务器列表”中添加。",
     "autoStartNoneChosen": "未勾选任何服务器，因此不会启动任何服务器。",
     "autoStartHeap": "所选服务器合计最多可使用 {{heap}} GB 堆内存；本机有 {{host}} GB。",
     "autoStartHeapOver": "所选服务器合计最多可使用 {{heap}} GB 堆内存，超过本机的 {{host}} GB：请降低它们的最大内存，或少选一些服务器。",

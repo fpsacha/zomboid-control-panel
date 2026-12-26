@@ -14,7 +14,7 @@
   "setupToken": {
     "label": "Setup Token",
     "placeholder": "Paste the token from the startup log",
-    "help": "Printed to the panel's startup log or console output the first time it runs, to prove you're the one setting it up. Restart the panel to print it again if you've lost it."
+    "help": "Printed to the panel's startup log or console output the first time it runs, to prove you're the one setting it up. Restart the panel to print it again if you've lost it. With Docker, run “docker logs zomboid-panel”; for a Linux service, “journalctl -u zomboid-panel”."
   },
   "username": {
     "label": "Username",

@@ -8,7 +8,7 @@
   },
   "offline": {
     "label": "Bridge sin conexión",
-    "hint": "Ve a Ajustes → Bridge para configurarlo"
+    "hint": "Ve a Ajustes → PanelBridge para configurarlo"
   },
   "loading": {
     "label": "Comprobando…"

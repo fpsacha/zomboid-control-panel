@@ -322,7 +322,7 @@
     "autoStartServersLabel": "Servers to start",
     "autoStartServersDesc": "The checked servers start one after another when the panel starts. A server that is already running is left alone.",
     "autoStartActiveBadge": "Active",
-    "autoStartNoServers": "No server on this computer yet. Add one in My Servers.",
+    "autoStartNoServers": "No server on this computer yet. Add one in Servers.",
     "autoStartNoneChosen": "No server is checked, so none will start.",
     "autoStartHeap": "Together, the chosen servers can use up to {{heap}} GB of heap; this machine has {{host}} GB.",
     "autoStartHeapOver": "Together, the chosen servers can use up to {{heap}} GB of heap, more than the {{host}} GB this machine has: lower their maximum memory, or choose fewer.",

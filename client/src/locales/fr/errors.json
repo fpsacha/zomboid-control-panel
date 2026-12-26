@@ -552,7 +552,7 @@
   "SERVERS_ACTION_ACTIVE_SERVER": "{{name}} est le serveur actif : utilisez Démarrer, Arrêter et Redémarrer du Tableau de bord lui-même.",
   "SERVERS_ACTION_REMOTE_REFUSED": "{{name}} tourne sur une autre machine, le panneau ne le démarre, ne l'arrête ni ne le redémarre donc pas depuis la liste des serveurs. Affichez-le dans le Tableau de bord pour l'arrêter par RCON.",
   "SERVERS_ACTION_STATE_UNKNOWN": "Le panneau ne peut pas savoir si {{name}} est en marche, il n'a donc rien fait. Réessayez dans un instant.",
-  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} n'a jamais démarré et n'a pas de mot de passe administrateur, Project Zomboid resterait donc bloqué sur une invite de la console que le panneau ne peut pas remplir. Définissez-lui un mot de passe administrateur dans Mes serveurs, puis démarrez-le à nouveau.",
+  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} n'a jamais démarré et n'a pas de mot de passe administrateur, Project Zomboid resterait donc bloqué sur une invite de la console que le panneau ne peut pas remplir. Définissez-lui un mot de passe administrateur dans Serveurs, puis démarrez-le à nouveau.",
   "SERVERS_STOP_RCON_UNAVAILABLE": "RCON de {{name}} ne répond pas, le panneau ne peut donc pas sauvegarder son monde et l'arrêter. S'il est bloqué, affichez-le dans le Tableau de bord et utilisez « Arrêt forcé » là-bas.",
   "SERVERS_STOP_SAVE_FAILED": "Le monde de {{name}} n'a pas pu être sauvegardé ({{reason}}), il continue donc de tourner. S'il est bloqué, affichez-le dans le Tableau de bord et utilisez « Arrêt forcé » là-bas.",
   "CONFIG_CORS_DIAGNOSTICS_UNAVAILABLE": "Le diagnostic CORS n'est pas disponible",

@@ -552,7 +552,7 @@
   "SERVERS_ACTION_ACTIVE_SERVER": "{{name}} is the active server: use the Dashboard's own Start, Stop and Restart.",
   "SERVERS_ACTION_REMOTE_REFUSED": "{{name}} runs on another machine, so the panel doesn't start, stop or restart it from the list of servers. Show it on the Dashboard to stop it over RCON.",
   "SERVERS_ACTION_STATE_UNKNOWN": "The panel can't tell whether {{name}} is running, so it did nothing. Try again in a moment.",
-  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} has never started before and has no admin password set, so Project Zomboid would stop at a console prompt for one that the panel can't answer. Set an admin password for it in My Servers, then start it again.",
+  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} has never started before and has no admin password set, so Project Zomboid would stop at a console prompt for one that the panel can't answer. Set an admin password for it in Servers, then start it again.",
   "SERVERS_STOP_RCON_UNAVAILABLE": "RCON on {{name}} doesn't answer, so the panel can't save its world and stop it. If it is stuck, show it on the Dashboard and use Force stop there.",
   "SERVERS_STOP_SAVE_FAILED": "{{name}}'s world could not be saved ({{reason}}), so it was left running. If it is stuck, show it on the Dashboard and use Force stop there.",
   "CONFIG_CORS_DIAGNOSTICS_UNAVAILABLE": "CORS diagnostics are not available",

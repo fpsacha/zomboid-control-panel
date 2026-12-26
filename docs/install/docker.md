@@ -69,7 +69,7 @@ need `sudo` in front of the commands below).
    To install a specific version instead of the latest release, pass it as
    an argument:
    ```sh
-   curl -fsSL https://github.com/fpsacha/zomboid-control-panel/releases/latest/download/bootstrap.sh | sh -s -- 1.2.6
+   curl -fsSL https://github.com/fpsacha/zomboid-control-panel/releases/latest/download/bootstrap.sh | sh -s -- 2026.12.4
    ```
 
    For the panel and updater images, it pulls the exact release-tagged image
@@ -131,17 +131,31 @@ instead of a setup prompt, and RCON shows connected.
 
 ### Updating
 
-After the first install, use the panel's **Settings** page to apply a newer
-release: it saves and stops Project Zomboid through RCON, downloads the
-tagged source, rebuilds the panel image, recreates only the panel service,
-and waits for its health check. A failed rollout restores the previous
-source and image automatically — you don't need to intervene.
+After the first install, apply a newer release from **Settings → Updates**.
+The new image is downloaded (or built) first, while the panel and the game
+server keep running. Only then does the panel save the world, stop the game
+server and replace its own container, which takes a minute or two. If the
+download or build fails, nothing is stopped. If the new version doesn't
+start, the previous one is put back by itself.
+
+- **The game server** starts again by itself only if **Settings →
+  RCON → Start game servers when the panel starts** is on. Otherwise
+  start it from the Dashboard.
+- **Disk space:** the old and the new image are both kept for a moment. The
+  updater stops with a message if less than about twice the image's size is
+  free.
+- **Installed before this was added?** The updater container isn't replaced
+  by an update from Settings. Run the install command from step 3 once more
+  (it keeps `.env` and your volumes, and restarts the container, so stop
+  your servers first). Until then updates still work, but the panel and the
+  game server are down for the whole build. Settings → Updates tells you
+  when this applies.
 
 ### Notes specific to this path
 
 - Panel state, PZ install, and PZ save data all live in **named Docker
-  volumes** (`panel-data`, `panel-logs`, `pz-server`, `zomboid-data`), not
-  bind mounts. You never need to set `PUID`/`PGID` for this path — see
+  volumes** (`panel-data`, `panel-logs`, `pz-server`, `zomboid-data`,
+  `pz-servers` for extra servers), not bind mounts. You never need to set `PUID`/`PGID` for this path — see
   [the PUID/PGID section](#puidpgid-on-bind-mounted-pz-folders) for why.
 - The update controller (`zomboid-panel-updater`) mounts the host's Docker
   socket so it can rebuild and recreate the panel container — that mount is
@@ -167,17 +181,15 @@ source and image automatically — you don't need to intervene.
 - PanelBridge can work both ways on this path with no file editing on
   your part. **Installed by the panel** (the default) copies
   `PanelBridge.lua` into `/pz-server/media/lua/server/` before every
-  start. **Steam Workshop** delivery can be chosen in **Settings →
-  PanelBridge → How PanelBridge is installed** once a panel release
-  carries the Workshop item's ID; until then the option reads *"Not
-  available yet"*. With it, the panel adds the two `.ini` entries and
-  moves the loose file out, and PZ downloads the item into the
+  start. With **Steam Workshop** delivery, chosen in **Settings →
+  PanelBridge → How PanelBridge is installed**, the panel adds the two
+  `.ini` entries and moves the loose file out, and PZ downloads the item into the
   `pz-server` volume when it starts, under
   `/pz-server/steamapps/workshop/content/108600/<item ID>`. The line
   `Workshop: <item ID> installed to <folder>` in `/zomboid/server-console.txt`
   names the exact folder. The README's
   [PanelBridge section](../../README.md#panelbridge-optional) compares the
-  two.
+  two and says which one your game version needs.
 - Config lives at `<state dir>/build/ctx/.env` (`~/.local/state/zomboid-panel/build/ctx/.env`
   by default). The installer sets `CORS_ORIGINS` there itself on first run —
   `http://localhost:3001` plus your detected LAN address — so LAN access
@@ -237,6 +249,13 @@ container as the panel.
    below before continuing, and for a reverse proxy
    [Behind a reverse proxy](#behind-a-reverse-proxy-panel_bind_address-with-trust_proxy).
 
+`.env` only fills in the `${...}` values in `docker-compose.yml`. For any
+other variable from `.env.example` (such as `RCON_HOST`), add a line under
+`environment:` in `docker-compose.yml`.
+
+**You know it worked when:** rereading the volumes block, the left side of
+each `:` is a real path on this machine, not a placeholder.
+
 ### Optional: let the panel control a PZ container
 
 Path B can start, stop, and restart a Project Zomboid container on the same
@@ -261,10 +280,11 @@ Before `docker compose up -d`:
    labels:
      zomboid-panel.managed: "true"
    ```
-   For an existing container, the equivalent one-time command is:
-   ```sh
-   docker update --label-add zomboid-panel.managed=true <pz-container>
-   ```
+   Docker can't add a label to a container that already exists. One started
+   with `docker run` has to be removed and started again with
+   `--label zomboid-panel.managed=true` added to the same command; check
+   first that its world is on a volume or a bind mount, not inside the
+   container.
 4. In **Servers**, put the PZ container's name or ID in **Docker container**
    on the server profile. Use the Compose service/container name when the
    panel and PZ share a Docker network.
@@ -274,9 +294,6 @@ the server profile shows its container name, and Start/Stop uses the
 container lifecycle instead of sending RCON `quit` to PID 1. If the Docker
 page says the daemon is unavailable, check the socket mount and the numeric
 socket group before changing the PZ configuration.
-
-**You know it worked when:** rereading the volumes block, the left side of
-each `:` is a real path on this machine, not a placeholder.
 
 ### Phase 4 — Start it
 
@@ -293,7 +310,7 @@ each `:` is a real path on this machine, not a placeholder.
 9. Open `http://localhost:3001`. You'll see a setup screen asking for a
    **Setup Token** — get it from the container's logs:
    ```sh
-   docker compose logs zomboid-panel | grep "SETUP TOKEN"
+   docker compose logs panel | grep "SETUP TOKEN"
    ```
    Copy the long string after `SETUP TOKEN required to complete first-run
    setup:` and paste it into the setup screen, then choose a username and
@@ -317,14 +334,15 @@ RCON shows connected.
 
 ### Notes specific to this path
 
-- **Published image vs. build from source:** `docker-compose.yml` already
-  has both `image:` and `build:` set — there's nothing to edit either way.
-  `docker compose up -d` tries to pull `ghcr.io/fpsacha/zomboid-panel:latest`
-  first; if that fails (no tagged release yet, or a private fork without
-  GHCR access), it builds from source automatically and tags the result the
-  same, so later `up -d` runs won't try to pull again. `:latest` is the
+- **Updating:** `docker compose pull && docker compose up -d` fetches the
+  newest release and recreates the container. `up -d` alone keeps the image
+  you already have.
+- **Published image vs. build from source:** `docker compose up -d` pulls
+  `ghcr.io/fpsacha/zomboid-panel:latest`. The file also has a `build:`
+  section, which only works inside a clone of the repository
+  (`docker compose build`), not next to the two files from step 4. `:latest` is the
   newest release. Each tagged release also publishes a version-pinned image
-  with a matching name (for example `ghcr.io/fpsacha/zomboid-panel:1.2.4` —
+  with a matching name (for example `ghcr.io/fpsacha/zomboid-panel:2026.12.4` —
   no `v` prefix, unlike the git tag it's built from), if you'd rather pin a
   version than track `:latest`. `:edge` (also published as `:main`)
   follows every commit on `main` before it is released: use it only to test
@@ -333,9 +351,9 @@ RCON shows connected.
   install methods can work without editing files yourself. The panel
   copies `PanelBridge.lua` into the mounted install, or, for Steam
   Workshop delivery (Settings → PanelBridge → How PanelBridge is
-  installed; available once a panel release carries the Workshop item's
-  ID, until then the option reads *"Not available yet"*), adds the two
-  `.ini` entries and moves the loose file out. It checks this when it
+  installed), adds the two `.ini` entries and moves the loose file out.
+  The [README](../../README.md#panelbridge-optional) says which one your
+  game version needs. The panel checks this when it
   starts, when you make the server active, and right before it starts or
   restarts PZ itself. If something else starts PZ (a systemd unit, a
   container restart policy), that last check doesn't run: restart the
@@ -390,7 +408,7 @@ ps` shows `zomboid-panel` as `Up`.
 3. Open `http://localhost:3001`. You'll see a setup screen asking for a
    **Setup Token** — get it from the container's logs:
    ```sh
-   docker compose -f docker-compose.install.yml logs zomboid-panel | grep "SETUP TOKEN"
+   docker compose -f docker-compose.install.yml logs panel | grep "SETUP TOKEN"
    ```
    Copy the long string after `SETUP TOKEN required to complete first-run
    setup:` and paste it into the setup screen, then choose a username and
@@ -467,10 +485,10 @@ configured.
 9. If your PZ container doesn't expose `/zomboid` to the panel at all, use
    **Settings → PanelBridge → Remote server via SFTP** instead of a shared
    folder. With both paths mapped, the panel installs PanelBridge either
-   way — it copies `PanelBridge.lua` in, or, for Steam Workshop delivery
-   (once a panel release carries the Workshop item's ID; until then the
-   option reads *"Not available yet"*), adds the two `.ini` entries.
-   Unless you let the panel control the PZ container
+   way — it copies `PanelBridge.lua` in, or, for Steam Workshop delivery,
+   adds the two `.ini` entries (the
+   [README](../../README.md#panelbridge-optional) says which one your game
+   version needs). Unless you let the panel control the PZ container
    ([below](#optional-let-the-panel-control-the-unraid-pz-container)),
    restart that container from Unraid afterwards so PZ loads the change.
 
@@ -513,8 +531,10 @@ instead of Unraid. In the Unraid template editor:
    Parameters**, for example `--group-add=281`. Find the real value on the
    Unraid host with `stat -c '%g' /var/run/docker.sock`; do not assume the
    example value.
-4. Add the label `zomboid-panel.managed=true` to the existing PZ container
-   and put that container's name in the panel's **Docker container** field.
+4. Add the label `zomboid-panel.managed` with the value `true` to the PZ
+   container (**Add another Path, Port, Variable, Label or Device** →
+   **Label**; Unraid recreates the container when you apply it), and put
+   that container's name in the panel's **Docker container** field.
 
 The Docker socket is equivalent to host-level container control, so leave
 this disabled unless the panel is trusted. If it is enabled but the Docker
@@ -716,8 +736,7 @@ logged in, you can also manage allowed origins from **Settings → Remote
 Access** instead — the environment variable exists specifically to solve the
 chicken-and-egg problem of not being able to reach Settings if CORS is
 already blocking you. **Where you set it, and how you apply it, is different
-per path** — the variable name is the same everywhere, but only Path A and
-Path D actually wire it up out of the box:
+per path:**
 
 - **Path A (all-in-one):** already wired. It lives in a different file —
   `<state dir>/build/ctx/.env` (default:
@@ -726,34 +745,17 @@ Path D actually wire it up out of the box:
   first creates it. Edit it there, then re-run the bootstrap command to
   apply the change (see [Path A's notes](#notes-specific-to-this-path)
   above).
-- **Path B (docker-compose.yml):** **not** read from `.env` — the
-  `CORS_ORIGINS` line in `docker-compose.yml`'s `environment:` block is
-  commented out and literal, not `${CORS_ORIGINS}`-interpolated, so setting
-  it in `.env` alone does nothing here. Uncomment and edit the line directly
-  in `docker-compose.yml`:
-  ```yaml
-  environment:
-    - CORS_ORIGINS=https://panel.example.com
-  ```
-  then apply it:
+- **Path B (docker-compose.yml):** in the `.env` next to it, then
+  `docker compose up -d`:
   ```sh
-  docker compose up -d
+  CORS_ORIGINS=https://panel.example.com
   ```
-- **Path C (docker-compose.install.yml):** **no wiring for this at all** —
-  there's no `CORS_ORIGINS` line, commented or otherwise, anywhere in the
-  file. If you need the panel reachable through a reverse proxy or public
-  hostname on this path, add the line yourself before starting the stack:
-  ```yaml
-  environment:
-    NODE_ENV: production
-    TRUST_PROXY: ${TRUST_PROXY:-false}
-    CORS_ORIGINS: https://panel.example.com
-  ```
-  This works — the panel reads `CORS_ORIGINS` from its process environment
-  regardless of which compose file set it — but you're editing in a value
-  the file doesn't otherwise expose. If you'd rather not hand-edit the
-  compose file, use [Path B](#path-b-docker-composeyml-bind-mounts) instead,
-  which has the field ready to uncomment.
+- **Path C (docker-compose.install.yml):** the same line in a `.env` file
+  next to `docker-compose.install.yml`, then
+  `docker compose -f docker-compose.install.yml up -d`.
+- **Paths B and C with an older Compose file:** if `docker compose config`
+  doesn't show the address you set, the file has no line that reads it.
+  Download the file again, or add `CORS_ORIGINS` under `environment:`.
 - **Path D (Unraid):** already wired — it's the **CORS origins** field under
   the template's advanced settings (blank by default, LAN-only). Expand
   "Show more settings" if you don't see it.
@@ -763,9 +765,8 @@ take effect.
 
 ## Adding more servers later
 
-Two things changed recently that matter if you're returning to add a
-second server, or came back after Quick Setup didn't find anything the
-first time:
+Two things to know when you add a second server, or come back after Quick
+Setup didn't find anything the first time:
 
 - **Discover isn't just a first-run screen.** It runs the same scan every
   time you open **Add Server**, not only on the very first, empty server

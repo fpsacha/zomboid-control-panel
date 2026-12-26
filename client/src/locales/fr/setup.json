@@ -14,7 +14,7 @@
   "setupToken": {
     "label": "Jeton de configuration",
     "placeholder": "Coller le jeton affiché dans le journal de démarrage",
-    "help": "Affiché dans le journal de démarrage ou la sortie console du panneau lors de son premier démarrage, pour prouver que c'est bien vous qui le configurez. Redémarrez le panneau pour l'afficher à nouveau si vous l'avez perdu."
+    "help": "Affiché dans le journal de démarrage ou la sortie console du panneau lors de son premier démarrage, pour prouver que c'est bien vous qui le configurez. Redémarrez le panneau pour l'afficher à nouveau si vous l'avez perdu. Avec Docker, lancez « docker logs zomboid-panel » ; pour un service Linux, « journalctl -u zomboid-panel »."
   },
   "username": {
     "label": "Nom d'utilisateur",

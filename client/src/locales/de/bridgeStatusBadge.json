@@ -8,7 +8,7 @@
   },
   "offline": {
     "label": "Brücke offline",
-    "hint": "Unter Einstellungen → Brücke konfigurieren"
+    "hint": "Unter Einstellungen → PanelBridge konfigurieren"
   },
   "loading": {
     "label": "Prüft…"

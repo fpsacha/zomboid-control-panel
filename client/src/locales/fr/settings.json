@@ -380,7 +380,7 @@
     "autoStartServersLabel": "Serveurs à démarrer",
     "autoStartServersDesc": "Les serveurs cochés démarrent l'un après l'autre au démarrage du panneau. Un serveur déjà en cours d'exécution n'est pas touché.",
     "autoStartActiveBadge": "Actif",
-    "autoStartNoServers": "Aucun serveur sur cet ordinateur pour l'instant. Ajoutez-en un dans Mes serveurs.",
+    "autoStartNoServers": "Aucun serveur sur cet ordinateur pour l'instant. Ajoutez-en un dans Serveurs.",
     "autoStartNoneChosen": "Aucun serveur n'est coché, donc aucun ne démarrera.",
     "autoStartHeap": "Ensemble, les serveurs choisis peuvent utiliser jusqu'à {{heap}} Go de heap ; cette machine a {{host}} Go.",
     "autoStartHeapOver": "Ensemble, les serveurs choisis peuvent utiliser jusqu'à {{heap}} Go de heap, plus que les {{host}} Go de cette machine : baissez leur mémoire maximale ou choisissez-en moins.",

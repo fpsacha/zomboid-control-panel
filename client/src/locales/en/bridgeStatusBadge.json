@@ -8,7 +8,7 @@
   },
   "offline": {
     "label": "Bridge offline",
-    "hint": "Go to Settings → Bridge to configure"
+    "hint": "Go to Settings → PanelBridge to configure"
   },
   "loading": {
     "label": "Checking…"

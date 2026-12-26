@@ -14,7 +14,7 @@
   "setupToken": {
     "label": "Jeton Konfigirasyon",
     "placeholder": "Kole jeton ki soti nan jounal demaraj la",
-    "help": "Enprime nan jounal demaraj panèl la oswa sòti konsòl premye fwa li fonksyone, pou pwouve se ou k ap konfigire l. Redemare panèl la pou enprime l ankò si w pèdi l."
+    "help": "Enprime nan jounal demaraj panèl la oswa sòti konsòl premye fwa li fonksyone, pou pwouve se ou k ap konfigire l. Redemare panèl la pou enprime l ankò si w pèdi l. Ak Docker, kouri « docker logs zomboid-panel »; pou yon sèvis Linux, « journalctl -u zomboid-panel »."
   },
   "username": {
     "label": "Non itilizatè",

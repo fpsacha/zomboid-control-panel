@@ -180,13 +180,12 @@ The panel controls your PZ server over RCON — it won't connect without this.
    ```
    PanelBridge can be installed two ways, chosen later in **Settings →
    PanelBridge → How PanelBridge is installed** (see the
-   [README](../../README.md#panelbridge-optional)). With the default,
-   **installed by the panel**, this line has to stay: with the check on,
-   players can't join. With **Steam Workshop** delivery (Build 42, server
-   launched with Steam), keep it until that page confirms PanelBridge
-   loaded from the Workshop; after that it can go back on. Workshop
-   delivery can be chosen once a panel release carries the Workshop
-   item's ID; until then the option reads *"Not available yet"*.
+   [README](../../README.md#panelbridge-optional), which also says which
+   one your game version needs). With the default, **installed by the
+   panel**, this line has to stay: with the check on, players can't join.
+   With **Steam Workshop** delivery (Build 42, server launched with
+   Steam), keep it until that page confirms PanelBridge loaded from the
+   Workshop; after that it can go back on.
 4. Save the file, then **restart the PZ server itself** (not the panel) —
    the game server only reads its `.ini` at startup.
 
@@ -209,14 +208,13 @@ The panel doesn't know your server exists yet — Phase 4 found the folders
 and Phase 5 turned on RCON, but nothing you did in either one told the panel
 about them. This phase connects the two.
 
-1. In the panel's left sidebar, click **My Servers**.
-2. Click **Add Existing Server** — not **Add Remote Server** or **Install
-   New Server**, which are for different situations (a PZ server on a
-   *different* machine — see [hosted.md](hosted.md) — or installing a brand
-   new PZ server through the panel's own wizard, neither of which is what
-   you just did in Phases 1-5). **Add Existing Server** opens already set to
-   **Local Server** mode, which is correct here since PZ runs on this same
-   PC.
+1. In the panel's left sidebar, click **Servers**.
+2. Click **Add server** → **Use existing server files** — not **Connect a
+   remote server** or **Install a new server**, which are for a PZ server on
+   a *different* machine (see [hosted.md](hosted.md)) or for installing a
+   brand new one through the panel's own wizard. The **Add Existing Server**
+   dialog opens already set to **Local Server** mode, which is correct here
+   since PZ runs on this same PC.
 3. You'll see two ways to fill in the rest of the form — pick whichever is
    easier for you, both end up in the same place:
    - **Auto Detect Servers** (the default view): paste the **Zomboid data
@@ -239,7 +237,7 @@ about them. This phase connects the two.
 5. Once **Test Connection** succeeds, click **Add Server**.
 
 **You know it worked when:** the dialog closes and your server appears as a
-card on the **My Servers** page, with its RCON indicator showing connected.
+card on the **Servers** page, with its RCON indicator showing connected.
 
 **If this goes wrong:** the same two `Test Connection` failure messages
 apply here as anywhere else in the panel — `Unreachable: check host and
@@ -256,10 +254,7 @@ not the install folder — the `.ini` files live under the data folder's
 **Test Connection succeeding here doesn't yet prove the panel can start
 this server** — it only checks RCON against a server that's already
 running (for example if you started it manually once, per Phase 4's own
-advice). If your install folder — Steam's own default location,
-`...\Program Files (x86)\Steam\steamapps\common\...`, qualifies — has a
-space anywhere in it, or one of `&` `(` `)` `^`, clicking **Start** from
-the panel can fail even though this step succeeded; see
+advice). If **Start** then fails, see
 [Server process exited immediately after starting](troubleshooting.md#server-process-exited-immediately-after-starting-code1-signalnone--startup-failed)
 in troubleshooting.md.
 
@@ -287,8 +282,10 @@ can reach the panel.
      (and **Domain** if this PC is on one) → give it a name like "Zomboid
      Control Panel" → **Finish**.
 
-This only opens the **panel's** port. Project Zomboid's own game and RCON
-ports are separate and are the game server's concern, not this step's.
+This only opens the **panel's** port. Players need the game's own ports,
+UDP `16261` and `16262` by default: allow those in the firewall too, and
+forward them on your router if friends join over the internet. Never forward
+the RCON port or the panel's port.
 
 **You know it worked when:** the panel loads at
 `http://<this-PC's-LAN-IP>:3001` from another device on the same network.
@@ -386,8 +383,8 @@ SYSTEM and Administrators.
       located and not confused with each other (Phase 4)
 - [ ] `RCONPort` / `RCONPassword` set in the server `.ini` and the PZ server
       restarted (Phase 5)
-- [ ] Server added in the panel (**My Servers → Add Existing Server**) and
-      **Test Connection** succeeds (Phase 6)
+- [ ] Server added in the panel (**Servers → Add server → Use existing
+      server files**) and **Test Connection** succeeds (Phase 6)
 - [ ] Windows Firewall allows port 3001, only if accessed from another
       device (Phase 7)
 - [ ] Port conflict, if any, resolved or the auto-picked port noted

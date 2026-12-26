@@ -380,7 +380,7 @@
     "autoStartServersLabel": "要啟動的伺服器",
     "autoStartServersDesc": "面板啟動時，已勾選的伺服器會依序啟動。已在執行的伺服器不受影響。",
     "autoStartActiveBadge": "活動",
-    "autoStartNoServers": "此電腦上還沒有伺服器。請在「我的伺服器」中新增。",
+    "autoStartNoServers": "此電腦上還沒有伺服器。請在「伺服器列表」中新增。",
     "autoStartNoneChosen": "未勾選任何伺服器，因此不會啟動任何伺服器。",
     "autoStartHeap": "所選伺服器合計最多可使用 {{heap}} GB 堆積記憶體；本機有 {{host}} GB。",
     "autoStartHeapOver": "所選伺服器合計最多可使用 {{heap}} GB 堆積記憶體，超過本機的 {{host}} GB：請降低它們的最大記憶體，或少選一些伺服器。",

@@ -31,6 +31,9 @@ services:
     environment:
       NODE_ENV: production
       TRUST_PROXY: ${TRUST_PROXY:-false}
+      # The public address of a reverse proxy, for example
+      # CORS_ORIGINS=https://panel.example.com in a .env file next to this one.
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
     volumes:
       - panel-data:/app/data
       - panel-logs:/app/logs

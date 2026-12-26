@@ -552,7 +552,7 @@
   "SERVERS_ACTION_ACTIVE_SERVER": "{{name}} 是目前使用中的伺服器：請使用儀表板本身的啟動、停止和重新啟動。",
   "SERVERS_ACTION_REMOTE_REFUSED": "{{name}} 在另一台機器上執行，因此面板不會從伺服器清單啟動、停止或重新啟動它。在儀表板中顯示它即可透過 RCON 停止。",
   "SERVERS_ACTION_STATE_UNKNOWN": "面板無法判斷 {{name}} 是否正在執行，因此未執行任何動作。請稍後再試。",
-  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} 從未啟動過，且未設定管理員密碼，Project Zomboid 會停在主控台要求輸入密碼的提示，而面板無法回應。請在「我的伺服器」中為它設定管理員密碼，然後重新啟動。",
+  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} 從未啟動過，且未設定管理員密碼，Project Zomboid 會停在主控台要求輸入密碼的提示，而面板無法回應。請在「伺服器列表」中為它設定管理員密碼，然後重新啟動。",
   "SERVERS_STOP_RCON_UNAVAILABLE": "{{name}} 的 RCON 沒有回應，面板無法儲存其世界並停止它。如果它已卡住，請在儀表板中顯示它，並在那裡使用「強制停止」。",
   "SERVERS_STOP_SAVE_FAILED": "{{name}} 的世界無法儲存（{{reason}}），因此它仍在執行。如果它已卡住，請在儀表板中顯示它，並在那裡使用「強制停止」。",
   "CONFIG_CORS_DIAGNOSTICS_UNAVAILABLE": "CORS 診斷無法使用",

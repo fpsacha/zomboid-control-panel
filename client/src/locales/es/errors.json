@@ -552,7 +552,7 @@
   "SERVERS_ACTION_ACTIVE_SERVER": "{{name}} es el servidor activo: usa Iniciar, Detener y Reiniciar del propio Tablero.",
   "SERVERS_ACTION_REMOTE_REFUSED": "{{name}} se ejecuta en otra máquina, así que el panel no lo inicia, detiene ni reinicia desde la lista de servidores. Muéstralo en el Tablero para detenerlo por RCON.",
   "SERVERS_ACTION_STATE_UNKNOWN": "El panel no puede saber si {{name}} está en ejecución, así que no hizo nada. Inténtalo de nuevo en un momento.",
-  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} nunca se ha iniciado y no tiene contraseña de administrador, así que Project Zomboid se quedaría esperando en la consola una que el panel no puede introducir. Define una contraseña de administrador para él en Mis servidores y vuelve a iniciarlo.",
+  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} nunca se ha iniciado y no tiene contraseña de administrador, así que Project Zomboid se quedaría esperando en la consola una que el panel no puede introducir. Define una contraseña de administrador para él en Servidores y vuelve a iniciarlo.",
   "SERVERS_STOP_RCON_UNAVAILABLE": "RCON de {{name}} no responde, así que el panel no puede guardar su mundo ni detenerlo. Si está bloqueado, muéstralo en el Tablero y usa «Forzar detención» allí.",
   "SERVERS_STOP_SAVE_FAILED": "No se pudo guardar el mundo de {{name}} ({{reason}}), así que sigue en ejecución. Si está bloqueado, muéstralo en el Tablero y usa «Forzar detención» allí.",
   "CONFIG_CORS_DIAGNOSTICS_UNAVAILABLE": "El diagnóstico de CORS no está disponible",

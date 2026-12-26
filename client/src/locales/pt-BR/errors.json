@@ -552,7 +552,7 @@
   "SERVERS_ACTION_ACTIVE_SERVER": "{{name}} é o servidor ativo: use o Iniciar, Parar e Reiniciar do próprio Dashboard.",
   "SERVERS_ACTION_REMOTE_REFUSED": "{{name}} roda em outra máquina, então o painel não o inicia, para nem reinicia pela lista de servidores. Mostre-o no Dashboard para pará-lo pelo RCON.",
   "SERVERS_ACTION_STATE_UNKNOWN": "O painel não consegue saber se {{name}} está rodando, então não fez nada. Tente de novo em instantes.",
-  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} nunca foi iniciado e não tem senha de admin, então o Project Zomboid pararia num prompt do console pedindo uma, que o painel não consegue responder. Defina uma senha de admin para ele em Meus servidores e inicie de novo.",
+  "SERVERS_START_ADMIN_PASSWORD_MISSING": "{{name}} nunca foi iniciado e não tem senha de admin, então o Project Zomboid pararia num prompt do console pedindo uma, que o painel não consegue responder. Defina uma senha de admin para ele em Servidores e inicie de novo.",
   "SERVERS_STOP_RCON_UNAVAILABLE": "O RCON de {{name}} não responde, então o painel não consegue salvar o mundo e desligá-lo. Se ele estiver travado, mostre-o no Dashboard e use \"Forçar parada\" lá.",
   "SERVERS_STOP_SAVE_FAILED": "Não foi possível salvar o mundo de {{name}} ({{reason}}), então ele continua rodando. Se estiver travado, mostre-o no Dashboard e use \"Forçar parada\" lá.",
   "CONFIG_CORS_DIAGNOSTICS_UNAVAILABLE": "O diagnóstico de CORS não está disponível",

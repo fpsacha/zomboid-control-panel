@@ -14,7 +14,7 @@
   "setupToken": {
     "label": "Setup-Token",
     "placeholder": "Token aus dem Startprotokoll einfügen",
-    "help": "Wird beim ersten Start im Startprotokoll oder in der Konsolenausgabe des Panels angezeigt, um zu belegen, dass du die Einrichtung tatsächlich durchführst. Starte das Panel neu, um es erneut anzuzeigen, falls es verloren gegangen ist."
+    "help": "Wird beim ersten Start im Startprotokoll oder in der Konsolenausgabe des Panels angezeigt, um zu belegen, dass du die Einrichtung tatsächlich durchführst. Starte das Panel neu, um es erneut anzuzeigen, falls es verloren gegangen ist. Bei Docker: „docker logs zomboid-panel“, bei einem Linux-Dienst: „journalctl -u zomboid-panel“."
   },
   "username": {
     "label": "Benutzername",
