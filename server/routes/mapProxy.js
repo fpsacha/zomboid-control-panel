@@ -6,8 +6,18 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import { createLogger } from "../utils/logger.js";
 import { getDataPaths } from "../utils/paths.js";
-import { getActiveServer } from "../database/init.js";
+import { getActiveServer, updateServer } from "../database/init.js";
+import { requireRole } from "../services/auth.js";
+import {
+  customMapsDir,
+  describeMapSource,
+  listCustomMapFolders,
+  MapSourceError,
+  readCustomTile,
+  resolveMapSource,
+} from "../services/mapSource.js";
 import { requirePermission } from "../services/permissions.js";
+import { ErrorCode } from "../utils/errorCodes.js";
 import { listPersistedVehicles } from "../utils/vehiclesDb.js";
 import { parseBoundedInteger } from "../utils/queryNumbers.js";
 const log = createLogger("API:MapProxy");
@@ -15,8 +25,9 @@ const execFileAsync = promisify(execFile);
 
 const router = express.Router();
 
-// ROLE NOTE (role-sweep, not this file's original author): no requireRole
-// anywhere in this file, deliberately, on two different grounds:
+// ROLE NOTE (role-sweep, not this file's original author): no requireRole on
+// the routes that only show the map, deliberately, on two different grounds
+// (choosing which map is shown, PUT /source, is the admin's):
 //   - /tiles/:level/:tile, /toptiles/:level/:tile, /b41tiles/:level/:tile
 //     are already exempted from the central login gate entirely (see
 //     authService.middleware(), which matches /api/map/tiles/,
@@ -1201,6 +1212,59 @@ router.get("/resolve", async (req, res) => {
     sqr: map.sqr,
     scale: map.scale,
   });
+});
+
+// ─── The map a server uses instead of the game's own ─────────────────────
+// See services/mapSource.js. Reading it is open to every signed-in role, like
+// /resolve; choosing it is the admin's alone, because it decides which other
+// website every viewer's browser loads pictures from.
+router.get("/source", async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json(await describeMapSource(await getActiveServer()));
+});
+
+router.get("/source/folders", requireRole("admin"), async (_req, res) => {
+  res.json({ path: customMapsDir(), folders: await listCustomMapFolders() });
+});
+
+router.put("/source", requireRole("admin"), async (req, res) => {
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  // The choice is kept for the server the page was showing: a switch in the
+  // meantime (or while the address is being checked) must not save it on
+  // another one.
+  const isStillActive = (server) => server && String(server.id) === String(body.serverId);
+  const refuseSwitched = () =>
+    res.status(409).json({
+      error: "The active server changed. Check the map settings and save again.",
+      code: ErrorCode.MAP_SOURCE_SERVER_CHANGED,
+    });
+  try {
+    if (!isStillActive(await getActiveServer())) return refuseSwitched();
+    const mapSource = await resolveMapSource(body);
+    const server = await getActiveServer();
+    if (!isStillActive(server)) return refuseSwitched();
+    const updated = await updateServer(server.id, { mapSource });
+    log.info(`Map source of server ${server.id} set to ${mapSource?.kind ?? "vanilla"}`);
+    res.json(await describeMapSource(updated));
+  } catch (err) {
+    if (err instanceof MapSourceError) {
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
+    log.error(`Saving the map source failed: ${err.message}`);
+    res.status(500).json({ error: "The map settings could not be saved." });
+  }
+});
+
+// Tiles of a map in the panel's custom-maps folder. Behind the login gate,
+// unlike the /tiles routes: the page asks for them with its token.
+router.get("/custom/:view/:floor/:level/:tile", async (req, res) => {
+  const server = await getActiveServer();
+  const found = await readCustomTile(server?.mapSource, req.params);
+  if (!found) return res.status(404).end();
+  res.set("Content-Type", found.contentType);
+  // ?v= is the moment the map was saved, so saving it again shows new tiles.
+  res.set("Cache-Control", "private, max-age=86400");
+  res.send(found.body);
 });
 
 let persistedVehicleCache = { key: null, expiresAt: 0, vehicles: [] };

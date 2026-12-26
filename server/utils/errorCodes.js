@@ -2909,6 +2909,26 @@ export const ErrorCode = Object.freeze({
   /** server/index.js POST /api/panel/restart -- the panel runs from source
    * with nothing that would start it again, so it is not stopped. */
   PANEL_RESTART_NOT_SUPERVISED: "PANEL_RESTART_NOT_SUPERVISED",
+  /* --- server/services/mapSource.js, PUT /api/map/source: the map shown for
+   * a server whose world isn't the game's own --- */
+  /** Not a complete https address, or a tile address without {z} {x} {y}. */
+  MAP_SOURCE_INVALID_URL: "MAP_SOURCE_INVALID_URL",
+  /** The address is, or its name points to, a private network address. */
+  MAP_SOURCE_PRIVATE_ADDRESS: "MAP_SOURCE_PRIVATE_ADDRESS",
+  /** No answer, or a server error. */
+  MAP_SOURCE_UNREACHABLE: "MAP_SOURCE_UNREACHABLE",
+  /** Redirects are not followed: each hop would need the same checks. */
+  MAP_SOURCE_REDIRECTS: "MAP_SOURCE_REDIRECTS",
+  /** Reached, but no pzmap2dzi map or picture tiles there. */
+  MAP_SOURCE_NOT_A_MAP: "MAP_SOURCE_NOT_A_MAP",
+  /** Zoom levels, tile size or world size out of range. */
+  MAP_SOURCE_INVALID_NUMBERS: "MAP_SOURCE_INVALID_NUMBERS",
+  /** No such folder under <panel data>/custom-maps. */
+  MAP_SOURCE_FOLDER_NOT_FOUND: "MAP_SOURCE_FOLDER_NOT_FOUND",
+  /** A map from a web address needs the name of whoever made it. */
+  MAP_SOURCE_CREDIT_REQUIRED: "MAP_SOURCE_CREDIT_REQUIRED",
+  /** The active server is no longer the one the page was showing. */
+  MAP_SOURCE_SERVER_CHANGED: "MAP_SOURCE_SERVER_CHANGED",
 });
 
 /**

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef, type MutableRefObject } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Trans, useTranslation } from 'react-i18next'
 import { getCurrentLanguage, isRTL } from '@/i18n'
@@ -47,6 +47,7 @@ import {
   ArrowUpRight,
   Search,
   MapPin,
+  Map as MapIcon,
 } from 'lucide-react'
 import { PageHeader } from '@/components/PageHeader'
 import { PageAlerts, type PageAlert } from '@/components/PageAlerts'
@@ -76,7 +77,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { panelBridgeApi, updateApi, serversApi, mapApi, playersApi, BRIDGE_SLOW_ENUMERATION_TIMEOUT_MS } from '@/lib/api'
+import { panelBridgeApi, updateApi, serversApi, mapApi, playersApi, BRIDGE_SLOW_ENUMERATION_TIMEOUT_MS, type MapSource } from '@/lib/api'
 import { getBridgeVerifiedState } from '@/lib/bridgeVerify'
 import { canReadFullBridgeStatus, readBridgeLiveness } from '@/lib/bridgeLiveness'
 import { getUserErrorMessage } from '@/lib/errorMessage'
@@ -87,10 +88,13 @@ import { useRequestGuard } from '@/hooks/useRequestGuard'
 import { resolveFallbackTile, conservativeRenderedMaxLevel } from './worldMapTileFallback'
 import { combineVehicles, vehicleKey } from './worldMapVehicles'
 import { FLOOR_MIN, FLOOR_MAX, clampFloor } from './worldMapFloorBounds'
+import { configForSource, customTileUrl, gridStep, isPanelTile, mapSourceHost } from './worldMapSource'
+import { MapSourceDialog } from './MapSourceDialog'
 import { buildTileQuery } from './worldMapTileUrl'
 import { mapConfigsEqual } from './worldMapConfigEqual'
 import { bridgeSupportsPlayerStatus } from './worldMapBridgeVersion'
 import { drawPoiMarker } from './worldMapPoiMarker'
+import { clearSprites, createLabelSlots, drawLabel, drawPlayerToken, labelSprite } from './worldMapSprites'
 import { diagnoseTileFailure, tileFailureCopyKeys, type TileFailureDiagnosis } from './worldMapTileFailureDiagnosis'
 import {
   searchWorldMapLocations,
@@ -125,10 +129,10 @@ interface MapPlayer {
   hunger?: number
   thirst?: number
   fatigue?: number
-  // Animation state
+  // Where the marker glides from, and since when (performance.now()).
   prevX?: number
   prevY?: number
-  animProgress?: number
+  movedAt?: number
 }
 
 /** Shape of a player record as returned by the PanelBridge getServerInfo API */
@@ -216,6 +220,9 @@ const AIRDROP_PRESETS = [
 // proxy remains the fallback for cached tiles and restricted browsers.
 
 export interface MapConfig {
+  // The game's own map, a picture an admin chose, or squares only.
+  kind: 'vanilla' | 'tiles' | 'grid'
+  projection: 'iso' | 'top'
   tileUrl: string
   tileSize: number
   fullWidth: number
@@ -228,6 +235,12 @@ export interface MapConfig {
   // real discovered value from /api/map/resolve. See GH#109 /
   // conv-gh109-worldmap-black.
   renderedMaxLevel: number
+  // Map units per picture pixel at the deepest level (worldMapSource.ts).
+  unitsPerPixel: number
+  minFloor: number
+  maxFloor: number
+  // Where square 0,0 sits. Seen from above, isoHalfSqr and isoQuarterSqr are
+  // both the length of a square's side.
   isoX0: number
   isoY0: number
   isoHalfSqr: number
@@ -239,6 +252,11 @@ export interface MapConfig {
 
 
 const MAP_B42: MapConfig = {
+  kind: 'vanilla',
+  projection: 'iso',
+  unitsPerPixel: 1,
+  minFloor: FLOOR_MIN,
+  maxFloor: FLOOR_MAX,
   tileUrl: '/api/map/tiles',
   tileSize: 1024,
   fullWidth: 1157312,
@@ -351,6 +369,11 @@ function b42ConfigFor(info: {
 }
 
 const MAP_B41: MapConfig = {
+  kind: 'vanilla',
+  projection: 'iso',
+  unitsPerPixel: 1,
+  minFloor: 0,
+  maxFloor: 0,
   tileUrl: '/api/map/b41tiles',
   tileSize: 1024,
   fullWidth: 2285184,
@@ -378,11 +401,31 @@ const MAP_B41: MapConfig = {
 
 const MIN_SCALE = 0.0003        // canvas px per DZI px (zoomed way out)
 const MAX_SCALE = 1.0           // canvas px per DZI px (zoomed way in)
+// A world larger than Kentucky can still be zoomed out until it fits.
+const minScaleOf = (cfg: MapConfig) => Math.min(MIN_SCALE, 250 / Math.max(cfg.fullWidth, cfg.fullHeight))
+
+// Where the map starts, and where Fit goes back to without players: the
+// vanilla map's set view, or the whole of a custom one.
+function homeView(cfg: MapConfig, width: number, height: number) {
+  const s = cfg.kind === 'vanilla'
+    ? cfg.defaultScale
+    : Math.max(minScaleOf(cfg), Math.min(width / cfg.fullWidth, height / cfg.fullHeight) * 0.95)
+  return { scale: s, offset: { x: width / 2 - cfg.defaultCenter.x * s, y: height / 2 - cfg.defaultCenter.y * s } }
+}
+
+// "Show this player" zooms in at least this far.
+const focusScaleOf = (cfg: MapConfig) => (cfg.kind === 'vanilla' ? cfg.defaultScale * 10 : 0.02)
 const POLL_INTERVAL = 3000
 const MARKER_HIT_RADIUS = 14
 // A touch held this long without moving opens the action menu.
 const LONG_PRESS_MS = 500
 const LONG_PRESS_SLOP_PX = 8
+// How long a marker takes to glide to a newly reported position.
+const MOVE_ANIMATION_MS = 280
+// Between redraws when nothing changed: pulsing rings need some 20 a second,
+// a still map only the odd one that asks again for tiles that failed.
+const AMBIENT_FRAME_MS = 50
+const IDLE_FRAME_MS = 500
 // How many coarser levels drawTileWithFallback will walk up looking for a
 // cached tile to degrade to. See GH#109 / conv-gh109-worldmap-black.
 const MAX_FALLBACK_LEVELS = 8
@@ -404,8 +447,9 @@ interface CarIconOpts {
 function getCarIcon(opts: CarIconOpts): HTMLCanvasElement | null {
   const { color, size, alarmed, sirening, selected } = opts
   if (size < 2) return null
-  // Pad the canvas so sirens/alarm beacons can bleed outside the body outline
-  const pad = Math.ceil(size * 0.2)
+  // Pad the canvas so sirens/alarm beacons and the drop shadow can bleed
+  // outside the body outline
+  const pad = Math.ceil(size * 0.2) + 4
   const totalSize = size + pad * 2
   const key = `${color}|${size}|${alarmed ? 1 : 0}|${sirening ? 1 : 0}|${selected ? 1 : 0}`
   let cv = _carIconCache.get(key)
@@ -519,6 +563,20 @@ function getCarIcon(opts: CarIconOpts): HTMLCanvasElement | null {
     c.stroke()
   }
 
+  // The drop shadow is part of the icon: as a canvas shadow on every car in
+  // every frame it took most of the drawing time on a full map.
+  const shadowed = document.createElement('canvas')
+  shadowed.width = totalSize
+  shadowed.height = totalSize
+  const sc = shadowed.getContext('2d')
+  if (sc) {
+    sc.shadowColor = 'rgba(0,0,0,0.55)'
+    sc.shadowBlur = 4
+    sc.shadowOffsetY = 2
+    sc.drawImage(cv, 0, 0)
+    cv = shadowed
+  }
+
   if (_carIconCache.size > 200) _carIconCache.clear()
   _carIconCache.set(key, cv)
   return cv
@@ -544,14 +602,23 @@ function roundRectPath(c: CanvasRenderingContext2D, x: number, y: number, w: num
 // Reads CSS custom properties so canvas colors follow the active theme.
 // Each HSL token is stored as "H S% L%" in the property (no commas).
 
+// Reading a property makes the browser resolve styles, so each is read once
+// per theme: resolveCanvasColors() starts over.
+const _tokenCache = new Map<string, string>()
+
 function hslToken(prop: string, alpha?: number): string {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue(prop).trim()
+  let raw = _tokenCache.get(prop)
+  if (raw === undefined) {
+    raw = getComputedStyle(document.documentElement).getPropertyValue(prop).trim()
+    _tokenCache.set(prop, raw)
+  }
   if (!raw) return alpha !== undefined ? `rgba(128,128,128,${alpha})` : '#808080'
   return alpha !== undefined ? `hsl(${raw} / ${alpha})` : `hsl(${raw})`
 }
 
-/** Resolve all canvas colors from CSS custom properties once per frame. */
+/** Resolve all canvas colors from CSS custom properties, once per theme. */
 function resolveCanvasColors() {
+  _tokenCache.clear()
   return {
     background: hslToken('--background'),
     // Landmarks — these stay neutral/white-based since they overlay the map
@@ -659,7 +726,9 @@ export default function WorldMap() {
   const { t } = useTranslation('worldMap')
   const { theme } = useTheme()
   const socket = useSocket()
-  const { can } = useAuth()
+  const { can, user } = useAuth()
+  // Which map is shown is the admin's to choose (PUT /api/map/source).
+  const canChooseMap = user?.role === 'admin'
   // 2026-08-27 bug-hunt capability trace: most of this page's actions go
   // through POST /panelBridge/command, gated ONLY bridge.command server-side
   // regardless of what the action name implies -- teleport/vehicle-tool/
@@ -727,7 +796,11 @@ export default function WorldMap() {
   const fetchOverlaysRef = useRef<() => Promise<void> | void>(() => {})
   const playersRef = useRef<MapPlayer[]>([])
   const pointerDownRef = useRef<{ x: number; y: number } | null>(null)
-  const drawRequestRef = useRef<number>(0)
+  // The loop below draws when something asked for it, not on every frame.
+  const needsDrawRef = useRef(true)
+  const requestDraw = useCallback(() => { needsDrawRef.current = true }, [])
+  const movingUntilRef = useRef(0)
+  const ambientMotionRef = useRef(false)
   const canvasColorsRef = useRef<CanvasColors>(resolveCanvasColors())
 
   const [players, setPlayers] = useState<MapPlayer[]>([])
@@ -752,9 +825,20 @@ export default function WorldMap() {
   const [mapCfg, setMapCfg] = useState<MapConfig>(MAP_B42)
   const mapCfgRef = useRef<MapConfig>(MAP_B42)
   const mapDetectionRunRef = useRef(0)
+  // The map chosen for this server (null: not known, the game's own is shown).
+  const [mapSource, setMapSource] = useState<MapSource | null>(null)
+  const [mapSourceDialogOpen, setMapSourceDialogOpen] = useState(false)
+  const customTileStateRef = useRef({ loaded: false, failed: 0 })
+  const [customTilesFailing, setCustomTilesFailing] = useState(false)
   const [mapVersionStatus, setMapVersionStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [scale, setScale] = useState(MAP_B42.defaultScale)
-  const [offset, setOffset] = useState({ x: 0, y: 0 })
+  // Only the canvas reads the offset, so panning redraws it without rendering
+  // the page.
+  const offsetRef = useRef({ x: 0, y: 0 })
+  const setOffset = useCallback((next: { x: number; y: number } | ((prev: { x: number; y: number }) => { x: number; y: number })) => {
+    offsetRef.current = typeof next === 'function' ? next(offsetRef.current) : next
+    needsDrawRef.current = true
+  }, [])
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 })
   const [contextMenu, setContextMenu] = useState<ContextMenu | null>(null)
   // Not a Radix primitive, so closing it doesn't automatically restore
@@ -816,7 +900,13 @@ export default function WorldMap() {
   const [selectedPoi, setSelectedPoi] = useState<WorldMapLocation | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [dragStart, setDragStart] = useState({ x: 0, y: 0, offX: 0, offY: 0 })
-  const [cursorWorldPos, setCursorWorldPos] = useState<{ x: number; y: number } | null>(null)
+  const cursorWorldPosRef = useRef<{ x: number; y: number } | null>(null)
+  const cursorListenerRef = useRef<((pos: { x: number; y: number } | null) => void) | null>(null)
+  const setCursorWorldPos = useCallback((pos: { x: number; y: number } | null) => {
+    cursorWorldPosRef.current = pos
+    cursorListenerRef.current?.(pos && { x: Math.floor(pos.x), y: Math.floor(pos.y) })
+    needsDrawRef.current = true
+  }, [])
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const actionLoadingRef = useRef<string | null>(null)
   const mountedRef = useRef(true)
@@ -930,7 +1020,7 @@ export default function WorldMap() {
 
   // Change floor — clears tile cache since tiles differ per floor
   const changeFloor = useCallback((newFloor: number) => {
-    const clamped = clampFloor(newFloor)
+    const clamped = Math.max(mapCfgRef.current.minFloor, Math.min(mapCfgRef.current.maxFloor, clampFloor(newFloor)))
     setFloor(clamped)
     floorRef.current = clamped
     // Mark all in-flight loads as orphaned so their callbacks are no-ops
@@ -944,10 +1034,7 @@ export default function WorldMap() {
     tileFailRef.current = {}
     tileFailureCountRef.current = 0
     setTileLoadFailing(false)
-    // Trigger redraw
-    if (drawRequestRef.current === 0) {
-      drawRequestRef.current = requestAnimationFrame(() => { drawRequestRef.current = 0 })
-    }
+    needsDrawRef.current = true
   }, [])
 
   // Detect B41 vs B42 — check gameVersion + branch. Re-run whenever the
@@ -960,9 +1047,10 @@ export default function WorldMap() {
     const detectionRun = ++mapDetectionRunRef.current
     const isCurrentDetection = () => mapDetectionRunRef.current === detectionRun
     try {
-      const [statusRes, serverRes] = await Promise.allSettled([
+      const [statusRes, serverRes, sourceRes] = await Promise.allSettled([
         updateApi.getStatus(),
         serversApi.getResolvedActive(),
+        mapApi.source(),
       ])
       if (!isCurrentDetection()) return
 
@@ -998,10 +1086,19 @@ export default function WorldMap() {
         if (branch && /b41/i.test(branch)) isB41 = true
       }
 
+      const source = sourceRes.status === 'fulfilled' ? sourceRes.value : null
+      setMapSource(source)
       // B42 geometry depends on which map build the backend resolved, so it
       // can only be built once that's known.
-      const targetCfg = isB41 ? MAP_B41 : b42ConfigFor(await mapApi.resolve())
+      const targetCfg = configForSource(source) ?? (isB41 ? MAP_B41 : b42ConfigFor(await mapApi.resolve()))
       if (!isCurrentDetection()) return
+      // Ask again for a custom map's missing tiles: this also runs on Refresh.
+      customTileStateRef.current = { loaded: false, failed: 0 }
+      setCustomTilesFailing(false)
+      if (targetCfg.kind === 'tiles') {
+        tileCacheRef.current = {}
+        tileFailRef.current = {}
+      }
       // Compare the WHOLE config, not just B41/B42 or a hand-picked field
       // list: the initial state is a B42 placeholder, so a label-only check
       // would skip applying the resolved build's real dimensions -- and a
@@ -1022,7 +1119,7 @@ export default function WorldMap() {
       // 400 every tile and trigger the "tiles not loading" banner with
       // no way for the user to recover, since the floor selector is
       // hidden on B41).
-      if (isB41) {
+      if (floorRef.current < targetCfg.minFloor || floorRef.current > targetCfg.maxFloor) {
         setFloor(0)
         floorRef.current = 0
       }
@@ -1036,18 +1133,16 @@ export default function WorldMap() {
       // Re-center on the new config's default center
       const el = containerRef.current
       if (el) {
-        const s = targetCfg.defaultScale
-        const c = targetCfg.defaultCenter
-        setScale(s)
-        setOffset({
-          x: el.clientWidth / 2 - c.x * s,
-          y: el.clientHeight / 2 - c.y * s,
-        })
+        const home = homeView(targetCfg, el.clientWidth, el.clientHeight)
+        setScale(home.scale)
+        setOffset(home.offset)
+        // The players may have been fitted on the placeholder map already.
+        if (targetCfg.kind !== 'vanilla') hasFittedRef.current = false
       }
     } catch {
       if (isCurrentDetection()) setMapVersionStatus('failed')
     }
-  }, [])
+  }, [setOffset])
 
   useEffect(() => {
     void detectServerVersion()
@@ -1125,8 +1220,6 @@ export default function WorldMap() {
   // Refs for use in animation loop (avoid stale closures)
   const scaleRef = useRef(scale)
   scaleRef.current = scale
-  const offsetRef = useRef(offset)
-  offsetRef.current = offset
   const airdropMarkersRef = useRef(airdropMarkers)
   airdropMarkersRef.current = airdropMarkers
   useEffect(() => { vehiclesRef.current = vehicles }, [vehicles])
@@ -1224,15 +1317,61 @@ export default function WorldMap() {
     // Honour per-tile backoff after previous failures.
     const fail = tileFailRef.current[key]
     if (fail && Date.now() < fail.nextAt) return
-    tileCacheRef.current[key] = null
+    // A new floor, map or server starts a new cache: a tile still on its way
+    // for the old one must not land in it.
+    const cache = tileCacheRef.current
+    cache[key] = null
     pendingTileLoadsRef.current++
+
+    if (mapCfgRef.current.kind === 'tiles') {
+      const url = customTileUrl(mapCfgRef.current.tileUrl, f, level, col, row)
+      const done = (img: HTMLImageElement | 'empty') => {
+        pendingTileLoadsRef.current--
+        if (tileCacheRef.current !== cache) return
+        cache[key] = img
+        if (img !== 'empty') {
+          customTileStateRef.current.loaded = true
+          setCustomTilesFailing(false)
+        }
+        requestDraw()
+      }
+      // An <img> can't tell a missing tile from a website that is down. Once
+      // one tile has come through, the others are just missing (maps leave
+      // out empty areas); until then, ask again later and say so.
+      const failed = () => {
+        if (tileCacheRef.current !== cache || customTileStateRef.current.loaded) return done('empty')
+        pendingTileLoadsRef.current--
+        delete cache[key]
+        const count = (tileFailRef.current[key]?.count ?? 0) + 1
+        tileFailRef.current[key] = { count, nextAt: Date.now() + (count === 1 ? 10_000 : 60_000) }
+        if (++customTileStateRef.current.failed >= 3) setCustomTilesFailing(true)
+      }
+      const show = (src: string, release?: () => void) => {
+        const img = new window.Image()
+        // The other website learns nothing about where the panel is.
+        img.referrerPolicy = 'no-referrer'
+        img.onload = () => { release?.(); done(img) }
+        img.onerror = () => { release?.(); failed() }
+        img.src = src
+      }
+      if (isPanelTile(url)) {
+        mapApi.panelTile(url).then((blob) => {
+          if (!blob) return done('empty')
+          const objectUrl = URL.createObjectURL(blob)
+          show(objectUrl, () => URL.revokeObjectURL(objectUrl))
+        }).catch(failed)
+      } else {
+        show(url)
+      }
+      return
+    }
 
     const markFailed = (
       reason: 'network' | 'coverage' = 'network',
       detail: string = 'no-header',
       diagnosis: TileFailureDiagnosis | null = null,
     ) => {
-      if (floorRef.current !== f) return
+      if (tileCacheRef.current !== cache) return
       // Drop the pending entry so the per-tile backoff guard above is what
       // gates the next retry (rather than the "key in cache" check).
       delete tileCacheRef.current[key]
@@ -1329,7 +1468,7 @@ export default function WorldMap() {
           cacheTierRaw = res.headers.get('X-Tile-Cache')
           contentLengthHeader = res.headers.get('Content-Length')
           upstreamParticipated = cacheTierRaw === 'miss'
-          if (floorRef.current !== f) { pendingTileLoadsRef.current--; return null } // stale — floor changed mid-flight
+          if (tileCacheRef.current !== cache) { pendingTileLoadsRef.current--; return null } // stale — floor changed mid-flight
           if (res.status === 404) {
             pendingTileLoadsRef.current--
             tileCacheRef.current[key] = 'empty'
@@ -1345,18 +1484,16 @@ export default function WorldMap() {
         })
         .then((blob) => {
           if (!blob) return // already handled (stale or 404) above
-          if (floorRef.current !== f) { pendingTileLoadsRef.current--; return }
+          if (tileCacheRef.current !== cache) { pendingTileLoadsRef.current--; return }
           const objectUrl = URL.createObjectURL(blob)
           const img = new window.Image()
           img.onload = () => {
             URL.revokeObjectURL(objectUrl)
             pendingTileLoadsRef.current--
-            if (floorRef.current !== f) return
+            if (tileCacheRef.current !== cache) return
             tileCacheRef.current[key] = img
             markRecovered()
-            if (drawRequestRef.current === 0) {
-              drawRequestRef.current = requestAnimationFrame(() => { drawRequestRef.current = 0 })
-            }
+            requestDraw()
           }
           img.onerror = () => {
             URL.revokeObjectURL(objectUrl)
@@ -1420,20 +1557,18 @@ export default function WorldMap() {
     // same pending-load slot from the increment above (not a new one).
     const directImg = new window.Image()
     directImg.onload = () => {
-      if (floorRef.current !== f) { pendingTileLoadsRef.current--; return }
+      if (tileCacheRef.current !== cache) { pendingTileLoadsRef.current--; return }
       tileCacheRef.current[key] = directImg
       markRecovered()
       pendingTileLoadsRef.current--
-      if (drawRequestRef.current === 0) {
-        drawRequestRef.current = requestAnimationFrame(() => { drawRequestRef.current = 0 })
-      }
+      requestDraw()
     }
     directImg.onerror = () => {
-      if (floorRef.current !== f) { pendingTileLoadsRef.current--; return } // stale, no need to fall back
+      if (tileCacheRef.current !== cache) { pendingTileLoadsRef.current--; return } // stale, no need to fall back
       loadViaProxy()
     }
     directImg.src = directUrl
-  }, [buildDirectTileUrl])
+  }, [buildDirectTileUrl, requestDraw])
 
   // A requested level can be within maxLevel yet still have no tile rendered
   // upstream for most of the map -- see GH#109 / conv-gh109-worldmap-black
@@ -1495,8 +1630,9 @@ export default function WorldMap() {
     (player: MapPlayer, s?: number, off?: { x: number; y: number }) => {
       let drawX = player.x
       let drawY = player.y
-      if (!prefersReducedMotion.current && player.animProgress !== undefined && player.animProgress < 1) {
-        const progress = easeOutCubic(Math.min(1, player.animProgress))
+      const elapsed = player.movedAt === undefined ? 1 : (performance.now() - player.movedAt) / MOVE_ANIMATION_MS
+      if (!prefersReducedMotion.current && elapsed < 1) {
+        const progress = easeOutCubic(Math.max(0, elapsed))
         drawX = (player.prevX ?? player.x) + (player.x - (player.prevX ?? player.x)) * progress
         drawY = (player.prevY ?? player.y) + (player.y - (player.prevY ?? player.y)) * progress
       }
@@ -1582,6 +1718,8 @@ export default function WorldMap() {
         // read as unknown, never as a specific alive/uninfected/non-admin
         // value we don't actually have.
         const statusFieldsSupported = bridgeSupportsPlayerStatus(bridgeVersionRef.current)
+        const now = performance.now()
+        movingUntilRef.current = now + MOVE_ANIMATION_MS + AMBIENT_FRAME_MS
         setPlayers((prev) => {
           const prevMap = new globalThis.Map(prev.map((p) => [p.username || p.displayName, p]))
           return rawPlayers.map((p: RawBridgePlayer) => {
@@ -1598,7 +1736,7 @@ export default function WorldMap() {
               hunger: p.hunger, thirst: p.thirst, fatigue: p.fatigue,
               prevX: old ? old.x : p.x,
               prevY: old ? old.y : p.y,
-              animProgress: old && (old.x !== p.x || old.y !== p.y) ? 0 : 1,
+              movedAt: old && (old.x !== p.x || old.y !== p.y) ? now : undefined,
             }
           })
         })
@@ -1721,6 +1859,7 @@ export default function WorldMap() {
   useEffect(() => {
     canvasColorsRef.current = resolveCanvasColors()
     _carIconCache.clear() // Car icons use theme colors — must re-render
+    clearSprites()
   }, [theme])
 
   const drawMap = useCallback(() => {
@@ -1733,9 +1872,16 @@ export default function WorldMap() {
 
     // DPR-aware sizing for sharp rendering on high-DPI displays
     const dpr = window.devicePixelRatio || 1
-    canvas.width = Math.floor(canvasSize.width * dpr)
-    canvas.height = Math.floor(canvasSize.height * dpr)
+    const deviceW = Math.floor(canvasSize.width * dpr)
+    const deviceH = Math.floor(canvasSize.height * dpr)
+    // Assigning a size, even the same one, throws the canvas buffer away.
+    if (canvas.width !== deviceW || canvas.height !== deviceH) {
+      canvas.width = deviceW
+      canvas.height = deviceH
+    }
+    ctx.save()
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ambientMotionRef.current = false
 
     const W = canvasSize.width
     const H = canvasSize.height
@@ -1759,8 +1905,8 @@ export default function WorldMap() {
     // etc.) still keys off the real maxLevel, since tile level numbering is
     // defined relative to the full theoretical pyramid regardless of how
     // much of it actually exists upstream.
-    const level = Math.max(0, Math.min(mc.renderedMaxLevel, Math.round(mc.maxLevel + Math.log2(s))))
-    const levelScale = Math.pow(2, mc.maxLevel - level)
+    const level = Math.max(0, Math.min(mc.renderedMaxLevel, Math.round(mc.maxLevel + Math.log2(s * mc.unitsPerPixel))))
+    const levelScale = Math.pow(2, mc.maxLevel - level) * mc.unitsPerPixel
     const levelW = Math.ceil(mc.fullWidth / levelScale)
     const levelH = Math.ceil(mc.fullHeight / levelScale)
 
@@ -1783,9 +1929,11 @@ export default function WorldMap() {
     const minRow = Math.max(0, Math.floor(visMinDziY / levelScale / tileSize))
     const maxRow = Math.min(Math.ceil(levelH / tileSize) - 1, Math.floor(visMaxDziY / levelScale / tileSize))
 
+    if (mc.kind !== 'vanilla') drawGrid(ctx, W, H, mc, screenToTile, playerToScreen)
+
     ctx.save()
     ctx.globalAlpha = 0.9
-    for (let row = minRow; row <= maxRow; row++) {
+    for (let row = minRow; mc.kind !== 'grid' && row <= maxRow; row++) {
       for (let col = minCol; col <= maxCol; col++) {
         loadDziTile(level, col, row)
         const img = tileCacheRef.current[`${floorRef.current}/${level}/${col}_${row}`]
@@ -1867,7 +2015,7 @@ export default function WorldMap() {
     ctx.textAlign = 'center'
 
     for (const lm of PZ_LANDMARKS) {
-      if (!isWorldMapLandmarkAvailable(lm.name, mc.label)) continue
+      if (mc.kind !== 'vanilla' || !isWorldMapLandmarkAvailable(lm.name, mc.label)) continue
       const p = playerToScreen(lm.gx, lm.gy, s, off)
       if (p.x < -100 || p.x > W + 100 || p.y < -50 || p.y > H + 50) continue
 
@@ -1907,50 +2055,60 @@ export default function WorldMap() {
 
     // ── Safehouse rectangles ──
     if (showSafehouses) {
-      const currentSafehouses = safehousesRef.current
-      for (const sh of currentSafehouses) {
-        // Safehouses have x, y (top-left game-tile) and w, h (size in game-tiles)
-        const topLeft = playerToScreen(sh.x, sh.y, s, off)
-        const bottomRight = playerToScreen(sh.x + sh.w, sh.y + sh.h, s, off)
-        // Isometric: we need all 4 corners for the diamond shape
-        const topRight = playerToScreen(sh.x + sh.w, sh.y, s, off)
-        const bottomLeft = playerToScreen(sh.x, sh.y + sh.h, s, off)
-
-        // Cull if entirely off-screen
-        const allX = [topLeft.x, topRight.x, bottomRight.x, bottomLeft.x]
-        const allY = [topLeft.y, topRight.y, bottomRight.y, bottomLeft.y]
+      // All outlines of one kind go in one path: a stroke per house is slow
+      // with a thousand of them.
+      const outlines = { active: new Path2D(), idle: new Path2D() }
+      const labels: Array<{ sh: MapSafehouse; x: number; y: number }> = []
+      for (const sh of safehousesRef.current) {
+        // x, y is the first square and w, h the size in squares; projected,
+        // the four corners make a diamond.
+        const corners = [
+          playerToScreen(sh.x, sh.y, s, off),
+          playerToScreen(sh.x + sh.w, sh.y, s, off),
+          playerToScreen(sh.x + sh.w, sh.y + sh.h, s, off),
+          playerToScreen(sh.x, sh.y + sh.h, s, off),
+        ]
+        const allX = corners.map((c) => c.x)
+        const allY = corners.map((c) => c.y)
         const minPx = Math.min(...allX)
         const maxPx = Math.max(...allX)
         const minPy = Math.min(...allY)
         const maxPy = Math.max(...allY)
         if (maxPx < -50 || minPx > W + 50 || maxPy < -50 || minPy > H + 50) continue
 
-        // Draw isometric diamond
-        ctx.beginPath()
-        ctx.moveTo(topLeft.x, topLeft.y)
-        ctx.lineTo(topRight.x, topRight.y)
-        ctx.lineTo(bottomRight.x, bottomRight.y)
-        ctx.lineTo(bottomLeft.x, bottomLeft.y)
-        ctx.closePath()
-        ctx.fillStyle = C.safehouseFill
-        ctx.fill()
-        ctx.strokeStyle = sh.playerConnected ? C.safehouseStrokeActive : C.safehouseStroke
-        ctx.lineWidth = sh.playerConnected ? 2 : 1
-        ctx.stroke()
+        const path = sh.playerConnected ? outlines.active : outlines.idle
+        path.moveTo(corners[0].x, corners[0].y)
+        for (const corner of corners.slice(1)) path.lineTo(corner.x, corner.y)
+        path.closePath()
+        labels.push({ sh, x: (minPx + maxPx) / 2, y: (minPy + maxPy) / 2 })
+      }
+      ctx.fillStyle = C.safehouseFill
+      ctx.fill(outlines.idle)
+      ctx.fill(outlines.active)
+      ctx.lineWidth = 1
+      ctx.strokeStyle = C.safehouseStroke
+      ctx.stroke(outlines.idle)
+      ctx.lineWidth = 2
+      ctx.strokeStyle = C.safehouseStrokeActive
+      ctx.stroke(outlines.active)
 
-        // Label (only show when zoomed in enough)
-        if (s > 0.0008) {
-          const centerX = (minPx + maxPx) / 2
-          const centerY = (minPy + maxPy) / 2
-          const shFontSize = Math.max(8, Math.min(11, s * 2000))
-          ctx.font = `600 ${shFontSize}px ui-sans-serif, system-ui, sans-serif`
-          ctx.textAlign = 'center'
-          ctx.fillStyle = C.safehouseLabel
-          const displayName = sh.title || sh.owner || t('safehouseFallback')
-          ctx.fillText(displayName, centerX, centerY - 2)
-          if (sh.owner && sh.owner !== displayName) {
-            ctx.font = `400 ${shFontSize * 0.85}px ui-sans-serif, system-ui, sans-serif`
-            ctx.fillText(sh.owner, centerX, centerY + shFontSize)
+      // Names from a certain zoom on, where they fit: one that would cover
+      // another is left out until the map is closer. Houses with someone
+      // online go first.
+      if (s > 0.0008) {
+        const slots = createLabelSlots()
+        const size = Math.max(8, Math.min(11, s * 2000))
+        const nameStyle = { size, weight: 600, color: C.safehouseLabel }
+        const ownerStyle = { size: size * 0.85, weight: 400, color: C.safehouseLabel }
+        for (const online of [true, false]) {
+          for (const { sh, x, y } of labels) {
+            if (!!sh.playerConnected !== online) continue
+            const name = sh.title || sh.owner || t('safehouseFallback')
+            const owner = sh.owner && sh.owner !== name ? sh.owner : null
+            const half = Math.max(labelSprite(name, nameStyle, dpr)?.width ?? 0, owner ? labelSprite(owner, ownerStyle, dpr)?.width ?? 0 : 0) / 2
+            if (!slots.take(x - half, y - 2 - size, x + half, y + (owner ? size * 1.2 : 2))) continue
+            drawLabel(ctx, name, x, y - 2, nameStyle, dpr)
+            if (owner) drawLabel(ctx, owner, x, y + size, ownerStyle, dpr)
           }
         }
       }
@@ -1991,6 +2149,7 @@ export default function WorldMap() {
 
         // Siren halo — cycles blue/red when sirening
         if (vehicle.sirening && !prefersReducedMotion.current) {
+          ambientMotionRef.current = true
           const sirenPhase = (now / 450) % 1
           const sirenR = half + 8 + sirenPhase * 6
           const sirenColor = sirenPhase < 0.5 ? 'hsl(210 95% 60%)' : 'hsl(0 85% 60%)'
@@ -2005,6 +2164,7 @@ export default function WorldMap() {
 
         // Alarm pulse — amber ring when alarm is active
         if (vehicle.alarmed && !prefersReducedMotion.current) {
+          ambientMotionRef.current = true
           const alarmPhase = (now / 900) % 1
           const alarmR = half + 4 + alarmPhase * 10
           ctx.beginPath()
@@ -2023,28 +2183,16 @@ export default function WorldMap() {
           selected: isHovered,
         })
         if (img) {
-          ctx.shadowColor = 'rgba(0,0,0,0.55)'
-          ctx.shadowBlur = 4
-          ctx.shadowOffsetX = 0
-          ctx.shadowOffsetY = 2
-          // Icon canvas is padded 20% on each side — draw centered
+          // The icon canvas is padded on each side — draw centered
           const drawX = vp.x - img.width / 2
           const drawY = vp.y - img.height / 2
           ctx.drawImage(img, drawX, drawY)
-          ctx.shadowColor = 'transparent'
-          ctx.shadowBlur = 0
-          ctx.shadowOffsetX = 0
-          ctx.shadowOffsetY = 0
         }
 
         // Label on hover or at high zoom
         if ((isHovered || s > 0.003) && s > 0.0008) {
-          const vFontSize = Math.max(8, Math.min(11, s * 2000))
-          ctx.font = `500 ${vFontSize}px ui-sans-serif, system-ui, sans-serif`
-          ctx.textAlign = 'center'
-          ctx.fillStyle = C.vehicleLabel
           const shortName = vehicle.type || vehicle.scriptName?.split('.').pop() || t('vehicleFallback')
-          ctx.fillText(shortName, vp.x, vp.y - half - 4)
+          drawLabel(ctx, shortName, vp.x, vp.y - half - 4, { size: Math.max(8, Math.min(11, s * 2000)), weight: 500, color: C.vehicleLabel }, dpr)
         }
       }
     }
@@ -2069,16 +2217,9 @@ export default function WorldMap() {
       const r = mRadius * pinScale
       const color = getPlayerColor(player, 0.95)
 
-      // 1. Ground shadow
-      ctx.save()
-      ctx.fillStyle = 'rgba(0,0,0,0.35)'
-      ctx.beginPath()
-      ctx.ellipse(p.x, p.y + r * 0.8, r * 0.8, r * 0.3, 0, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.restore()
-
-      // 2. Pulse ring (live players only, subtle)
+      // 1. Pulse ring (live players only, subtle)
       if (!prefersReducedMotion.current && !isDead) {
+        ambientMotionRef.current = true
         const seed = player.username.charCodeAt(0) / 26
         const pulsePhase = (now / 1800 + seed) % 1
         ctx.beginPath()
@@ -2088,7 +2229,7 @@ export default function WorldMap() {
         ctx.stroke()
       }
 
-      // 3. Selection / hover halo
+      // 2. Selection / hover halo
       if (isHovered || isSelected) {
         ctx.beginPath()
         ctx.arc(p.x, p.y, r + 4.5, 0, Math.PI * 2)
@@ -2101,38 +2242,10 @@ export default function WorldMap() {
         ctx.stroke()
       }
 
-      // 4. Token disc — dark rim keeps the marker legible over any terrain
-      ctx.save()
-      ctx.shadowColor = 'rgba(0,0,0,0.5)'
-      ctx.shadowBlur = 4
-      ctx.shadowOffsetY = 1
-      ctx.beginPath()
-      ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
-      ctx.fillStyle = C.playerRim
-      ctx.fill()
-      ctx.restore()
+      // 3. The token itself: shadow, rim, colour and glyph
+      drawPlayerToken(ctx, p.x, p.y, r, { fill: color, rim: C.playerRim, glyph: C.playerGlyph }, dpr)
 
-      ctx.beginPath()
-      ctx.arc(p.x, p.y, r * 0.84, 0, Math.PI * 2)
-      ctx.fillStyle = color
-      ctx.fill()
-
-      // 5. Survivor glyph — head over shoulders, dropped when it would blur
-      if (r >= 6.5) {
-        ctx.save()
-        ctx.fillStyle = C.playerGlyph
-        ctx.beginPath()
-        ctx.arc(p.x, p.y - r * 0.28, r * 0.3, 0, Math.PI * 2)
-        ctx.fill()
-        // Shoulders are a dome so the pair never reads as a face
-        ctx.beginPath()
-        ctx.arc(p.x, p.y + r * 0.58, r * 0.56, Math.PI, 0)
-        ctx.closePath()
-        ctx.fill()
-        ctx.restore()
-      }
-
-      // 6. Infected ring
+      // 4. Infected ring
       if (isInfected) {
         const wobble = prefersReducedMotion.current ? 0 : Math.sin(now / 400) * 0.6
         ctx.save()
@@ -2145,7 +2258,7 @@ export default function WorldMap() {
         ctx.restore()
       }
 
-      // 7. Dead overlay
+      // 5. Dead overlay
       if (isDead) {
         const xLen = r * 0.44
         ctx.save()
@@ -2161,7 +2274,7 @@ export default function WorldMap() {
         ctx.restore()
       }
 
-      // 8. Admin ring
+      // 6. Admin ring
       if (isAdmin) {
         ctx.beginPath()
         ctx.arc(p.x, p.y, r + 1.6, 0, Math.PI * 2)
@@ -2170,20 +2283,19 @@ export default function WorldMap() {
         ctx.stroke()
       }
 
-      // 9. Username label above the token
+      // 7. Username label above the token
       const labelY = p.y - r - 7
       const labelAlpha = isHovered || isSelected ? 1 : 0.85
-      ctx.font = `600 ${Math.max(10, Math.min(13, s * 2500))}px ui-sans-serif, system-ui, sans-serif`
-      ctx.textAlign = 'center'
-      ctx.save()
-      ctx.shadowColor = C.shadowStrong
-      ctx.shadowBlur = 3
-      ctx.shadowOffsetY = 1
-      ctx.fillStyle = hslToken('--foreground', labelAlpha)
-      ctx.fillText(player.displayName || player.username, p.x, labelY)
-      ctx.restore()
+      drawLabel(
+        ctx,
+        player.displayName || player.username,
+        p.x,
+        labelY,
+        { size: Math.max(10, Math.min(13, s * 2500)), weight: 600, color: hslToken('--foreground', labelAlpha), shadow: C.shadowStrong },
+        dpr,
+      )
 
-      // 10. Health bar below the token
+      // 8. Health bar below the token
       if (player.health !== undefined && s > 0.0005 && !isDead) {
         const barW = 26
         const barH = 3
@@ -2230,6 +2342,7 @@ export default function WorldMap() {
 
       // Pulsing ring (first 30s)
       if (age < 30_000 && !prefersReducedMotion.current) {
+        ambientMotionRef.current = true
         const pulse = ((now / 800) % 1)
         const ringR = dropSize + 8 + pulse * 14
         ctx.beginPath()
@@ -2356,8 +2469,9 @@ export default function WorldMap() {
     }
 
     // Crosshair at cursor
-    if (cursorWorldPos && !isDragging) {
-      const cp = playerToScreen(cursorWorldPos.x, cursorWorldPos.y, s, off)
+    const cursor = cursorWorldPosRef.current
+    if (cursor && !isDragging) {
+      const cp = playerToScreen(cursor.x, cursor.y, s, off)
       ctx.strokeStyle = C.crosshair
       ctx.lineWidth = 1
       ctx.setLineDash([4, 4])
@@ -2369,41 +2483,33 @@ export default function WorldMap() {
       ctx.stroke()
       ctx.setLineDash([])
     }
-  }, [canvasSize, loadDziTile, drawTileWithFallback, playerToScreen, playerRenderPosition, hoveredPlayer, hoveredPoi, selectedPlayer, selectedPoi, poiMarkerLocations, poiCategories, cursorWorldPos, isDragging, showVehicles, showSafehouses, hoveredVehicle, t, presetLabel])
+    ctx.restore()
+  }, [canvasSize, loadDziTile, drawTileWithFallback, screenToTile, playerToScreen, playerRenderPosition, hoveredPlayer, hoveredPoi, selectedPlayer, selectedPoi, poiMarkerLocations, poiCategories, isDragging, showVehicles, showSafehouses, hoveredVehicle, t, presetLabel])
 
-  // ─── Animation loop ─────────────────────────────────────
+  // ─── Drawing loop ───────────────────────────────────────
+  // One loop for the page's lifetime. It draws when something asked for it
+  // (every render asks, and so do pans, tiles and the pointer), while a marker
+  // glides, and otherwise only as often as the pulsing rings need.
+  const drawMapRef = useRef(drawMap)
   useEffect(() => {
-    let running = true
-    const animate = () => {
-      if (!running) return
-      // Only produce a new array (and thus trigger a re-render) when a
-      // player is actually mid-animation — otherwise .map() would return a
-      // fresh array every frame forever, re-rendering the whole page at
-      // 60fps even while fully idle with no players moving.
-      setPlayers((prev) => {
-        let changed = false
-        const next = prev.map((p) => {
-          if (p.animProgress !== undefined && p.animProgress < 1) {
-            changed = true
-            return { ...p, animProgress: Math.min(1, p.animProgress + 0.06) }
-          }
-          return p
-        })
-        return changed ? next : prev
-      })
-      drawMap()
-      animFrameRef.current = requestAnimationFrame(animate)
-    }
-    animate()
-    return () => {
-      running = false
-      cancelAnimationFrame(animFrameRef.current)
-      if (drawRequestRef.current) {
-        cancelAnimationFrame(drawRequestRef.current)
-        drawRequestRef.current = 0
+    drawMapRef.current = drawMap
+    needsDrawRef.current = true
+  })
+  useEffect(() => {
+    let lastDraw = Number.NEGATIVE_INFINITY
+    const frame = () => {
+      const now = performance.now()
+      const wait = now < movingUntilRef.current ? 0 : ambientMotionRef.current ? AMBIENT_FRAME_MS : IDLE_FRAME_MS
+      if (needsDrawRef.current || now - lastDraw >= wait) {
+        needsDrawRef.current = false
+        lastDraw = now
+        drawMapRef.current()
       }
+      animFrameRef.current = requestAnimationFrame(frame)
     }
-  }, [drawMap])
+    frame()
+    return () => cancelAnimationFrame(animFrameRef.current)
+  }, [])
 
   // ─── Canvas resize ──────────────────────────────────────
   useEffect(() => {
@@ -2427,13 +2533,8 @@ export default function WorldMap() {
   useEffect(() => {
     if (hasInitRef.current || canvasSize.width === 0) return
     hasInitRef.current = true
-    const c = mapCfgRef.current.defaultCenter
-    const s = mapCfgRef.current.defaultScale
-    setOffset({
-      x: canvasSize.width / 2 - c.x * s,
-      y: canvasSize.height / 2 - c.y * s,
-    })
-  }, [canvasSize])
+    setOffset(homeView(mapCfgRef.current, canvasSize.width, canvasSize.height).offset)
+  }, [canvasSize, setOffset])
 
   // ─── Fit to players ─────────────────────────────────────
   const fitToPlayers = useCallback(() => {
@@ -2441,21 +2542,20 @@ export default function WorldMap() {
     const H = canvasSize.height
     if (W === 0 || H === 0) return
 
-    if (players.length === 0) {
-      // Reset to default Knox County view
-      const c = mapCfgRef.current.defaultCenter
-      const s = mapCfgRef.current.defaultScale
-      setScale(s)
-      setOffset({
-        x: W / 2 - c.x * s,
-        y: H / 2 - c.y * s,
-      })
+    // Without a picture to look at, the safehouses and vehicles show where
+    // the world is when nobody is online.
+    const targets: Array<{ x: number; y: number }> =
+      players.length > 0 || mapCfgRef.current.kind !== 'grid' ? players : [...safehousesRef.current, ...vehiclesRef.current]
+    if (targets.length === 0) {
+      const home = homeView(mapCfgRef.current, W, H)
+      setScale(home.scale)
+      setOffset(home.offset)
       return
     }
 
     // Find player bounds in DZI pixel coords
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-    for (const p of players) {
+    for (const p of targets) {
       const dzi = gameTileToDzi(p.x, p.y, mapCfgRef.current)
       minX = Math.min(minX, dzi.x)
       minY = Math.min(minY, dzi.y)
@@ -2474,15 +2574,16 @@ export default function WorldMap() {
 
     setScale(newScale)
     setOffset({ x: W / 2 - centerX * newScale, y: H / 2 - centerY * newScale })
-  }, [players, canvasSize])
+  }, [players, canvasSize, setOffset])
 
   // Auto-fit on first player data
   useEffect(() => {
-    if (players.length > 0 && !hasFittedRef.current) {
-      hasFittedRef.current = true
-      fitToPlayers()
-    }
-  }, [players, fitToPlayers])
+    if (hasFittedRef.current) return
+    const hasTargets = players.length > 0 || (mapCfg.kind === 'grid' && safehouses.length + vehicles.length > 0)
+    if (!hasTargets) return
+    hasFittedRef.current = true
+    fitToPlayers()
+  }, [players, fitToPlayers, mapCfg.kind, safehouses.length, vehicles.length])
 
   // ─── Wheel zoom (non-passive) ─────────────────────────
   // Attached to the map wrapper (not just canvas) so overlays don't eat the event.
@@ -2502,7 +2603,7 @@ export default function WorldMap() {
 
       const prevScale = scaleRef.current
       const prevOff = offsetRef.current
-      const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prevScale * factor))
+      const newScale = Math.max(minScaleOf(mapCfgRef.current), Math.min(MAX_SCALE, prevScale * factor))
       const ratio = newScale / prevScale
       const newOffset = {
         x: mx - (mx - prevOff.x) * ratio,
@@ -2519,7 +2620,7 @@ export default function WorldMap() {
 
     wrapper.addEventListener('wheel', onWheel, { passive: false })
     return () => wrapper.removeEventListener('wheel', onWheel)
-  }, [])
+  }, [setOffset])
 
   // ─── Mouse interactions ─────────────────────────────────
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
@@ -2581,7 +2682,7 @@ export default function WorldMap() {
       }
       setHoveredVehicle(foundVehicle)
     },
-    [isDragging, dragStart, screenToTile, playerRenderPosition, playerToScreen, poiAtScreenPoint, showVehicles]
+    [isDragging, dragStart, screenToTile, playerRenderPosition, playerToScreen, poiAtScreenPoint, showVehicles, setCursorWorldPos, setOffset]
   )
 
   const handleMouseUp = useCallback(
@@ -2716,7 +2817,7 @@ export default function WorldMap() {
     setHoveredPoi(null)
     setHoveredVehicle(null)
     setCursorWorldPos(null)
-  }, [])
+  }, [setCursorWorldPos])
 
   // ─── Touch support ─────────────────────────────────────
   const getTouchDist = (touches: React.TouchList) => {
@@ -2764,7 +2865,7 @@ export default function WorldMap() {
       const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left
       const cy = (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top
       const prevScale = scaleRef.current
-      const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prevScale * factor))
+      const newScale = Math.max(minScaleOf(mapCfgRef.current), Math.min(MAX_SCALE, prevScale * factor))
       const ratio = newScale / prevScale
       const newOffset = { x: cx - (cx - offsetRef.current.x) * ratio, y: cy - (cy - offsetRef.current.y) * ratio }
       scaleRef.current = newScale
@@ -2782,7 +2883,7 @@ export default function WorldMap() {
       if (distance > LONG_PRESS_SLOP_PX) cancelLongPress()
       setOffset({ x: tr.offX + (t.clientX - tr.startX), y: tr.offY + (t.clientY - tr.startY) })
     }
-  }, [cancelLongPress])
+  }, [cancelLongPress, setOffset])
 
   const handleTouchCancel = useCallback(() => {
     cancelLongPress()
@@ -2830,12 +2931,12 @@ export default function WorldMap() {
     offsetRef.current = newOffset
     setScale(next)
     setOffset(newOffset)
-  }, [canvasSize])
+  }, [canvasSize, setOffset])
   const zoomOut = useCallback(() => {
     const cx = canvasSize.width / 2
     const cy = canvasSize.height / 2
     const prev = scaleRef.current
-    const next = Math.max(MIN_SCALE, prev / 1.4)
+    const next = Math.max(minScaleOf(mapCfgRef.current), prev / 1.4)
     const ratio = next / prev
     const o = offsetRef.current
     const newOffset = { x: cx - (cx - o.x) * ratio, y: cy - (cy - o.y) * ratio }
@@ -2843,7 +2944,7 @@ export default function WorldMap() {
     offsetRef.current = newOffset
     setScale(next)
     setOffset(newOffset)
-  }, [canvasSize])
+  }, [canvasSize, setOffset])
 
   // ─── Keyboard controls ─────────────────────────────────
   const handleKeyDown = useCallback(
@@ -2881,7 +2982,7 @@ export default function WorldMap() {
           break
       }
     },
-    [zoomIn, zoomOut]
+    [zoomIn, zoomOut, setOffset]
   )
 
   // Escape key dismisses context menu globally (even without canvas focus)
@@ -3186,19 +3287,19 @@ export default function WorldMap() {
     const H = canvasSize.height
     if (W === 0) return
     const dzi = gameTileToDzi(p.x, p.y, mapCfgRef.current)
-    const viewScale = Math.max(scale, mapCfgRef.current.defaultScale * 10) // zoom in if too far out
+    const viewScale = Math.max(scale, focusScaleOf(mapCfgRef.current)) // zoom in if too far out
     setScale(viewScale)
     setOffset({ x: W / 2 - dzi.x * viewScale, y: H / 2 - dzi.y * viewScale })
     setSelectedPlayer(p)
     setRosterSheetOpen(false)
-  }, [canvasSize, scale])
+  }, [canvasSize, scale, setOffset])
 
   const panToPoi = useCallback((location: WorldMapLocation) => {
     const W = canvasSize.width
     const H = canvasSize.height
     if (W === 0 || H === 0) return
     const dzi = gameTileToDzi(location.x, location.y, mapCfgRef.current)
-    const viewScale = Math.max(scaleRef.current, mapCfgRef.current.defaultScale * 10)
+    const viewScale = Math.max(scaleRef.current, focusScaleOf(mapCfgRef.current))
     const newOffset = { x: W / 2 - dzi.x * viewScale, y: H / 2 - dzi.y * viewScale }
     scaleRef.current = viewScale
     offsetRef.current = newOffset
@@ -3206,7 +3307,7 @@ export default function WorldMap() {
     setOffset(newOffset)
     setSelectedPoi(location)
     setPoiOpen(false)
-  }, [canvasSize])
+  }, [canvasSize, setOffset])
 
   // ─── Deep links ─────────────────────────────────────────
   // ?player=<name>: select and centre that player the first time the roster
@@ -3239,15 +3340,15 @@ export default function WorldMap() {
     if (mapVersionStatus !== 'ready' || canvasSize.width === 0 || canvasSize.height === 0) return
     deepLinkSquareDoneRef.current = key
     hasFittedRef.current = true
-    if (deepLinkSquare.z !== null && mapCfgRef.current.label === 'B42') changeFloor(deepLinkSquare.z)
+    if (deepLinkSquare.z !== null && mapCfgRef.current.maxFloor > 0) changeFloor(deepLinkSquare.z)
     const dzi = gameTileToDzi(deepLinkSquare.x, deepLinkSquare.y, mapCfgRef.current)
-    const viewScale = Math.max(scaleRef.current, mapCfgRef.current.defaultScale * 10)
+    const viewScale = Math.max(scaleRef.current, focusScaleOf(mapCfgRef.current))
     const newOffset = { x: canvasSize.width / 2 - dzi.x * viewScale, y: canvasSize.height / 2 - dzi.y * viewScale }
     scaleRef.current = viewScale
     offsetRef.current = newOffset
     setScale(viewScale)
     setOffset(newOffset)
-  }, [deepLinkSquare, deepLinkPlayer, mapVersionStatus, canvasSize, changeFloor])
+  }, [deepLinkSquare, deepLinkPlayer, mapVersionStatus, canvasSize, changeFloor, setOffset])
 
   // ─── Page alerts ────────────────────────────────────────
   const pageAlerts: PageAlert[] = []
@@ -3282,6 +3383,26 @@ export default function WorldMap() {
       ),
     })
   }
+  const chooseMap = canChooseMap && hasActiveServer
+    ? { label: t('source.choose'), onClick: () => setMapSourceDialogOpen(true) }
+    : undefined
+  if (customTilesFailing) {
+    pageAlerts.push({
+      id: 'custom-map-failing',
+      tone: 'warning',
+      title: t('source.failingTitle'),
+      description: t('source.failingDesc', { source: mapSourceHost(mapSource) }),
+      action: chooseMap,
+    })
+  } else if (mapSource?.kind === 'vanilla' && mapSource.vanillaWorld === false) {
+    pageAlerts.push({
+      id: 'other-world',
+      tone: 'info',
+      title: t('source.otherWorldTitle'),
+      description: canChooseMap ? t('source.otherWorldDesc') : t('source.otherWorldDescNotAdmin'),
+      action: chooseMap,
+    })
+  }
   if (activeServerKnown && !hasActiveServer) {
     pageAlerts.push({
       id: 'no-server',
@@ -3308,6 +3429,8 @@ export default function WorldMap() {
       action: { label: t('alerts.openInPlayers'), to: `/players?player=${encodeURIComponent(deepLinkPlayer)}` },
     })
   }
+
+  const mapCredit = mapCfg.kind === 'vanilla' ? 'pzmap.org' : mapCfg.kind === 'tiles' ? mapSource?.credit : ''
 
   const rosterLiveState = (
     <span className={cn('flex items-center gap-1', bridgeConnected ? 'text-success' : 'text-muted-foreground')}>
@@ -3345,7 +3468,7 @@ export default function WorldMap() {
             {selected && <span className="absolute start-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-full bg-primary" aria-hidden="true" />}
             <span
               className="h-2 w-2 flex-none rounded-full ring-1 ring-black/30"
-              style={{ backgroundColor: getPlayerColor(p, 0.9) }}
+              style={{ backgroundColor: playerDotColor(p) }}
               aria-hidden="true"
             />
             <span className="flex-1 truncate">{p.displayName || p.username}</span>
@@ -3382,6 +3505,13 @@ export default function WorldMap() {
         description={t('pageHeader.description')}
         status={<BridgeStatusBadge connected={bridgeConnected} loading={bridgeLoading} />}
         actions={
+          <>
+          {chooseMap && (
+            <Button variant="outline" size="sm" onClick={chooseMap.onClick}>
+              <MapIcon aria-hidden="true" />
+              {chooseMap.label}
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="iconDense"
@@ -3395,7 +3525,18 @@ export default function WorldMap() {
           >
             <RefreshCw aria-hidden="true" />
           </Button>
+          </>
         }
+      />
+
+      <MapSourceDialog
+        open={mapSourceDialogOpen}
+        onOpenChange={setMapSourceDialogOpen}
+        source={mapSource}
+        onSaved={() => {
+          setMapVersionStatus('loading')
+          void detectServerVersion()
+        }}
       />
 
       <PageAlerts alerts={pageAlerts} />
@@ -3478,7 +3619,9 @@ export default function WorldMap() {
                         ? t('poi.unavailable')
                         : mapCfg.label === 'B41'
                           ? t('poi.unavailableB41')
-                          : t('poi.searchPlaceholder')
+                          : mapCfg.kind !== 'vanilla'
+                            ? t('poi.unavailableCustom')
+                            : t('poi.searchPlaceholder')
                   }
                   aria-label={t('poi.searchAria')}
                   aria-busy={mapVersionStatus === 'loading'}
@@ -3616,8 +3759,8 @@ export default function WorldMap() {
             </button>
           </div>
 
-          {/* Floor selector — B42 only (B41 has no multi-level tiles) */}
-          {mapCfg.label === 'B42' && (
+          {/* Floor selector — only for a map with more than one floor (B41 has none) */}
+          {mapCfg.minFloor < mapCfg.maxFloor && (
             <>
               {/* A divider, not a caption: the rail is too narrow for a translated word. */}
               <div role="group" aria-label={t('controlRail.floorHeader')} className="flex flex-col items-center gap-px border-t border-border/40 p-1">
@@ -3631,7 +3774,7 @@ export default function WorldMap() {
                   // reset the failure/backoff state for no reason. Now reads
                   // the same shared constant the clamp uses so the two can't
                   // diverge again.
-                  disabled={floor >= FLOOR_MAX}
+                  disabled={floor >= mapCfg.maxFloor}
                   aria-label={t('controlRail.floorUp')}
                   className="h-6 w-9 rounded-sm border border-transparent hover:border-border/50 hover:bg-muted/60 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:border-transparent"
                   // eslint-disable-next-line local/no-dead-disabled-title -- pure hint (t('controlRail.floorUp') = "Floor up"), same text as the aria-label, unrelated to why the button disables at the floor cap. Triaged 2026-08-27, no disabled-reason text to lose.
@@ -3654,7 +3797,7 @@ export default function WorldMap() {
                 </button>
                 <button
                   onClick={() => changeFloor(floor - 1)}
-                  disabled={floor <= FLOOR_MIN}
+                  disabled={floor <= mapCfg.minFloor}
                   aria-label={t('controlRail.floorDown')}
                   className="h-6 w-9 rounded-sm border border-transparent hover:border-border/50 hover:bg-muted/60 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:border-transparent"
                   // eslint-disable-next-line local/no-dead-disabled-title -- pure hint (t('controlRail.floorDown') = "Floor down"), same text as the aria-label, unrelated to why the button disables at the floor minimum. Triaged 2026-08-27, no disabled-reason text to lose.
@@ -3741,22 +3884,10 @@ export default function WorldMap() {
         )}
 
         {/* Coordinate HUD, bottom start. Whole squares, floored like every map
-            action targets them (cursorWorldPos itself stays fractional). */}
+            action targets them (cursorWorldPosRef itself stays fractional). */}
         <div className="absolute bottom-3 start-3 z-10">
           <div className="flex items-stretch overflow-hidden rounded-lg border border-border/60 bg-card/95 text-xs tabular-nums shadow-lg backdrop-blur-md">
-            <div className="flex items-center gap-1.5 border-e border-border/40 px-2.5 py-1.5">
-              <Crosshair className={cn('h-3 w-3', cursorWorldPos ? 'text-primary' : 'text-muted-foreground/40')} aria-hidden="true" />
-              {cursorWorldPos ? (
-                <span className="font-mono text-foreground">
-                  <span className="text-muted-foreground">x</span>{Math.floor(cursorWorldPos.x).toString().padStart(5, ' ')}<span className="mx-1 text-muted-foreground/40">·</span><span className="text-muted-foreground">y</span>{Math.floor(cursorWorldPos.y).toString().padStart(5, ' ')}
-                </span>
-              ) : (
-                <>
-                  <span className="hidden text-muted-foreground md:inline">{t('hud.hoverForCoords')}</span>
-                  <span className="text-muted-foreground md:hidden" aria-hidden="true">—</span>
-                </>
-              )}
-            </div>
+            <CursorCoords listener={cursorListenerRef} />
             <div className="flex items-center gap-1 border-e border-border/40 px-2.5 py-1.5" title={t('controlRail.currentFloorAria', { floor: floorLabel(floor) })}>
               <Layers className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
               <span className={cn(floor !== 0 ? 'text-accent' : 'text-muted-foreground')}>{floorLabel(floor)}</span>
@@ -3768,6 +3899,13 @@ export default function WorldMap() {
           </div>
         </div>
 
+        {/* Whose picture this is, bottom end under everything else. */}
+        {mapCredit && (
+          <p className="pointer-events-none absolute bottom-0 end-0 z-10 max-w-[70%] truncate rounded-ss bg-background/70 px-1.5 text-[0.6875rem] leading-4 text-muted-foreground">
+            {t('source.credit', { name: mapCredit })}
+          </p>
+        )}
+
         {/* The selected player, bottom end. Raised above the HUD on narrow
             maps so the two overlays stack instead of colliding; side by side
             from sm. One action here (Heal) plus the way to every other
@@ -3778,7 +3916,7 @@ export default function WorldMap() {
               <div className="flex items-center gap-2 border-b border-border/40 py-1.5 pe-1.5 ps-3">
                 <span
                   className="h-2.5 w-2.5 flex-none rounded-full ring-1 ring-black/30"
-                  style={{ backgroundColor: getPlayerColor(dossierPlayer, 0.9) }}
+                  style={{ backgroundColor: playerDotColor(dossierPlayer) }}
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1 truncate text-sm font-semibold">
@@ -3980,7 +4118,7 @@ export default function WorldMap() {
                   <div className="flex items-center gap-2">
                     <span
                       className="w-2 h-2 rounded-full ring-1 ring-black/30 flex-none"
-                      style={{ backgroundColor: getPlayerColor(contextMenu.player, 0.9) }}
+                      style={{ backgroundColor: playerDotColor(contextMenu.player) }}
                     />
                     <strong className="text-foreground text-xs truncate">{contextMenu.player.username}</strong>
                   </div>
@@ -4903,15 +5041,89 @@ function ContextMenuSection({ label, icon, tone = 'muted' }: {
   )
 }
 
-function getPlayerColor(player: MapPlayer, alpha: number): string {
+function playerColorToken(player: MapPlayer): string {
   // isAlive is undefined (not false) when the bridge doesn't send it --
   // an older bridge or a mid-connect gap must render as the default
   // (unknown) color below, never as muted/"known dead".
-  if (player.isAlive === false) return hslToken('--muted-foreground', alpha)
-  if (player.isInfected) return hslToken('--destructive', alpha)
+  if (player.isAlive === false) return '--muted-foreground'
+  if (player.isInfected) return '--destructive'
   if (player.accessLevel && player.accessLevel !== '' && player.accessLevel !== 'none' && player.accessLevel !== 'user')
-    return hslToken('--warning', alpha)
-  return hslToken('--info', alpha)
+    return '--warning'
+  return '--info'
+}
+
+const getPlayerColor = (player: MapPlayer, alpha: number) => hslToken(playerColorToken(player), alpha)
+
+// The same colour for the page's own elements, which follow the theme by themselves.
+const playerDotColor = (player: MapPlayer) => `hsl(var(${playerColorToken(player)}) / 0.9)`
+
+// The square under the pointer. It has its own state: the pointer moves many
+// times a second, and the page around it (roster included) has nothing to
+// update for that.
+function CursorCoords({ listener }: { listener: MutableRefObject<((pos: { x: number; y: number } | null) => void) | null> }) {
+  const { t } = useTranslation('worldMap')
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
+  useEffect(() => {
+    listener.current = setPos
+    return () => { listener.current = null }
+  }, [listener])
+  return (
+    <div className="flex items-center gap-1.5 border-e border-border/40 px-2.5 py-1.5">
+      <Crosshair className={cn('h-3 w-3', pos ? 'text-primary' : 'text-muted-foreground/40')} aria-hidden="true" />
+      {pos ? (
+        <span className="font-mono text-foreground">
+          <span className="text-muted-foreground">x</span>{pos.x.toString().padStart(5, ' ')}<span className="mx-1 text-muted-foreground/40">·</span><span className="text-muted-foreground">y</span>{pos.y.toString().padStart(5, ' ')}
+        </span>
+      ) : (
+        <>
+          <span className="hidden text-muted-foreground md:inline">{t('hud.hoverForCoords')}</span>
+          <span className="text-muted-foreground md:hidden" aria-hidden="true">—</span>
+        </>
+      )}
+    </div>
+  )
+}
+
+// The game's cells as lines, with the square at each corner: what is left of
+// the map where there is no picture.
+function drawGrid(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  cfg: MapConfig,
+  toSquare: (x: number, y: number) => { x: number; y: number },
+  toScreen: (x: number, y: number) => { x: number; y: number },
+) {
+  const corners = [toSquare(0, 0), toSquare(width, 0), toSquare(0, height), toSquare(width, height)]
+  const origin = toScreen(0, 0)
+  const step = gridStep(Math.hypot(toScreen(1024, 0).x - origin.x, toScreen(1024, 0).y - origin.y) / 1024)
+  const first = (axis: 'x' | 'y') => Math.floor(Math.min(...corners.map((c) => c[axis])) / step) * step
+  const last = (axis: 'x' | 'y') => Math.ceil(Math.max(...corners.map((c) => c[axis])) / step) * step
+  const [x0, x1, y0, y1] = [first('x'), last('x'), first('y'), last('y')]
+  ctx.beginPath()
+  const line = (ax: number, ay: number, bx: number, by: number) => {
+    const a = toScreen(ax, ay)
+    const b = toScreen(bx, by)
+    ctx.moveTo(a.x, a.y)
+    ctx.lineTo(b.x, b.y)
+  }
+  for (let x = x0; x <= x1; x += step) line(x, y0, x, y1)
+  for (let y = y0; y <= y1; y += step) line(x0, y, x1, y)
+  ctx.strokeStyle = hslToken('--foreground', 0.12)
+  ctx.lineWidth = 1
+  ctx.stroke()
+  if (cfg.kind !== 'grid') return
+  // Every other line, so the numbers have room.
+  const every = step * 2
+  ctx.font = '400 10px ui-monospace, monospace'
+  ctx.textAlign = 'left'
+  ctx.fillStyle = hslToken('--muted-foreground', 0.7)
+  for (let x = Math.ceil(x0 / every) * every; x <= x1; x += every) {
+    for (let y = Math.ceil(y0 / every) * every; y <= y1; y += every) {
+      const p = toScreen(x, y)
+      ctx.fillText(`${x}, ${y}`, p.x + 4, p.y + 12)
+    }
+  }
 }
 
 function easeOutCubic(t: number): number {
@@ -4923,6 +5135,9 @@ function easeOutCubic(t: number): number {
 // the floor-vs-round square-selection math -- see
 // WorldMap.clickToSquareFlooring.test.tsx.
 export function gameTileToDzi(gx: number, gy: number, cfg: MapConfig) {
+  if (cfg.projection === 'top') {
+    return { x: cfg.isoX0 + gx * cfg.isoHalfSqr, y: cfg.isoY0 + gy * cfg.isoHalfSqr }
+  }
   return {
     x: cfg.isoX0 + (gx - gy) * cfg.isoHalfSqr,
     y: cfg.isoY0 + (gx + gy) * cfg.isoQuarterSqr,
@@ -4933,6 +5148,7 @@ export function gameTileToDzi(gx: number, gy: number, cfg: MapConfig) {
 export function dziToGameTile(dziX: number, dziY: number, cfg: MapConfig) {
   const dx = dziX - cfg.isoX0
   const dy = dziY - cfg.isoY0
+  if (cfg.projection === 'top') return { x: dx / cfg.isoHalfSqr, y: dy / cfg.isoHalfSqr }
   return {
     x: dx / (2 * cfg.isoHalfSqr) + dy / (2 * cfg.isoQuarterSqr),
     y: -dx / (2 * cfg.isoHalfSqr) + dy / (2 * cfg.isoQuarterSqr),
