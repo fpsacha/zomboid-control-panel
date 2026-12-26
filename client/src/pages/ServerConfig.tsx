@@ -4846,7 +4846,6 @@ export default function ServerConfig() {
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <Button
-                                aria-label={t('templatesDialog.applyTooltip')}
                                 variant="default"
                                 size="sm"
                                 disabled={templateLoading || (!template.hasIni && !template.hasSandbox)}

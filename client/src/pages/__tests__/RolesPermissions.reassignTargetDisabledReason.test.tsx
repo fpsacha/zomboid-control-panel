@@ -96,7 +96,8 @@ async function openReassignPicker() {
     </TooltipProvider>,
   )
   // Seeded admin has no Delete button; Helpers' comes first.
-  const [helpersDelete] = await screen.findAllByRole('button', { name: 'Delete role' })
+  // The built-in roles' delete buttons are there too, disabled.
+  const helpersDelete = (await screen.findAllByRole('button', { name: 'Delete role' })).find((button) => !button.hasAttribute('disabled'))!
   fireEvent.click(helpersDelete)
   const dialog = await screen.findByRole('dialog')
   fireEvent.pointerDown(within(dialog).getByRole('combobox'), { button: 0, ctrlKey: false, pointerType: 'mouse' })

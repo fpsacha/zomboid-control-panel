@@ -4442,13 +4442,13 @@ export default function Mods() {
                     />
                   </div>
                 ) : fetchError ? (
-                  // The list was never read, so it isn't known to be empty.
+                  // The list was never read, so it isn't known to be empty. The
+                  // page alert above says why and has the Retry.
                   <div className="p-6">
                     <EmptyState
                       type="disconnected"
                       compact
                       title={t('fetchError.title')}
-                      action={{ label: t('fetchError.retry'), onClick: () => void fetchData({ manual: true }), variant: 'outline' }}
                     />
                   </div>
                 ) : (
